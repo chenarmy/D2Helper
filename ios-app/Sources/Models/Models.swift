@@ -1,0 +1,222 @@
+import Foundation
+
+struct BoundAccount: Codable, Identifiable, Equatable, Hashable {
+    var id: String { accountId }
+    let accountId: String
+    var alias: String
+    var isPrimary: Bool
+    var manualMmr: Int?
+    var createdAt: Double
+
+    init(accountId: String, alias: String = "主号", isPrimary: Bool = false, manualMmr: Int? = nil, createdAt: Double = Date().timeIntervalSince1970) {
+        self.accountId = accountId
+        self.alias = alias
+        self.isPrimary = isPrimary
+        self.manualMmr = manualMmr
+        self.createdAt = createdAt
+    }
+}
+
+struct RelationItem: Codable, Identifiable, Equatable, Hashable {
+    var id: String { "\(type)_\(accountId)" }
+    let accountId: String
+    let type: String // "FRIEND" | "BLACKLIST"
+    var remark: String
+    var tag: String
+    var createdAt: Double
+
+    init(accountId: String, type: String, remark: String = "", tag: String = "", createdAt: Double = Date().timeIntervalSince1970) {
+        self.accountId = accountId
+        self.type = type
+        self.remark = remark
+        self.tag = tag
+        self.createdAt = createdAt
+    }
+}
+
+struct ViewHistoryItem: Codable, Identifiable, Equatable {
+    var id: String { accountId }
+    let accountId: String
+    var personaName: String
+    var rankShort: String
+    var viewedAt: Double
+}
+
+struct AppSettings: Codable, Equatable {
+    var darkMode: Bool = false
+    var openDotaBaseUrl: String = "https://api.opendota.com/api"
+    var openDotaApiKey: String = ""
+}
+
+struct LocalStoreData: Codable, Equatable {
+    var boundAccounts: [BoundAccount] = []
+    var relations: [RelationItem] = []
+    var viewHistory: [ViewHistoryItem] = []
+    var settings: AppSettings = AppSettings()
+}
+
+enum GameModeFilter: String, CaseIterable, Identifiable {
+    case ranked = "ranked"
+    case normal = "normal"
+    case turbo = "turbo"
+    case league = "league"
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .ranked: return "天梯"
+        case .normal: return "匹配"
+        case .turbo: return "加速"
+        case .league: return "联赛"
+        }
+    }
+}
+
+struct BoundAccountCard: Identifiable {
+    var id: String { account.accountId }
+    let account: BoundAccount
+    let personaName: String
+    let rankShort: String
+    let rankTag: String
+    let displayMmr: Int?
+    let weekWin: Int
+    let weekLose: Int
+    let recentOutcomes: [Bool]
+}
+
+struct EnrichedRelation: Identifiable {
+    var id: String { item.id }
+    let item: RelationItem
+    let personaName: String
+    let rankShort: String
+    let rankTag: String
+}
+
+struct SearchCandidate: Identifiable {
+    var id: String { accountId }
+    let accountId: String
+    let personaName: String
+    let rankShort: String
+    let exact: Bool
+}
+
+struct MatchSummary: Identifiable {
+    var id: String { matchId }
+    let matchId: String
+    let win: Bool
+    let heroId: Int
+    let heroName: String
+    let heroShort: String
+    let heroColorHex: UInt32
+    let kills: Int
+    let deaths: Int
+    let assists: Int
+    let kdaText: String
+    let duration: String
+    let ago: String
+    let party: String
+    let avgRankShort: String
+    let mvp: Bool
+}
+
+struct RecentEvaluation {
+    let rating: Double
+    let kdaText: String
+    let wins: Int
+    let losses: Int
+    let comment: String
+}
+
+struct PeerWithMe {
+    let wins: Int
+    let losses: Int
+    let total: Int
+    let winRate: Double
+}
+
+struct PlayerOverview {
+    let accountId: String
+    let isPublic: Bool
+    let personaName: String
+    let rankName: String
+    let rankShort: String
+    let rankTag: String
+    let displayMmr: Int?
+    let manualMmr: Int?
+    let totalMatches: Int
+    let wins: Int
+    let winRate: Double
+    let evaluation: RecentEvaluation
+    let matches: [MatchSummary]
+    let peerWithMe: PeerWithMe?
+}
+
+struct RadarData {
+    let labels: [String]
+    let values: [Double]
+}
+
+struct HeroStatItem: Identifiable {
+    var id: Int { heroId }
+    let heroId: Int
+    let name: String
+    let short: String
+    let colorHex: UInt32
+    let games: Int
+    let wins: Int
+    let winRate: Double
+}
+
+struct PeerStatItem: Identifiable {
+    var id: String { accountId }
+    let accountId: String
+    let personaName: String
+    let withGames: Int
+    let withWins: Int
+    let winRate: Double
+}
+
+struct MatchPlayerDetail: Identifiable {
+    let id = UUID()
+    let accountId: String?
+    let isPublic: Bool
+    let name: String
+    let heroName: String
+    let heroShort: String
+    let heroColorHex: UInt32
+    let kills: Int
+    let deaths: Int
+    let assists: Int
+    let gpm: Int
+    let heroDamage: Int
+    let items: [String]
+}
+
+struct MatchDetail {
+    let matchId: String
+    let radiantWin: Bool
+    let radiantScore: Int
+    let direScore: Int
+    let duration: String
+    let ago: String
+    let mode: String
+    let radiant: [MatchPlayerDetail]
+    let dire: [MatchPlayerDetail]
+}
+
+struct MetaHeroItem: Identifiable {
+    var id: Int { heroId }
+    let heroId: Int
+    let name: String
+    let short: String
+    let colorHex: UInt32
+    let role: String
+    let picks: Int
+    let winRate: Double
+}
+
+struct ProSample: Identifiable {
+    let id: String
+    let name: String
+    let desc: String
+}

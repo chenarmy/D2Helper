@@ -1,0 +1,315 @@
+package com.d2pulse.app.domain
+
+import com.d2pulse.app.model.MatchSummary
+import com.d2pulse.app.model.RadarData
+import com.d2pulse.app.model.RecentEvaluation
+import java.math.BigInteger
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+data class HeroMeta(val id: Int, val name: String, val short: String, val colorHex: Long)
+data class RankInfo(val rankName: String, val rankShort: String, val tag: String, val estimatedMmr: Int?)
+data class RankReference(val name: String, val mmr: String, val tag: String)
+
+object DotaMeta {
+    private val STEAM64_BASE = BigInteger("76561197960265728")
+    private val MAX_UINT32 = BigInteger("4294967295")
+
+    val PRO_SAMPLES = listOf(
+        Triple("898754153", "Ame", "一号位"),
+        Triple("321580662", "Yatoro", "TI冠军"),
+        Triple("106863163", "Somnus", "中单名宿"),
+        Triple("94054712", "Topson", "绝活中单"),
+        Triple("105248644", "Miracle-", "传奇核心")
+    )
+
+    val RANK_TABLE = listOf(
+        RankReference("先锋 Herald", "0 ~ 770", "gray"),
+        RankReference("卫士 Guardian", "770 ~ 1540", "green"),
+        RankReference("中军 Crusader", "1540 ~ 2310", "blue"),
+        RankReference("统帅 Archon", "2310 ~ 3080", "blue"),
+        RankReference("传奇 Legend", "3080 ~ 3850", "purple"),
+        RankReference("万古流芳 Ancient", "3850 ~ 4620", "orange"),
+        RankReference("超凡入圣 Divine", "4620 ~ 5620", "blue"),
+        RankReference("冠绝一世 Immortal", "5620+", "red")
+    )
+
+    private val HERO_MAP: Map<Int, HeroMeta> = mapOf(
+        1 to HeroMeta(1, "敌法师", "敌法", 0xFF4E3E94),
+        2 to HeroMeta(2, "斧王", "斧王", 0xFFA12727),
+        3 to HeroMeta(3, "祸乱之源", "痛苦", 0xFF4A336E),
+        4 to HeroMeta(4, "血魔", "血魔", 0xFF8E1E24),
+        5 to HeroMeta(5, "水晶室女", "冰女", 0xFF3B82B6),
+        6 to HeroMeta(6, "卓尔游侠", "小黑", 0xFF2B5B84),
+        7 to HeroMeta(7, "撼地者", "牛头", 0xFF8C5E2A),
+        8 to HeroMeta(8, "主宰", "剑圣", 0xFFB55E22),
+        9 to HeroMeta(9, "米拉娜", "白虎", 0xFF3E6E9E),
+        10 to HeroMeta(10, "变体精灵", "水人", 0xFF1D7EA8),
+        11 to HeroMeta(11, "影魔", "影魔", 0xFF7E1F1F),
+        12 to HeroMeta(12, "幻影长矛手", "猴子", 0xFF2F7D8A),
+        13 to HeroMeta(13, "帕克", "帕克", 0xFF3D78B8),
+        14 to HeroMeta(14, "帕吉", "屠夫", 0xFF586E2A),
+        15 to HeroMeta(15, "雷泽", "电棍", 0xFF2C649E),
+        16 to HeroMeta(16, "沙王", "沙王", 0xFFA67C2E),
+        17 to HeroMeta(17, "风暴之灵", "蓝猫", 0xFF2563EB),
+        18 to HeroMeta(18, "斯温", "斯温", 0xFF3A6B9C),
+        19 to HeroMeta(19, "小小", "小小", 0xFF5C6962),
+        20 to HeroMeta(20, "复仇之魂", "VS", 0xFF4B4C8C),
+        21 to HeroMeta(21, "风行者", "风行", 0xFF3E8A47),
+        22 to HeroMeta(22, "宙斯", "宙斯", 0xFF2B6CB0),
+        23 to HeroMeta(23, "昆卡", "船长", 0xFF2E6985),
+        25 to HeroMeta(25, "莉娜", "火女", 0xFFC24124),
+        26 to HeroMeta(26, "莱恩", "莱恩", 0xFF8C2836),
+        27 to HeroMeta(27, "暗影萨满", "萨满", 0xFF8C5B1A),
+        28 to HeroMeta(28, "斯拉达", "大鱼", 0xFF2F5C8F),
+        29 to HeroMeta(29, "潮汐猎人", "潮汐", 0xFF2C7A68),
+        30 to HeroMeta(30, "巫医", "巫医", 0xFF5B3F8A),
+        31 to HeroMeta(31, "巫妖", "巫妖", 0xFF2B6E9E),
+        32 to HeroMeta(32, "力丸", "隐刺", 0xFF4B528C),
+        33 to HeroMeta(33, "谜团", "谜团", 0xFF3C3678),
+        34 to HeroMeta(34, "修补匠", "TK", 0xFF6E5A3A),
+        35 to HeroMeta(35, "狙击手", "火枪", 0xFF7A543E),
+        36 to HeroMeta(36, "瘟疫法师", "死灵", 0xFF3C7A47),
+        37 to HeroMeta(37, "术士", "术士", 0xFF8F3624),
+        38 to HeroMeta(38, "兽王", "兽王", 0xFF855A32),
+        39 to HeroMeta(39, "痛苦女王", "女王", 0xFF732D5E),
+        40 to HeroMeta(40, "剧毒术士", "剧毒", 0xFF5C8228),
+        41 to HeroMeta(41, "虚空假面", "虚空", 0xFF563D85),
+        42 to HeroMeta(42, "冥魂大帝", "骷髅", 0xFF2E7D5E),
+        43 to HeroMeta(43, "死亡先知", "DP", 0xFF4D6B5E),
+        44 to HeroMeta(44, "幻影刺客", "PA", 0xFF355E7A),
+        45 to HeroMeta(45, "帕格纳", "骨法", 0xFF55802B),
+        46 to HeroMeta(46, "圣堂刺客", "TA", 0xFF7A3E7A),
+        47 to HeroMeta(47, "冥界亚龙", "毒龙", 0xFF2E7D4A),
+        48 to HeroMeta(48, "露娜", "露娜", 0xFF3B5C9E),
+        49 to HeroMeta(49, "龙骑士", "龙骑", 0xFF993326),
+        50 to HeroMeta(50, "戴泽", "暗牧", 0xFF7D3B6E),
+        51 to HeroMeta(51, "发条技师", "发条", 0xFFA65224),
+        52 to HeroMeta(52, "拉席克", "老鹿", 0xFF3A74A8),
+        53 to HeroMeta(53, "先知", "先知", 0xFF3D7A3B),
+        54 to HeroMeta(54, "噬魂鬼", "小狗", 0xFF7A3030),
+        55 to HeroMeta(55, "黑暗贤者", "黑贤", 0xFF543C80),
+        56 to HeroMeta(56, "克林克兹", "骨弓", 0xFFA84B1E),
+        57 to HeroMeta(57, "全能骑士", "全能", 0xFFA88228),
+        58 to HeroMeta(58, "魅惑魔女", "小鹿", 0xFF4E8A42),
+        59 to HeroMeta(59, "哈斯卡", "神灵", 0xFF9E3828),
+        60 to HeroMeta(60, "暗夜魔王", "夜魔", 0xFF2E3C75),
+        61 to HeroMeta(61, "育母蜘蛛", "蜘蛛", 0xFF52404A),
+        62 to HeroMeta(62, "赏金猎人", "赏金", 0xFF9E6A26),
+        63 to HeroMeta(63, "编织者", "蚂蚁", 0xFF2B6E8C),
+        64 to HeroMeta(64, "杰奇洛", "双头", 0xFF3A6E8C),
+        65 to HeroMeta(65, "蝙蝠骑士", "蝙蝠", 0xFFA64622),
+        66 to HeroMeta(66, "陈", "陈", 0xFF8C7438),
+        67 to HeroMeta(67, "幽鬼", "幽鬼", 0xFF523B78),
+        68 to HeroMeta(68, "远古冰魄", "冰魂", 0xFF2272A8),
+        69 to HeroMeta(69, "末日使者", "末日", 0xFF992822),
+        70 to HeroMeta(70, "熊战士", "拍拍", 0xFF7A4C32),
+        71 to HeroMeta(71, "裂魂人", "白牛", 0xFF2E6B85),
+        72 to HeroMeta(72, "矮人直升机", "飞机", 0xFF8F6A34),
+        73 to HeroMeta(73, "炼金术士", "炼金", 0xFF9E7828),
+        74 to HeroMeta(74, "祈求者", "卡尔", 0xFF6E4A8F),
+        75 to HeroMeta(75, "沉默术士", "沉默", 0xFF843866),
+        76 to HeroMeta(76, "殁境神蚀者", "黑鸟", 0xFF266E68),
+        77 to HeroMeta(77, "狼人", "狼人", 0xFF7A322E),
+        78 to HeroMeta(78, "酒仙", "熊猫", 0xFF8C6232),
+        79 to HeroMeta(79, "暗影恶魔", "毒狗", 0xFF7A2836),
+        80 to HeroMeta(80, "德鲁伊", "熊德", 0xFF785832),
+        81 to HeroMeta(81, "混沌骑士", "混沌", 0xFF8C2424),
+        82 to HeroMeta(82, "米波", "米波", 0xFF3E6E85),
+        83 to HeroMeta(83, "树精卫士", "大树", 0xFF3A7842),
+        84 to HeroMeta(84, "食人魔魔法师", "蓝胖", 0xFF356E9E),
+        85 to HeroMeta(85, "不朽尸王", "尸王", 0xFF4E7A48),
+        86 to HeroMeta(86, "拉比克", "拉比", 0xFF2F8254),
+        87 to HeroMeta(87, "干扰者", "萨尔", 0xFF2C72A6),
+        88 to HeroMeta(88, "司夜刺客", "小强", 0xFF6A4E85),
+        89 to HeroMeta(89, "娜迦海妖", "小娜", 0xFF2E7D8C),
+        90 to HeroMeta(90, "光之守卫", "光法", 0xFF9C8A3A),
+        91 to HeroMeta(91, "艾欧", "小精", 0xFF3B82C4),
+        92 to HeroMeta(92, "维萨吉", "死灵龙", 0xFF346E80),
+        93 to HeroMeta(93, "斯拉克", "小鱼", 0xFF2D6E7A),
+        94 to HeroMeta(94, "美杜莎", "一姐", 0xFF3C7D56),
+        95 to HeroMeta(95, "巨魔战将", "巨魔", 0xFF963A2E),
+        96 to HeroMeta(96, "半人马战行者", "人马", 0xFF914127),
+        97 to HeroMeta(97, "马格纳斯", "猛犸", 0xFF426B7A),
+        98 to HeroMeta(98, "伐木机", "伐木", 0xFF7A5E42),
+        99 to HeroMeta(99, "钢背兽", "钢背", 0xFF8C6834),
+        100 to HeroMeta(100, "巨牙海民", "海民", 0xFF3C729E),
+        101 to HeroMeta(101, "天怒法师", "天怒", 0xFF4A72A6),
+        102 to HeroMeta(102, "亚巴顿", "LOA", 0xFF2E6A7E),
+        103 to HeroMeta(103, "上古巨神", "大牛", 0xFF6E5C42),
+        104 to HeroMeta(104, "军团指挥官", "军团", 0xFF9E3228),
+        105 to HeroMeta(105, "工程师", "炸弹", 0xFF946C2E),
+        106 to HeroMeta(106, "灰烬之灵", "火猫", 0xFFC2461E),
+        107 to HeroMeta(107, "大地之灵", "土猫", 0xFF2F7D5A),
+        108 to HeroMeta(108, "孽主", "大屁", 0xFF3A7048),
+        109 to HeroMeta(109, "恐怖利刃", "TB", 0xFF2C5C85),
+        110 to HeroMeta(110, "凤凰", "凤凰", 0xFFC7581E),
+        111 to HeroMeta(111, "神谕者", "神谕", 0xFF3E6EA6),
+        112 to HeroMeta(112, "寒冬飞龙", "冰龙", 0xFF3A82B6),
+        113 to HeroMeta(113, "天穹守望者", "电狗", 0xFF325E9E),
+        114 to HeroMeta(114, "齐天大圣", "大圣", 0xFFB06A22),
+        119 to HeroMeta(119, "邪影芳灵", "花仙", 0xFF7A3E82),
+        120 to HeroMeta(120, "石鳞剑士", "滚滚", 0xFF8F3E34),
+        121 to HeroMeta(121, "天涯墨客", "墨客", 0xFF6E323A),
+        123 to HeroMeta(123, "森海飞霞", "松鼠", 0xFF4E8544),
+        126 to HeroMeta(126, "虚无之灵", "紫猫", 0xFF6B3E9E),
+        128 to HeroMeta(128, "电炎绝手", "老奶", 0xFFB55228),
+        129 to HeroMeta(129, "玛尔斯", "马尔", 0xFFA63A24),
+        131 to HeroMeta(131, "百戏大王", "大王", 0xFF8C3E6B),
+        135 to HeroMeta(135, "破晓辰星", "大锤", 0xFFB58028),
+        136 to HeroMeta(136, "玛西", "玛西", 0xFF5A6894),
+        137 to HeroMeta(137, "獸", "獸", 0xFF8C4E32),
+        138 to HeroMeta(138, "琼英碧灵", "奶绿", 0xFF2E826E),
+        145 to HeroMeta(145, "凯", "凯", 0xFF356E8C)
+    )
+
+    private val ITEM_MAP: Map<Int, String> = mapOf(
+        1 to "跳刀", 29 to "草鞋", 36 to "魔棒", 48 to "飞鞋", 50 to "相位", 63 to "假腿",
+        65 to "点金", 79 to "梅肯", 81 to "祭品", 90 to "笛子", 96 to "羊刀", 98 to "紫苑",
+        100 to "风杖", 102 to "推推", 104 to "大晕", 108 to "A杖", 110 to "刷新", 112 to "强袭",
+        114 to "龙心", 116 to "BKB", 119 to "西瓦", 121 to "血精", 123 to "林肯", 125 to "先锋",
+        127 to "刃甲", 131 to "赤红", 135 to "金箍棒", 137 to "辉耀", 139 to "蝴蝶", 141 to "大炮",
+        143 to "晕锤", 145 to "狂战", 147 to "分身", 149 to "水晶剑", 151 to "臂章", 152 to "隐刀",
+        154 to "散夜", 156 to "撒旦", 158 to "大雷锤", 160 to "冰眼", 166 to "雷锤", 168 to "暗灭",
+        170 to "夜叉", 176 to "虚灵", 180 to "秘法", 185 to "战鼓", 190 to "纷争", 206 to "阿托斯",
+        208 to "大晕锤", 214 to "绿鞋", 220 to "大飞鞋", 225 to "否决", 226 to "莲花", 229 to "炎阳",
+        231 to "大鞋", 232 to "以太", 235 to "玲珑心", 236 to "魔龙枪", 242 to "赤红甲", 247 to "银月",
+        249 to "大隐刀", 250 to "血棘", 252 to "连击刀", 254 to "微光", 256 to "盘子", 263 to "大推推",
+        267 to "大骨灰", 273 to "散慧", 534 to "巫师之刃", 596 to "猎鹰", 598 to "法衣", 600 to "大跳",
+        603 to "迅疾跳", 604 to "秘奥跳", 609 to "魔晶", 610 to "大风杖", 939 to "鱼叉", 1097 to "圣斧"
+    )
+
+    fun getHero(heroId: Int, fallbackName: String? = null): HeroMeta {
+        HERO_MAP[heroId]?.let { return it }
+        val clean = (fallbackName ?: "英雄#$heroId").removePrefix("npc_dota_hero_")
+        return HeroMeta(heroId, clean, clean.take(2).uppercase(), 0xFF4E5969)
+    }
+
+    fun getItemShortName(itemId: Int): String? {
+        if (itemId <= 0) return null
+        return ITEM_MAP[itemId] ?: "#$itemId"
+    }
+
+    fun normalizeAccountId(raw: String): String? {
+        val cleaned = raw.trim()
+        if (cleaned.isEmpty() || !cleaned.all { it.isDigit() }) return null
+        return try {
+            val big = BigInteger(cleaned)
+            if (big > STEAM64_BASE) {
+                val id32 = big.subtract(STEAM64_BASE)
+                if (id32 > BigInteger.ZERO && id32 < MAX_UINT32) id32.toString() else null
+            } else if (big > BigInteger.ZERO && big < MAX_UINT32) {
+                big.toString()
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun decodeRankTier(rankTier: Int?, leaderboardRank: Int? = null): RankInfo {
+        val t = rankTier ?: return RankInfo("未定级", "未定级", "gray", null)
+        if (t < 10) return RankInfo("未定级", "未定级", "gray", null)
+        val major = t / 10
+        val star = t % 10
+        val roman = listOf("", "I", "II", "III", "IV", "V").getOrElse(star) { "" }
+        return when (major) {
+            1 -> RankInfo("先锋 $roman".trim(), "先锋$roman", "gray", 0 + max(0, star - 1) * 154 + 75)
+            2 -> RankInfo("卫士 $roman".trim(), "卫士$roman", "green", 770 + max(0, star - 1) * 154 + 75)
+            3 -> RankInfo("中军 $roman".trim(), "中军$roman", "blue", 1540 + max(0, star - 1) * 154 + 75)
+            4 -> RankInfo("统帅 $roman".trim(), "统帅$roman", "blue", 2310 + max(0, star - 1) * 154 + 75)
+            5 -> RankInfo("传奇 $roman".trim(), "传奇$roman", "purple", 3080 + max(0, star - 1) * 154 + 75)
+            6 -> RankInfo("万古流芳 $roman".trim(), "万古$roman", "orange", 3850 + max(0, star - 1) * 154 + 75)
+            7 -> RankInfo("超凡入圣 $roman".trim(), "超凡$roman", "blue", 4620 + max(0, star - 1) * 154 + 75)
+            8 -> {
+                val suffix = if (leaderboardRank != null) " #$leaderboardRank" else ""
+                val short = if (leaderboardRank != null) "冠绝#$leaderboardRank" else "冠绝"
+                val est = if (leaderboardRank != null) max(6000, 10000 - min(3500, leaderboardRank * 2)) else 5800
+                RankInfo("冠绝一世$suffix", short, "red", est)
+            }
+            else -> RankInfo("未定级", "未定级", "gray", null)
+        }
+    }
+
+    fun formatDuration(seconds: Int): String {
+        val s = max(0, seconds)
+        val m = s / 60
+        val r = s % 60
+        return "$m:${r.toString().padStart(2, '0')}"
+    }
+
+    fun formatRelativeTime(unixSec: Long, nowSec: Long = System.currentTimeMillis() / 1000L): String {
+        if (unixSec <= 0L) return "-"
+        val diff = max(0L, nowSec - unixSec)
+        return when {
+            diff < 3600L -> "${max(1L, diff / 60L)}分钟前"
+            diff < 86400L -> "${diff / 3600L}小时前"
+            diff < 86400L * 30L -> "${diff / 86400L}天前"
+            else -> "${diff / (86400L * 30L)}月前"
+        }
+    }
+
+    private fun clamp(v: Double, lo: Double, hi: Double): Double = max(lo, min(hi, v))
+    private fun round1(v: Double): Double = (v * 10.0).roundToInt() / 10.0
+
+    fun computeRadar(totalsMap: Map<String, Double>, winRatePct: Double): RadarData {
+        val avgGpm = totalsMap["gold_per_min"] ?: 420.0
+        val avgXpm = totalsMap["xp_per_min"] ?: 500.0
+        val avgKills = totalsMap["kills"] ?: 6.0
+        val avgDeaths = totalsMap["deaths"] ?: 7.0
+        val avgAssists = totalsMap["assists"] ?: 12.0
+        val avgHeroDmg = totalsMap["hero_damage"] ?: 16000.0
+        val avgTowerDmg = totalsMap["tower_damage"] ?: 1600.0
+        val avgDurMin = max(15.0, (totalsMap["duration"] ?: 2100.0) / 60.0)
+
+        val farm = clamp((avgGpm / 680.0) * 60.0 + (avgXpm / 760.0) * 40.0, 12.0, 99.0)
+        val kdaVal = (avgKills + avgAssists) / max(avgDeaths, 1.0)
+        val kda = clamp((kdaVal / 5.5) * 92.0, 12.0, 99.0)
+        val push = clamp((avgTowerDmg / 4200.0) * 95.0, 10.0, 99.0)
+        val survival = clamp(100.0 - avgDeaths * 7.8, 12.0, 96.0)
+        val damage = clamp(((avgHeroDmg / avgDurMin) / 760.0) * 95.0, 12.0, 99.0)
+        val wrBonus = clamp((winRatePct - 50.0) * 0.7, -12.0, 14.0)
+        val overall = clamp((farm + kda + push + survival + damage) / 5.0 + wrBonus, 12.0, 99.0)
+
+        return RadarData(
+            labels = listOf("综合", "发育", "KDA", "推进", "生存", "输出"),
+            values = listOf(round1(overall), round1(farm), round1(kda), round1(push), round1(survival), round1(damage))
+        )
+    }
+
+    fun evaluateRecent(matches: List<MatchSummary>): RecentEvaluation {
+        if (matches.isEmpty()) {
+            return RecentEvaluation(0.0, "0.0", 0, 0, "暂无近期公开对局")
+        }
+        var wins = 0
+        var totalK = 0
+        var totalD = 0
+        var totalA = 0
+        var streak = 0
+        val firstWin = matches.first().win
+        matches.forEachIndexed { idx, m ->
+            if (m.win) wins++
+            totalK += m.kills
+            totalD += m.deaths
+            totalA += m.assists
+            if (idx == streak && m.win == firstWin) streak++
+        }
+        val losses = matches.size - wins
+        val wr = wins.toDouble() / matches.size
+        val avgKda = (totalK + totalA).toDouble() / max(totalD, 1)
+        val avgDeaths = totalD.toDouble() / matches.size
+
+        val raw = 1.6 + wr * 2.1 + min(avgKda, 5.5) * 0.28 - max(0.0, avgDeaths - 7.5) * 0.14
+        val rating = round1(clamp(raw, 1.0, 5.0))
+        val comment = when {
+            firstWin && streak >= 4 -> "$streak 连胜火热手感，今天必上大分"
+            !firstWin && streak >= 4 -> "遭遇 $streak 连败，建议歇一局调整状态"
+            avgDeaths >= 9.5 && wr < 0.5 -> "阵亡偏多，注意团战站位与视野"
+            avgKda >= 4.2 && wr >= 0.55 -> "高效输出与参战，大腿级发挥"
+            wr >= 0.6 -> "近期胜率亮眼，团队核心节奏点"
+            wr <= 0.35 -> "近期局势偏逆风，多与队友沟通联动"
+            else -> "发挥平稳，保持节奏稳步上分"
+        }
+        return RecentEvaluation(rating, String.format("%.1f", avgKda), wins, losses, comment)
+    }
+}

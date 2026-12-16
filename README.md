@@ -1,41 +1,40 @@
-# D2Pulse · Arco Design 纯净版 Dota 2 战绩小程序
+# D2Pulse · Arco Design 纯净版 Dota 2 战绩软件（Android + iOS + H5）
 
-零广告、零推销，基于 **Arco Design** 浅色/暗黑双主题视觉规范打造，支持 **多账号绑定**、**好友/避坑名单管理** 与 **任意公开 ID 穿透查战绩**（实时对接 OpenDota API）。
+零广告、零推销，采用 **Arco Design** 浅色/暗黑双主题打造。**Android 与 iOS 原生 App 数据 100% 存储在手机本地并直连 OpenDota API（无需自建服务器）**，同时完整保留 **H5 网页版与 Node.js / Docker 1Panel 部署方案**。
+
+## 核心功能
+- **多账号绑定（本地存储）**：支持同时绑定多个主号/小号，自动兼容 32 位游戏 ID 与 17 位 Steam64ID，支持手动维护天梯分（MMR）与首页顶部切换/汇总本周天梯战绩。
+- **任意公开 ID 一键穿透查战绩**：输入昵称或数字 ID 直达玩家档案；单场 10 人对局明细中，点击天辉/夜魇任意公开玩家直接跳转其主页。
+- **好友通讯录 & 避坑黑名单**：本地保存好友备注与避坑记录，查看任意好友时自动统计与主号的**同队开黑胜率**。
+- **深度数据分析**：模式切换（天梯 / 匹配 / 加速 / 联赛）、近 20 场走势矩阵与评分、六维能力雷达图（近20场 / 近100场 / 生涯）、擅长英雄池、常开黑战友、超凡/冠绝版本英雄胜率榜。
 
 ## 目录结构
 
 ```text
 d:\D2Helper
-├── server/          # Node.js (Fastify + 内置 SQLite) 后端代理、缓存与业务服务
-│   └── src/
-│       ├── index.js               # REST API 路由与 H5 静态托管
-│       ├── db.js                  # SQLite 持久化（多绑定/好友/黑名单/历史/比赛缓存）
-│       ├── constants/dotaMeta.js  # 全英雄中文名、物品名、段位解码、Steam64转换
-│       └── services/
-│           ├── opendota.js        # OpenDota 实时 API 客户端与并发去重
-│           ├── analytics.js       # 六维雷达算法、近20场评分评语、10人战报解析
-│           └── cache.js           # TTL 内存缓存
-├── web/             # Arco Design 实时 H5 网页版（与小程序共用同一套后端 API）
-├── miniprogram/     # 原生微信小程序工程（可直接导入微信开发者工具）
-└── prototype/       # 独立静态高保真原型（无后端依赖，双击即看）
+├── android-app/             # Android 原生端（Kotlin + Jetpack Compose，100% 本地存储 + 直连 OpenDota）
+├── ios-app/                 # iOS 原生端（SwiftUI + XcodeGen，100% 本地存储 + 直连 OpenDota）
+├── web/                     # Arco Design 实时 H5 网页版（保留）
+├── server/                  # Node.js (Fastify + SQLite) 后端服务（用于 H5 / 1Panel Docker 部署）
+├── miniprogram/             # 微信小程序端（保留备份）
+├── prototype/               # 静态高保真 HTML 原型
+├── Dockerfile               # 1Panel / Docker 镜像构建文件
+├── docker-compose.yml       # 1Panel 一键编排文件
+└── .github/workflows/ci-build.yml  # GitHub Actions 自动打包 APK + 未签名 IPA 并发布 Release
 ```
 
-## 快速启动
+## 获取安装包（APK + IPA）
 
-### 1. 启动后端与实时 H5 版
+### 方式一：GitHub Actions 自动云端打包（推荐，免装 Android SDK / Xcode）
+1. 每次推送到 `main` 分支（或在 GitHub 仓库 **Actions → D2Pulse CI & Release → Run workflow** 手动触发），都会自动产出：
+   - **Android**：`D2Pulse-Android-APK`（内含可直接安装的 `D2Pulse-*-android.apk`）
+   - **iOS**：`D2Pulse-iOS-IPA`（内含 `D2Pulse-*-ios-unsigned.ipa`，可用 **TrollStore / AltStore / Sideloadly / 爱思助手** 自签安装）
+2. 推送版本标签（如 `git tag v1.0.0 && git push origin v1.0.0`）会自动在 GitHub **Releases** 页面同时发布 APK 与 IPA 下载链接。
+
+### 方式二：运行保留的 H5 网页版
 ```powershell
-cd d:\D2Helper\server
+cd server
 npm.cmd start
+# 浏览器打开 http://localhost:3100
 ```
-启动后浏览器访问：**http://localhost:3100** 即可直接输入任意 Dota 2 公开 ID 查询真实战绩、绑定多账号、添加好友与穿透查看对局 10 人数据。
-
-### 2. 在微信开发者工具中运行小程序
-1. 打开 **微信开发者工具** → 导入项目 → 目录选择 `d:\D2Helper\miniprogram`。
-2. 详情 → 本地设置 → 勾选 **「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」**。
-3. 确认后端已运行在 `http://127.0.0.1:3100`，即可直接联调真实数据。
-
-### 3. 线上部署环境变量（可选）
-- `PORT`：监听端口（默认 `3100`）
-- `OPENDOTA_API_KEY`：可选，填入后可解除 OpenDota 免费每日 2000 次限额
-- `WX_APPID` / `WX_SECRET`：正式上线微信小程序时配置，用于 `code2Session` 获取真实 `openid`
-- 小程序上线前请将 `miniprogram/utils/api.js` 中的 `BASE_URL` 改为已备案的 HTTPS 域名，并在微信公众平台配置 `request` 合法域名。
+或使用根目录 `docker-compose.yml` 在 **1Panel** 中一键部署 H5 网页版。

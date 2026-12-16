@@ -3,6 +3,13 @@ data/
 server/data/*.db
 server/data/*.db-shm
 server/data/*.db-wal
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/local.properties
+ios-app/build/
+ios-app/*.xcodeproj/
+release-artifacts/
 .DS_Store
 *.log
 .env

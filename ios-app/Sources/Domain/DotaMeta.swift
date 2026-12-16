@@ -1,0 +1,315 @@
+import Foundation
+
+struct HeroMeta {
+    let id: Int
+    let name: String
+    let short: String
+    let colorHex: UInt32
+}
+
+struct RankInfo {
+    let rankName: String
+    let rankShort: String
+    let tag: String
+    let estimatedMmr: Int?
+}
+
+struct RankReference: Identifiable {
+    var id: String { name }
+    let name: String
+    let mmr: String
+    let tag: String
+}
+
+enum DotaMeta {
+    static let steam64Base: UInt64 = 76561197960265728
+
+    static let proSamples: [ProSample] = [
+        ProSample(id: "898754153", name: "Ame", desc: "一号位"),
+        ProSample(id: "321580662", name: "Yatoro", desc: "TI冠军"),
+        ProSample(id: "106863163", name: "Somnus", desc: "中单名宿"),
+        ProSample(id: "94054712", name: "Topson", desc: "绝活中单"),
+        ProSample(id: "105248644", name: "Miracle-", desc: "传奇核心")
+    ]
+
+    static let rankTable: [RankReference] = [
+        RankReference(name: "先锋 Herald", mmr: "0 ~ 770", tag: "gray"),
+        RankReference(name: "卫士 Guardian", mmr: "770 ~ 1540", tag: "green"),
+        RankReference(name: "中军 Crusader", mmr: "1540 ~ 2310", tag: "blue"),
+        RankReference(name: "统帅 Archon", mmr: "2310 ~ 3080", tag: "blue"),
+        RankReference(name: "传奇 Legend", mmr: "3080 ~ 3850", tag: "purple"),
+        RankReference(name: "万古流芳 Ancient", mmr: "3850 ~ 4620", tag: "orange"),
+        RankReference(name: "超凡入圣 Divine", mmr: "4620 ~ 5620", tag: "blue"),
+        RankReference(name: "冠绝一世 Immortal", mmr: "5620+", tag: "red")
+    ]
+
+    private static let heroMap: [Int: HeroMeta] = [
+        1: HeroMeta(id: 1, name: "敌法师", short: "敌法", colorHex: 0x4E3E94),
+        2: HeroMeta(id: 2, name: "斧王", short: "斧王", colorHex: 0xA12727),
+        3: HeroMeta(id: 3, name: "祸乱之源", short: "痛苦", colorHex: 0x4A336E),
+        4: HeroMeta(id: 4, name: "血魔", short: "血魔", colorHex: 0x8E1E24),
+        5: HeroMeta(id: 5, name: "水晶室女", short: "冰女", colorHex: 0x3B82B6),
+        6: HeroMeta(id: 6, name: "卓尔游侠", short: "小黑", colorHex: 0x2B5B84),
+        7: HeroMeta(id: 7, name: "撼地者", short: "牛头", colorHex: 0x8C5E2A),
+        8: HeroMeta(id: 8, name: "主宰", short: "剑圣", colorHex: 0xB55E22),
+        9: HeroMeta(id: 9, name: "米拉娜", short: "白虎", colorHex: 0x3E6E9E),
+        10: HeroMeta(id: 10, name: "变体精灵", short: "水人", colorHex: 0x1D7EA8),
+        11: HeroMeta(id: 11, name: "影魔", short: "影魔", colorHex: 0x7E1F1F),
+        12: HeroMeta(id: 12, name: "幻影长矛手", short: "猴子", colorHex: 0x2F7D8A),
+        13: HeroMeta(id: 13, name: "帕克", short: "帕克", colorHex: 0x3D78B8),
+        14: HeroMeta(id: 14, name: "帕吉", short: "屠夫", colorHex: 0x586E2A),
+        15: HeroMeta(id: 15, name: "雷泽", short: "电棍", colorHex: 0x2C649E),
+        16: HeroMeta(id: 16, name: "沙王", short: "沙王", colorHex: 0xA67C2E),
+        17: HeroMeta(id: 17, name: "风暴之灵", short: "蓝猫", colorHex: 0x2563EB),
+        18: HeroMeta(id: 18, name: "斯温", short: "斯温", colorHex: 0x3A6B9C),
+        19: HeroMeta(id: 19, name: "小小", short: "小小", colorHex: 0x5C6962),
+        20: HeroMeta(id: 20, name: "复仇之魂", short: "VS", colorHex: 0x4B4C8C),
+        21: HeroMeta(id: 21, name: "风行者", short: "风行", colorHex: 0x3E8A47),
+        22: HeroMeta(id: 22, name: "宙斯", short: "宙斯", colorHex: 0x2B6CB0),
+        23: HeroMeta(id: 23, name: "昆卡", short: "船长", colorHex: 0x2E6985),
+        25: HeroMeta(id: 25, name: "莉娜", short: "火女", colorHex: 0xC24124),
+        26: HeroMeta(id: 26, name: "莱恩", short: "莱恩", colorHex: 0x8C2836),
+        27: HeroMeta(id: 27, name: "暗影萨满", short: "萨满", colorHex: 0x8C5B1A),
+        28: HeroMeta(id: 28, name: "斯拉达", short: "大鱼", colorHex: 0x2F5C8F),
+        29: HeroMeta(id: 29, name: "潮汐猎人", short: "潮汐", colorHex: 0x2C7A68),
+        30: HeroMeta(id: 30, name: "巫医", short: "巫医", colorHex: 0x5B3F8A),
+        31: HeroMeta(id: 31, name: "巫妖", short: "巫妖", colorHex: 0x2B6E9E),
+        32: HeroMeta(id: 32, name: "力丸", short: "隐刺", colorHex: 0x4B528C),
+        33: HeroMeta(id: 33, name: "谜团", short: "谜团", colorHex: 0x3C3678),
+        34: HeroMeta(id: 34, name: "修补匠", short: "TK", colorHex: 0x6E5A3A),
+        35: HeroMeta(id: 35, name: "狙击手", short: "火枪", colorHex: 0x7A543E),
+        36: HeroMeta(id: 36, name: "瘟疫法师", short: "死灵", colorHex: 0x3C7A47),
+        37: HeroMeta(id: 37, name: "术士", short: "术士", colorHex: 0x8F3624),
+        38: HeroMeta(id: 38, name: "兽王", short: "兽王", colorHex: 0x855A32),
+        39: HeroMeta(id: 39, name: "痛苦女王", short: "女王", colorHex: 0x732D5E),
+        40: HeroMeta(id: 40, name: "剧毒术士", short: "剧毒", colorHex: 0x5C8228),
+        41: HeroMeta(id: 41, name: "虚空假面", short: "虚空", colorHex: 0x563D85),
+        42: HeroMeta(id: 42, name: "冥魂大帝", short: "骷髅", colorHex: 0x2E7D5E),
+        43: HeroMeta(id: 43, name: "死亡先知", short: "DP", colorHex: 0x4D6B5E),
+        44: HeroMeta(id: 44, name: "幻影刺客", short: "PA", colorHex: 0x355E7A),
+        45: HeroMeta(id: 45, name: "帕格纳", short: "骨法", colorHex: 0x55802B),
+        46: HeroMeta(id: 46, name: "圣堂刺客", short: "TA", colorHex: 0x7A3E7A),
+        47: HeroMeta(id: 47, name: "冥界亚龙", short: "毒龙", colorHex: 0x2E7D4A),
+        48: HeroMeta(id: 48, name: "露娜", short: "露娜", colorHex: 0x3B5C9E),
+        49: HeroMeta(id: 49, name: "龙骑士", short: "龙骑", colorHex: 0x993326),
+        50: HeroMeta(id: 50, name: "戴泽", short: "暗牧", colorHex: 0x7D3B6E),
+        51: HeroMeta(id: 51, name: "发条技师", short: "发条", colorHex: 0xA65224),
+        52: HeroMeta(id: 52, name: "拉席克", short: "老鹿", colorHex: 0x3A74A8),
+        53: HeroMeta(id: 53, name: "先知", short: "先知", colorHex: 0x3D7A3B),
+        54: HeroMeta(id: 54, name: "噬魂鬼", short: "小狗", colorHex: 0x7A3030),
+        55: HeroMeta(id: 55, name: "黑暗贤者", short: "黑贤", colorHex: 0x543C80),
+        56: HeroMeta(id: 56, name: "克林克兹", short: "骨弓", colorHex: 0xA84B1E),
+        57: HeroMeta(id: 57, name: "全能骑士", short: "全能", colorHex: 0xA88228),
+        58: HeroMeta(id: 58, name: "魅惑魔女", short: "小鹿", colorHex: 0x4E8A42),
+        59: HeroMeta(id: 59, name: "哈斯卡", short: "神灵", colorHex: 0x9E3828),
+        60: HeroMeta(id: 60, name: "暗夜魔王", short: "夜魔", colorHex: 0x2E3C75),
+        61: HeroMeta(id: 61, name: "育母蜘蛛", short: "蜘蛛", colorHex: 0x52404A),
+        62: HeroMeta(id: 62, name: "赏金猎人", short: "赏金", colorHex: 0x9E6A26),
+        63: HeroMeta(id: 63, name: "编织者", short: "蚂蚁", colorHex: 0x2B6E8C),
+        64: HeroMeta(id: 64, name: "杰奇洛", short: "双头", colorHex: 0x3A6E8C),
+        65: HeroMeta(id: 65, name: "蝙蝠骑士", short: "蝙蝠", colorHex: 0xA64622),
+        66: HeroMeta(id: 66, name: "陈", short: "陈", colorHex: 0x8C7438),
+        67: HeroMeta(id: 67, name: "幽鬼", short: "幽鬼", colorHex: 0x523B78),
+        68: HeroMeta(id: 68, name: "远古冰魄", short: "冰魂", colorHex: 0x2272A8),
+        69: HeroMeta(id: 69, name: "末日使者", short: "末日", colorHex: 0x992822),
+        70: HeroMeta(id: 70, name: "熊战士", short: "拍拍", colorHex: 0x7A4C32),
+        71: HeroMeta(id: 71, name: "裂魂人", short: "白牛", colorHex: 0x2E6B85),
+        72: HeroMeta(id: 72, name: "矮人直升机", short: "飞机", colorHex: 0x8F6A34),
+        73: HeroMeta(id: 73, name: "炼金术士", short: "炼金", colorHex: 0x9E7828),
+        74: HeroMeta(id: 74, name: "祈求者", short: "卡尔", colorHex: 0x6E4A8F),
+        75: HeroMeta(id: 75, name: "沉默术士", short: "沉默", colorHex: 0x843866),
+        76: HeroMeta(id: 76, name: "殁境神蚀者", short: "黑鸟", colorHex: 0x266E68),
+        77: HeroMeta(id: 77, name: "狼人", short: "狼人", colorHex: 0x7A322E),
+        78: HeroMeta(id: 78, name: "酒仙", short: "熊猫", colorHex: 0x8C6232),
+        79: HeroMeta(id: 79, name: "暗影恶魔", short: "毒狗", colorHex: 0x7A2836),
+        80: HeroMeta(id: 80, name: "德鲁伊", short: "熊德", colorHex: 0x785832),
+        81: HeroMeta(id: 81, name: "混沌骑士", short: "混沌", colorHex: 0x8C2424),
+        82: HeroMeta(id: 82, name: "米波", short: "米波", colorHex: 0x3E6E85),
+        83: HeroMeta(id: 83, name: "树精卫士", short: "大树", colorHex: 0x3A7842),
+        84: HeroMeta(id: 84, name: "食人魔魔法师", short: "蓝胖", colorHex: 0x356E9E),
+        85: HeroMeta(id: 85, name: "不朽尸王", short: "尸王", colorHex: 0x4E7A48),
+        86: HeroMeta(id: 86, name: "拉比克", short: "拉比", colorHex: 0x2F8254),
+        87: HeroMeta(id: 87, name: "干扰者", short: "萨尔", colorHex: 0x2C72A6),
+        88: HeroMeta(id: 88, name: "司夜刺客", short: "小强", colorHex: 0x6A4E85),
+        89: HeroMeta(id: 89, name: "娜迦海妖", short: "小娜", colorHex: 0x2E7D8C),
+        90: HeroMeta(id: 90, name: "光之守卫", short: "光法", colorHex: 0x9C8A3A),
+        91: HeroMeta(id: 91, name: "艾欧", short: "小精", colorHex: 0x3B82C4),
+        92: HeroMeta(id: 92, name: "维萨吉", short: "死灵龙", colorHex: 0x346E80),
+        93: HeroMeta(id: 93, name: "斯拉克", short: "小鱼", colorHex: 0x2D6E7A),
+        94: HeroMeta(id: 94, name: "美杜莎", short: "一姐", colorHex: 0x3C7D56),
+        95: HeroMeta(id: 95, name: "巨魔战将", short: "巨魔", colorHex: 0x963A2E),
+        96: HeroMeta(id: 96, name: "半人马战行者", short: "人马", colorHex: 0x914127),
+        97: HeroMeta(id: 97, name: "马格纳斯", short: "猛犸", colorHex: 0x426B7A),
+        98: HeroMeta(id: 98, name: "伐木机", short: "伐木", colorHex: 0x7A5E42),
+        99: HeroMeta(id: 99, name: "钢背兽", short: "钢背", colorHex: 0x8C6834),
+        100: HeroMeta(id: 100, name: "巨牙海民", short: "海民", colorHex: 0x3C729E),
+        101: HeroMeta(id: 101, name: "天怒法师", short: "天怒", colorHex: 0x4A72A6),
+        102: HeroMeta(id: 102, name: "亚巴顿", short: "LOA", colorHex: 0x2E6A7E),
+        103: HeroMeta(id: 103, name: "上古巨神", short: "大牛", colorHex: 0x6E5C42),
+        104: HeroMeta(id: 104, name: "军团指挥官", short: "军团", colorHex: 0x9E3228),
+        105: HeroMeta(id: 105, name: "工程师", short: "炸弹", colorHex: 0x946C2E),
+        106: HeroMeta(id: 106, name: "灰烬之灵", short: "火猫", colorHex: 0xC2461E),
+        107: HeroMeta(id: 107, name: "大地之灵", short: "土猫", colorHex: 0x2F7D5A),
+        108: HeroMeta(id: 108, name: "孽主", short: "大屁", colorHex: 0x3A7048),
+        109: HeroMeta(id: 109, name: "恐怖利刃", short: "TB", colorHex: 0x2C5C85),
+        110: HeroMeta(id: 110, name: "凤凰", short: "凤凰", colorHex: 0xC7581E),
+        111: HeroMeta(id: 111, name: "神谕者", short: "神谕", colorHex: 0x3E6EA6),
+        112: HeroMeta(id: 112, name: "寒冬飞龙", short: "冰龙", colorHex: 0x3A82B6),
+        113: HeroMeta(id: 113, name: "天穹守望者", short: "电狗", colorHex: 0x325E9E),
+        114: HeroMeta(id: 114, name: "齐天大圣", short: "大圣", colorHex: 0xB06A22),
+        119: HeroMeta(id: 119, name: "邪影芳灵", short: "花仙", colorHex: 0x7A3E82),
+        120: HeroMeta(id: 120, name: "石鳞剑士", short: "滚滚", colorHex: 0x8F3E34),
+        121: HeroMeta(id: 121, name: "天涯墨客", short: "墨客", colorHex: 0x6E323A),
+        123: HeroMeta(id: 123, name: "森海飞霞", short: "松鼠", colorHex: 0x4E8544),
+        126: HeroMeta(id: 126, name: "虚无之灵", short: "紫猫", colorHex: 0x6B3E9E),
+        128: HeroMeta(id: 128, name: "电炎绝手", short: "老奶", colorHex: 0xB55228),
+        129: HeroMeta(id: 129, name: "玛尔斯", short: "马尔", colorHex: 0xA63A24),
+        131: HeroMeta(id: 131, name: "百戏大王", short: "大王", colorHex: 0x8C3E6B),
+        135: HeroMeta(id: 135, name: "破晓辰星", short: "大锤", colorHex: 0xB58028),
+        136: HeroMeta(id: 136, name: "玛西", short: "玛西", colorHex: 0x5A6894),
+        137: HeroMeta(id: 137, name: "獸", short: "獸", colorHex: 0x8C4E32),
+        138: HeroMeta(id: 138, name: "琼英碧灵", short: "奶绿", colorHex: 0x2E826E),
+        145: HeroMeta(id: 145, name: "凯", short: "凯", colorHex: 0x356E8C)
+    ]
+
+    private static let itemMap: [Int: String] = [
+        1: "跳刀", 29: "草鞋", 36: "魔棒", 48: "飞鞋", 50: "相位", 63: "假腿",
+        65: "点金", 79: "梅肯", 81: "祭品", 90: "笛子", 96: "羊刀", 98: "紫苑",
+        100: "风杖", 102: "推推", 104: "大晕", 108: "A杖", 110: "刷新", 112: "强袭",
+        114: "龙心", 116: "BKB", 119: "西瓦", 121: "血精", 123: "林肯", 125: "先锋",
+        127: "刃甲", 131: "赤红", 135: "金箍棒", 137: "辉耀", 139: "蝴蝶", 141: "大炮",
+        143: "晕锤", 145: "狂战", 147: "分身", 149: "水晶剑", 151: "臂章", 152: "隐刀",
+        154: "散夜", 156: "撒旦", 158: "大雷锤", 160: "冰眼", 166: "雷锤", 168: "暗灭",
+        170: "夜叉", 176: "虚灵", 180: "秘法", 185: "战鼓", 190: "纷争", 206: "阿托斯",
+        208: "大晕锤", 214: "绿鞋", 220: "大飞鞋", 225: "否决", 226: "莲花", 229: "炎阳",
+        231: "大鞋", 232: "以太", 235: "玲珑心", 236: "魔龙枪", 242: "赤红甲", 247: "银月",
+        249: "大隐刀", 250: "血棘", 252: "连击刀", 254: "微光", 256: "盘子", 263: "大推推",
+        267: "大骨灰", 273: "散慧", 534: "巫师之刃", 596: "猎鹰", 598: "法衣", 600: "大跳",
+        603: "迅疾跳", 604: "秘奥跳", 609: "魔晶", 610: "大风杖", 939: "鱼叉", 1097: "圣斧"
+    ]
+
+    static func getHero(_ heroId: Int, fallback: String? = nil) -> HeroMeta {
+        if let h = heroMap[heroId] { return h }
+        let clean = (fallback ?? "英雄#\(heroId)").replacingOccurrences(of: "npc_dota_hero_", with: "")
+        return HeroMeta(id: heroId, name: clean, short: String(clean.prefix(2)).uppercased(), colorHex: 0x4E5969)
+    }
+
+    static func getItemShort(_ itemId: Int) -> String? {
+        guard itemId > 0 else { return nil }
+        return itemMap[itemId] ?? "#\(itemId)"
+    }
+
+    static func normalizeAccountId(_ raw: String) -> String? {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, let num = UInt64(cleaned) else { return nil }
+        if num > steam64Base {
+            let id32 = num - steam64Base
+            return (id32 > 0 && id32 < UInt64(UInt32.max)) ? String(id32) : nil
+        }
+        return (num > 0 && num < UInt64(UInt32.max)) ? String(num) : nil
+    }
+
+    static func decodeRankTier(_ rankTier: Int?, leaderboardRank: Int? = nil) -> RankInfo {
+        guard let t = rankTier, t >= 10 else {
+            return RankInfo(rankName: "未定级", rankShort: "未定级", tag: "gray", estimatedMmr: nil)
+        }
+        let major = t / 10
+        let star = t % 10
+        let romans = ["", "I", "II", "III", "IV", "V"]
+        let r = (star >= 0 && star < romans.count) ? romans[star] : ""
+        let offset = max(0, star - 1) * 154 + 75
+        switch major {
+        case 1: return RankInfo(rankName: "先锋 \(r)".trimmingCharacters(in: .whitespaces), rankShort: "先锋\(r)", tag: "gray", estimatedMmr: 0 + offset)
+        case 2: return RankInfo(rankName: "卫士 \(r)".trimmingCharacters(in: .whitespaces), rankShort: "卫士\(r)", tag: "green", estimatedMmr: 770 + offset)
+        case 3: return RankInfo(rankName: "中军 \(r)".trimmingCharacters(in: .whitespaces), rankShort: "中军\(r)", tag: "blue", estimatedMmr: 1540 + offset)
+        case 4: return RankInfo(rankName: "统帅 \(r)".trimmingCharacters(in: .whitespaces), rankShort: "统帅\(r)", tag: "blue", estimatedMmr: 2310 + offset)
+        case 5: return RankInfo(rankName: "传奇 \(r)".trimmingCharacters(in: .whitespaces), rankShort: "传奇\(r)", tag: "purple", estimatedMmr: 3080 + offset)
+        case 6: return RankInfo(rankName: "万古流芳 \(r)".trimmingCharacters(in: .whitespaces), rankShort: "万古\(r)", tag: "orange", estimatedMmr: 3850 + offset)
+        case 7: return RankInfo(rankName: "超凡入圣 \(r)".trimmingCharacters(in: .whitespaces), rankShort: "超凡\(r)", tag: "blue", estimatedMmr: 4620 + offset)
+        case 8:
+            let suffix = leaderboardRank != nil ? " #\(leaderboardRank!)" : ""
+            let short = leaderboardRank != nil ? "冠绝#\(leaderboardRank!)" : "冠绝"
+            let est = leaderboardRank != nil ? max(6000, 10000 - min(3500, leaderboardRank! * 2)) : 5800
+            return RankInfo(rankName: "冠绝一世\(suffix)", rankShort: short, tag: "red", estimatedMmr: est)
+        default:
+            return RankInfo(rankName: "未定级", rankShort: "未定级", tag: "gray", estimatedMmr: nil)
+        }
+    }
+
+    static func formatDuration(_ seconds: Int) -> String {
+        let s = max(0, seconds)
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    static func formatRelativeTime(_ unixSec: Int64) -> String {
+        guard unixSec > 0 else { return "-" }
+        let diff = max(0, Int64(Date().timeIntervalSince1970) - unixSec)
+        if diff < 3600 { return "\(max(1, diff / 60))分钟前" }
+        if diff < 86400 { return "\(diff / 3600)小时前" }
+        if diff < 86400 * 30 { return "\(diff / 86400)天前" }
+        return "\(diff / (86400 * 30))月前"
+    }
+
+    private static func clamp(_ v: Double, _ lo: Double, _ hi: Double) -> Double {
+        max(lo, min(hi, v))
+    }
+
+    private static func round1(_ v: Double) -> Double {
+        (v * 10.0).rounded() / 10.0
+    }
+
+    static func computeRadar(_ totals: [String: Double], winRatePct: Double) -> RadarData {
+        let avgGpm = totals["gold_per_min"] ?? 420.0
+        let avgXpm = totals["xp_per_min"] ?? 500.0
+        let avgK = totals["kills"] ?? 6.0
+        let avgD = totals["deaths"] ?? 7.0
+        let avgA = totals["assists"] ?? 12.0
+        let avgHD = totals["hero_damage"] ?? 16000.0
+        let avgTD = totals["tower_damage"] ?? 1600.0
+        let avgDurMin = max(15.0, (totals["duration"] ?? 2100.0) / 60.0)
+
+        let farm = clamp((avgGpm / 680.0) * 60.0 + (avgXpm / 760.0) * 40.0, 12, 99)
+        let kdaVal = (avgK + avgA) / max(avgD, 1.0)
+        let kda = clamp((kdaVal / 5.5) * 92.0, 12, 99)
+        let push = clamp((avgTD / 4200.0) * 95.0, 10, 99)
+        let survival = clamp(100.0 - avgD * 7.8, 12, 96)
+        let damage = clamp(((avgHD / avgDurMin) / 760.0) * 95.0, 12, 99)
+        let bonus = clamp((winRatePct - 50.0) * 0.7, -12, 14)
+        let overall = clamp((farm + kda + push + survival + damage) / 5.0 + bonus, 12, 99)
+
+        return RadarData(
+            labels: ["综合", "发育", "KDA", "推进", "生存", "输出"],
+            values: [round1(overall), round1(farm), round1(kda), round1(push), round1(survival), round1(damage)]
+        )
+    }
+
+    static func evaluateRecent(_ matches: [MatchSummary]) -> RecentEvaluation {
+        guard !matches.isEmpty else {
+            return RecentEvaluation(rating: 0, kdaText: "0.0", wins: 0, losses: 0, comment: "暂无近期公开对局")
+        }
+        var wins = 0, tk = 0, td = 0, ta = 0, streak = 0
+        let firstWin = matches[0].win
+        for (i, m) in matches.enumerated() {
+            if m.win { wins += 1 }
+            tk += m.kills; td += m.deaths; ta += m.assists
+            if i == streak && m.win == firstWin { streak += 1 }
+        }
+        let losses = matches.count - wins
+        let wr = Double(wins) / Double(matches.count)
+        let avgKda = Double(tk + ta) / Double(max(td, 1))
+        let avgD = Double(td) / Double(matches.count)
+        let raw = 1.6 + wr * 2.1 + min(avgKda, 5.5) * 0.28 - max(0, avgD - 7.5) * 0.14
+        let rating = round1(clamp(raw, 1.0, 5.0))
+
+        let comment: String
+        if firstWin && streak >= 4 { comment = "\(streak) 连胜火热手感，今天必上大分" }
+        else if !firstWin && streak >= 4 { comment = "遭遇 \(streak) 连败，建议歇一局调整状态" }
+        else if avgD >= 9.5 && wr < 0.5 { comment = "阵亡偏多，注意团战站位与视野" }
+        else if avgKda >= 4.2 && wr >= 0.55 { comment = "高效输出与参战，大腿级发挥" }
+        else if wr >= 0.6 { comment = "近期胜率亮眼，团队核心节奏点" }
+        else if wr <= 0.35 { comment = "近期局势偏逆风，多与队友沟通联动" }
+        else { comment = "发挥平稳，保持节奏稳步上分" }
+
+        return RecentEvaluation(rating: rating, kdaText: String(format: "%.1f", avgKda), wins: wins, losses: losses, comment: comment)
+    }
+}

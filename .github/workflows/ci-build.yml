@@ -1,0 +1,157 @@
+name: D2Pulse CI & Release (APK + IPA)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify-h5-server:
+    name: Verify H5 & Node Server
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Syntax check server JS
+        run: |
+          for f in $(find server/src -name "*.js"); do
+            node --check "$f"
+          done
+
+  build-android-apk:
+    name: Build Android APK
+    needs: verify-h5-server
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Run Android Unit Tests
+        working-directory: android-app
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Assemble Installable Android APK
+        working-directory: android-app
+        run: gradle assembleDebug --stacktrace
+
+      - name: Package Android Artifact
+        run: |
+          mkdir -p release-artifacts
+          VERSION_TAG="${GITHUB_REF_NAME:-latest}"
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk "release-artifacts/D2Pulse-${VERSION_TAG}-android.apk"
+          ls -lh release-artifacts/
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: D2Pulse-Android-APK
+          path: release-artifacts/*.apk
+          retention-days: 30
+
+  build-ios-ipa:
+    name: Build iOS IPA (Unsigned for Self-Signing)
+    needs: verify-h5-server
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: ios-app
+        run: xcodegen generate
+
+      - name: Build iOS App Bundle (iphoneos, Unsigned)
+        working-directory: ios-app
+        run: |
+          xcodebuild \
+            -project D2Pulse.xcodeproj \
+            -scheme D2Pulse \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package Unsigned IPA
+        run: |
+          mkdir -p release-artifacts/Payload
+          cp -R ios-app/build/Build/Products/Release-iphoneos/D2Pulse.app release-artifacts/Payload/
+          VERSION_TAG="${GITHUB_REF_NAME:-latest}"
+          cd release-artifacts
+          zip -qry "D2Pulse-${VERSION_TAG}-ios-unsigned.ipa" Payload
+          rm -rf Payload
+          ls -lh "D2Pulse-${VERSION_TAG}-ios-unsigned.ipa"
+
+      - name: Upload iOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: D2Pulse-iOS-IPA
+          path: release-artifacts/*.ipa
+          retention-days: 30
+
+  publish-release:
+    name: Publish GitHub Release (APK + IPA)
+    needs: [ build-android-apk, build-ios-ipa ]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Download Android APK Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: D2Pulse-Android-APK
+          path: release-files
+
+      - name: Download iOS IPA Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: D2Pulse-iOS-IPA
+          path: release-files
+
+      - name: List Release Assets
+        run: ls -lh release-files/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "D2Pulse ${{ github.ref_name }}"
+          generate_release_notes: true
+          body: |
+            ## D2Pulse（Android APK + iOS IPA 双端纯净版）
+
+            - **Android**：下载 `D2Pulse-${{ github.ref_name }}-android.apk` 直接安装到安卓手机即可。
+            - **iOS**：下载 `D2Pulse-${{ github.ref_name }}-ios-unsigned.ipa`（未签名包），使用 **TrollStore / AltStore / Sideloadly / 爱思助手** 自签或安装到 iPhone。
+
+            ### 特性
+            - **100% 本地存储 + 手机直连 OpenDota**：无需自建服务器、无广告、无账号登录门槛。
+            - **多账号绑定**：支持同时绑定多个主号/小号（兼容 32 位游戏 ID 与 17 位 Steam64ID），支持手动记录天梯分。
+            - **好友 / 黑名单 & 穿透查人**：查看好友开黑胜率，对局 10 人明细点击任意公开玩家直接跳转档案。
+            - **Arco Design 浅色/暗黑双主题**：六维能力雷达图、近 20 场走势、擅长英雄池、版本高分局胜率榜。
+          files: release-files/*

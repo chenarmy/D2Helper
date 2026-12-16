@@ -1,0 +1,360 @@
+import SwiftUI
+
+struct HomeView: View {
+    @EnvironmentObject var store: LocalStore
+    let client: OpenDotaClient
+    let onSwitchToExplore: () -> Void
+
+    @State private var query = ""
+    @State private var searchResults: [SearchCandidate] = []
+    @State private var searching = false
+    @State private var activeFilter = "all"
+    @State private var accountCards: [BoundAccountCard] = []
+    @State private var friends: [EnrichedRelation] = []
+    @State private var loading = false
+
+    @State private var showBindSheet = false
+    @State private var showAddFriendSheet = false
+    @State private var showRankSheet = false
+    @State private var directPlayerId: String? = nil
+
+    private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 10) {
+                    // Search Card
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundColor(theme.text3)
+                        TextField("输入 32位ID / Steam64 / 昵称", text: $query)
+                            .font(.system(size: 13))
+                            .submitLabel(.search)
+                            .onSubmit { runSearch() }
+                        Button(searching ? "..." : "查询") { runSearch() }
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(theme.blue)
+                            .cornerRadius(6)
+                    }
+                    .padding(10)
+                    .background(theme.card)
+                    .cornerRadius(8)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.border, lineWidth: 1))
+
+                    // Search Results
+                    if !searchResults.isEmpty {
+                        ArcoCard(theme: theme) {
+                            HStack {
+                                Text("搜索结果").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                                Spacer()
+                                Button("收起") { searchResults = [] }.font(.system(size: 12)).foregroundColor(theme.blue)
+                            }
+                            ForEach(searchResults) { c in
+                                NavigationLink(value: AppNavDest.player(c.accountId)) {
+                                    HStack {
+                                        AvatarBadgeView(text: c.personaName, size: 32, circle: true, theme: theme)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(c.personaName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
+                                            Text("ID \(c.accountId)").font(.system(size: 11)).foregroundColor(theme.text3)
+                                        }
+                                        Spacer()
+                                        ArcoTagView(text: "查看 ›", tone: "blue", theme: theme)
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+                            }
+                        }
+                    }
+
+                    // Multi-account Switcher Chips
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            chipBtn("全部账号 (\(store.data.boundAccounts.count))", active: activeFilter == "all") {
+                                activeFilter = "all"
+                            }
+                            ForEach(accountCards) { card in
+                                chipBtn(card.personaName, active: activeFilter == card.account.accountId) {
+                                    activeFilter = card.account.accountId
+                                }
+                            }
+                            chipBtn("＋ 绑定新号", active: false) { showBindSheet = true }
+                        }
+                    }
+
+                    // Weekly Overview Card
+                    weeklyOverviewCard
+
+                    // 2x2 Quick Tools
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        Button(action: onSwitchToExplore) {
+                            toolTile(title: "版本答案", sub: "高分局实时胜率", icon: "chart.line.uptrend.xyaxis", tone: "blue")
+                        }
+                        Button(action: { showRankSheet = true }) {
+                            toolTile(title: "段位分数表", sub: "先锋至冠绝", icon: "star.fill", tone: "orange")
+                        }
+                        NavigationLink(value: AppNavDest.friends) {
+                            toolTile(title: "好友通讯录", sub: "\(store.data.relations.filter { $0.type == "FRIEND" }.count) 位好友", icon: "person.2.fill", tone: "green")
+                        }
+                        NavigationLink(value: AppNavDest.blacklist) {
+                            toolTile(title: "避坑黑名单", sub: "\(store.data.relations.filter { $0.type == "BLACKLIST" }.count) 条记录", icon: "shield.slash.fill", tone: "red")
+                        }
+                    }
+
+                    // Friends Quick List
+                    ArcoCard(theme: theme) {
+                        HStack {
+                            Text("好友战绩速查").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                            Spacer()
+                            Button("＋ 添加好友 ID") { showAddFriendSheet = true }
+                                .font(.system(size: 12)).foregroundColor(theme.blue)
+                        }
+                        if friends.isEmpty {
+                            Text("输入好友 ID 即可一键添加并保存在本机")
+                                .font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 6)
+                        } else {
+                            ForEach(friends) { fr in
+                                NavigationLink(value: AppNavDest.player(fr.item.accountId)) {
+                                    HStack {
+                                        AvatarBadgeView(text: fr.personaName, size: 34, circle: true, theme: theme)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack(spacing: 6) {
+                                                Text(fr.personaName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
+                                                ArcoTagView(text: fr.rankShort, tone: fr.rankTag, theme: theme)
+                                            }
+                                            Text(fr.item.remark.isEmpty ? "ID \(fr.item.accountId)" : fr.item.remark)
+                                                .font(.system(size: 11)).foregroundColor(theme.text3)
+                                        }
+                                        Spacer()
+                                        Text("查看 ›").font(.system(size: 12)).foregroundColor(theme.blue)
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+                            }
+                        }
+                    }
+
+                    // Recent History or Pro Public IDs
+                    ArcoCard(theme: theme) {
+                        let hasHist = !store.data.viewHistory.isEmpty
+                        HStack {
+                            Text(hasHist ? "最近查看" : "公开职业选手（一键实测）")
+                                .font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                            Spacer()
+                            Text("直连 OpenDota").font(.system(size: 11)).foregroundColor(theme.text3)
+                        }
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                if hasHist {
+                                    ForEach(store.data.viewHistory) { h in
+                                        NavigationLink(value: AppNavDest.player(h.accountId)) {
+                                            proBubble(name: h.personaName, sub: h.rankShort.isEmpty ? h.accountId : h.rankShort)
+                                        }
+                                    }
+                                } else {
+                                    ForEach(DotaMeta.proSamples) { p in
+                                        NavigationLink(value: AppNavDest.player(p.id)) {
+                                            proBubble(name: p.name, sub: p.desc)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(12)
+            }
+            .background(theme.canvas)
+            .navigationTitle("D2Pulse · 战绩")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: { store.toggleDarkMode() }) {
+                        Image(systemName: store.data.settings.darkMode ? "sun.max.fill" : "moon.fill")
+                            .foregroundColor(theme.text1)
+                    }
+                }
+            }
+            .navigationDestination(for: AppNavDest.self) { dest in
+                switch dest {
+                case .player(let id): PlayerView(accountId: id, client: client)
+                case .match(let mid): MatchDetailView(matchId: mid, client: client)
+                case .friends: RelationListView(type: "FRIEND", client: client)
+                case .blacklist: RelationListView(type: "BLACKLIST", client: client)
+                }
+            }
+            .navigationDestination(isPresented: Binding(
+                get: { directPlayerId != nil },
+                set: { if !$0 { directPlayerId = nil } }
+            )) {
+                if let pid = directPlayerId {
+                    PlayerView(accountId: pid, client: client)
+                }
+            }
+            .refreshable { await reloadDashboard() }
+            .task(id: store.data.boundAccounts.count + store.data.relations.count) {
+                await reloadDashboard()
+            }
+            .sheet(isPresented: $showBindSheet) {
+                BindAccountSheet(defaultAlias: store.data.boundAccounts.isEmpty ? "主号" : "小号") { id, alias in
+                    store.bindAccount(accountId: id, alias: alias)
+                    Task { await reloadDashboard() }
+                }
+            }
+            .sheet(isPresented: $showAddFriendSheet) {
+                AddRelationSheet(type: "FRIEND", initialId: "", initialRemark: "") { id, rem in
+                    store.upsertRelation(accountId: id, type: "FRIEND", remark: rem, tag: "好友")
+                    Task { await reloadDashboard() }
+                }
+            }
+            .sheet(isPresented: $showRankSheet) { RankTableSheet(theme: theme) }
+        }
+    }
+
+    private var weeklyOverviewCard: some View {
+        let filtered = activeFilter == "all" ? accountCards : accountCards.filter { $0.account.accountId == activeFilter }
+        let sumW = filtered.reduce(0) { $0 + $1.weekWin }
+        let sumL = filtered.reduce(0) { $0 + $1.weekLose }
+        let sumT = sumW + sumL
+        let sumWr = sumT > 0 ? (sumW * 100 / sumT) : 0
+
+        return ArcoCard(theme: theme) {
+            HStack {
+                Text("本周天梯概览").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                if sumT > 0 {
+                    ArcoTagView(text: "胜率 \(sumWr)%", tone: sumWr >= 50 ? "green" : "red", theme: theme)
+                }
+                Spacer()
+                Text("\(sumW)胜 \(sumL)负").font(.system(size: 12)).foregroundColor(theme.text3)
+            }
+
+            if loading && accountCards.isEmpty {
+                HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 16)
+            } else if filtered.isEmpty {
+                VStack(spacing: 10) {
+                    Text("暂未绑定 Dota 2 账号（支持多号本地存储）").font(.system(size: 12)).foregroundColor(theme.text3)
+                    Button("＋ 立即绑定我的 ID") { showBindSheet = true }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(theme.blue)
+                        .cornerRadius(6)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+            } else {
+                ForEach(filtered) { card in
+                    NavigationLink(value: AppNavDest.player(card.account.accountId)) {
+                        VStack(spacing: 8) {
+                            HStack {
+                                AvatarBadgeView(text: card.personaName, theme: theme)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 5) {
+                                        Text(card.personaName).font(.system(size: 14, weight: .bold)).foregroundColor(theme.text1).lineLimit(1)
+                                        ArcoTagView(text: card.account.alias, tone: card.account.isPrimary ? "blue" : "gray", theme: theme)
+                                    }
+                                    Text("\(card.rankShort) · \(card.displayMmr.map(String.init) ?? "--")分 · ID \(card.account.accountId)")
+                                        .font(.system(size: 11)).foregroundColor(theme.text3)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 4) {
+                                    HStack(spacing: 2) {
+                                        Text("\(card.weekWin)胜").foregroundColor(theme.green).fontWeight(.bold)
+                                        Text("/").foregroundColor(theme.text3)
+                                        Text("\(card.weekLose)负").foregroundColor(theme.red).fontWeight(.bold)
+                                    }.font(.system(size: 13))
+                                    HStack(spacing: 3) {
+                                        ForEach(Array(card.recentOutcomes.enumerated()), id: \.offset) { _, w in
+                                            RoundedRectangle(cornerRadius: 2)
+                                                .fill(w ? theme.green : theme.red)
+                                                .frame(width: 6, height: 6)
+                                        }
+                                    }
+                                }
+                            }
+                            SplitWinBarView(win: card.weekWin, lose: card.weekLose, theme: theme)
+                        }
+                        .padding(11)
+                        .background(theme.fill1)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.border, lineWidth: 1))
+                    }
+                }
+            }
+        }
+    }
+
+    private func chipBtn(_ label: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 12, weight: active ? .semibold : .regular))
+                .foregroundColor(active ? theme.blue : theme.text2)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(active ? theme.blueBg : theme.card)
+                .cornerRadius(999)
+                .overlay(RoundedRectangle(cornerRadius: 999).stroke(active ? theme.blue : theme.border, lineWidth: 1))
+        }
+    }
+
+    private func toolTile(title: String, sub: String, icon: String, tone: String) -> some View {
+        let pair = theme.tagColors(tone)
+        return HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(pair.1)
+                .frame(width: 34, height: 34)
+                .background(pair.0)
+                .cornerRadius(8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
+                Text(sub).font(.system(size: 11)).foregroundColor(theme.text3)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(11)
+        .background(theme.card)
+        .cornerRadius(10)
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.border, lineWidth: 1))
+    }
+
+    private func proBubble(name: String, sub: String) -> some View {
+        VStack(spacing: 4) {
+            AvatarBadgeView(text: name, size: 40, circle: true, theme: theme)
+            Text(name).font(.system(size: 12, weight: .medium)).foregroundColor(theme.text1).lineLimit(1)
+            Text(sub).font(.system(size: 10)).foregroundColor(theme.text3).lineLimit(1)
+        }
+        .frame(width: 64)
+    }
+
+    private func runSearch() {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        if let direct = DotaMeta.normalizeAccountId(q) {
+            query = ""
+            searchResults = []
+            directPlayerId = direct
+            return
+        }
+        searching = true
+        Task {
+            let s = store.data.settings
+            if let list = try? await client.searchPlayers(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, query: q) {
+                searchResults = list
+            }
+            searching = false
+        }
+    }
+
+    private func reloadDashboard() async {
+        loading = true
+        let s = store.data.settings
+        accountCards = await client.loadBoundCards(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accounts: store.data.boundAccounts)
+        let friendItems = store.data.relations.filter { $0.type == "FRIEND" }
+        friends = await client.loadRelationsEnriched(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: friendItems)
+        loading = false
+    }
+}
