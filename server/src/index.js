@@ -501,6 +501,50 @@ app.get('/api/meta/heroes', async (req) => {
 
 app.get('/api/meta/ranks', async () => ({ ranks: RANK_TABLE }));
 
+// ---- Stateless AI Chat Proxy (avoids browser CORS for H5, never persists user API keys) ----
+function normalizeChatCompletionsUrl(baseUrl) {
+  const clean = String(baseUrl || '').trim().replace(/\/+$/, '');
+  if (!clean) return 'https://api.deepseek.com/v1/chat/completions';
+  if (clean.endsWith('/chat/completions')) return clean;
+  if (clean.endsWith('/v4') || clean.endsWith('/v1')) return `${clean}/chat/completions`;
+  return `${clean}/v1/chat/completions`;
+}
+
+app.post('/api/ai/chat', async (req, reply) => {
+  const { baseUrl, apiKey, model, systemPrompt, userPrompt, maxTokens } = req.body || {};
+  const key = String(apiKey || '').trim();
+  if (!key) return reply.code(400).send({ error: '请先在「我的 → AI 模型设置」中填写 API Key' });
+
+  const url = normalizeChatCompletionsUrl(baseUrl);
+  const start = Date.now();
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${key}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model: String(model || 'deepseek-chat').trim() || 'deepseek-chat',
+      temperature: 0.6,
+      max_tokens: Number(maxTokens) || 700,
+      messages: [
+        { role: 'system', content: String(systemPrompt || '你是专业 Dota 2 数据分析教练。') },
+        { role: 'user', content: String(userPrompt || '') }
+      ]
+    }),
+    signal: AbortSignal.timeout(60_000)
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data?.error?.message || `AI 接口返回错误 (${res.status})`;
+    return reply.code(res.status >= 500 ? 502 : res.status).send({ error: msg });
+  }
+  const content = data?.choices?.[0]?.message?.content?.trim();
+  if (!content) return reply.code(502).send({ error: 'AI 返回内容为空' });
+  return { content, latencyMs: Date.now() - start };
+});
+
 // Global error handler
 app.setErrorHandler((err, _req, reply) => {
   const status = err.statusCode || 500;

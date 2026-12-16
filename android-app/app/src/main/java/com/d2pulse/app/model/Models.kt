@@ -29,11 +29,37 @@ data class ViewHistoryItem(
 )
 
 @Serializable
+data class LlmProfile(
+    val id: String,
+    val name: String,
+    val baseUrl: String,
+    val apiKey: String = "",
+    val model: String
+)
+
+@Serializable
 data class AppSettings(
     val darkMode: Boolean = false,
     val openDotaBaseUrl: String = "https://api.opendota.com/api",
-    val openDotaApiKey: String = ""
-)
+    val openDotaApiKey: String = "",
+    val activeAiProvider: String = "deepseek", // "deepseek" | "zhipu"
+    val deepseek: LlmProfile = LlmProfile(
+        id = "deepseek",
+        name = "DeepSeek（主力）",
+        baseUrl = "https://api.deepseek.com",
+        apiKey = "",
+        model = "deepseek-chat"
+    ),
+    val zhipu: LlmProfile = LlmProfile(
+        id = "zhipu",
+        name = "智谱 GLM Coding Plan",
+        baseUrl = "https://open.bigmodel.cn/api/coding/paas/v4",
+        apiKey = "",
+        model = "glm-4.7"
+    )
+) {
+    fun currentAiProfile(): LlmProfile = if (activeAiProvider == "zhipu") zhipu else deepseek
+}
 
 @Serializable
 data class LocalStoreData(

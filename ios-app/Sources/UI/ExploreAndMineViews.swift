@@ -3,13 +3,19 @@ import SwiftUI
 struct ExploreView: View {
     @EnvironmentObject var store: LocalStore
     let client: OpenDotaClient
+    let aiClient: AiClient
 
     @State private var role = "all"
     @State private var heroes: [MetaHeroItem] = []
     @State private var loading = true
     @State private var showRank = false
+    @State private var aiResult: String? = nil
+    @State private var aiLoading = false
+    @State private var aiError: String? = nil
+    @State private var showAiSettings = false
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
+    private var aiProfile: LlmProfile { store.data.settings.currentAiProfile }
 
     var body: some View {
         NavigationStack {
@@ -34,6 +40,30 @@ struct ExploreView: View {
                                 }
                             }
                         }
+                    }
+
+                    if !heroes.isEmpty {
+                        let roleLabel = role == "core" ? "核心" : (role == "support" ? "辅助" : "全位置")
+                        AiAnalysisCardView(
+                            title: "AI 版本上分指南",
+                            buttonText: "分析版本",
+                            modelBadge: aiProfile.model,
+                            result: aiResult,
+                            loading: aiLoading,
+                            error: aiError,
+                            hasApiKey: !aiProfile.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                            theme: theme,
+                            onAnalyze: {
+                                aiLoading = true; aiError = nil
+                                Task {
+                                    do {
+                                        aiResult = try await aiClient.analyzeMeta(profile: aiProfile, roleLabel: roleLabel, list: heroes)
+                                    } catch { aiError = error.localizedDescription }
+                                    aiLoading = false
+                                }
+                            },
+                            onOpenSettings: { showAiSettings = true }
+                        )
                     }
 
                     ArcoCard(theme: theme) {
@@ -65,7 +95,7 @@ struct ExploreView: View {
                                         Text("\(h.role) · 样本 \(h.picks)").font(.system(size: 11)).foregroundColor(theme.text3)
                                     }
                                     Spacer()
-                                    Text("\(h.winRate)%")
+                                    Text(DotaMeta.fmtPct(h.winRate))
                                         .font(.system(size: 14, weight: .bold))
                                         .foregroundColor(h.winRate >= 50 ? theme.green : theme.red)
                                 }
@@ -82,11 +112,15 @@ struct ExploreView: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: AppNavDest.self) { dest in
                 switch dest {
-                case .player(let id): PlayerView(accountId: id, client: client)
-                case .match(let mid): MatchDetailView(matchId: mid, client: client)
+                case .player(let id): PlayerView(accountId: id, client: client, aiClient: aiClient)
+                case .match(let mid): MatchDetailView(matchId: mid, client: client, aiClient: aiClient)
                 case .friends: RelationListView(type: "FRIEND", client: client)
                 case .blacklist: RelationListView(type: "BLACKLIST", client: client)
+                case .aiSettings: AiSettingsView(aiClient: aiClient)
                 }
+            }
+            .navigationDestination(isPresented: $showAiSettings) {
+                AiSettingsView(aiClient: aiClient)
             }
             .task { await loadMeta() }
             .sheet(isPresented: $showRank) { RankTableSheet(theme: theme) }
@@ -104,12 +138,13 @@ struct ExploreView: View {
 struct MineView: View {
     @EnvironmentObject var store: LocalStore
     let client: OpenDotaClient
+    let aiClient: AiClient
 
     @State private var showBind = false
     @State private var showRank = false
-    @State private var showApi = false
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
+    private var aiProfile: LlmProfile { store.data.settings.currentAiProfile }
     private var friendsCount: Int { store.data.relations.filter { $0.type == "FRIEND" }.count }
     private var blackCount: Int { store.data.relations.filter { $0.type == "BLACKLIST" }.count }
 
@@ -181,13 +216,15 @@ struct MineView: View {
                     }
 
                     ArcoCard(theme: theme) {
+                        NavigationLink(value: AppNavDest.aiSettings) {
+                            menuRow("✦ AI 教练模型设置（DeepSeek / 智谱）", aiProfile.apiKey.isEmpty ? "未配置 Key ›" : "\(aiProfile.model) · 已配置 ›")
+                        }
+                        Divider()
                         NavigationLink(value: AppNavDest.friends) { menuRow("好友通讯录管理", "\(friendsCount) 人 ›") }
                         Divider()
                         NavigationLink(value: AppNavDest.blacklist) { menuRow("避坑黑名单管理", "\(blackCount) 人 ›") }
                         Divider()
                         Button(action: { showRank = true }) { menuRow("天梯段位分数对照表", "查看 ›") }
-                        Divider()
-                        Button(action: { showApi = true }) { menuRow("OpenDota 数据源与 API Key", "配置 ›") }
                     }
                 }
                 .padding(12)
@@ -197,10 +234,11 @@ struct MineView: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: AppNavDest.self) { dest in
                 switch dest {
-                case .player(let id): PlayerView(accountId: id, client: client)
-                case .match(let mid): MatchDetailView(matchId: mid, client: client)
+                case .player(let id): PlayerView(accountId: id, client: client, aiClient: aiClient)
+                case .match(let mid): MatchDetailView(matchId: mid, client: client, aiClient: aiClient)
                 case .friends: RelationListView(type: "FRIEND", client: client)
                 case .blacklist: RelationListView(type: "BLACKLIST", client: client)
+                case .aiSettings: AiSettingsView(aiClient: aiClient)
                 }
             }
             .sheet(isPresented: $showBind) {
@@ -209,11 +247,6 @@ struct MineView: View {
                 }
             }
             .sheet(isPresented: $showRank) { RankTableSheet(theme: theme) }
-            .sheet(isPresented: $showApi) {
-                ApiSettingsSheet(settings: store.data.settings) { base, key in
-                    store.updateApiSettings(baseUrl: base, apiKey: key)
-                }
-            }
         }
     }
 
@@ -439,6 +472,166 @@ struct RankTableSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
             }
+        }
+    }
+}
+
+struct AiSettingsView: View {
+    @EnvironmentObject var store: LocalStore
+    let aiClient: AiClient
+
+    @State private var draft = AppSettings()
+    @State private var testingProvider = ""
+    @State private var statusMsg = ""
+    @State private var statusIsErr = false
+
+    private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                if !statusMsg.isEmpty {
+                    Text(statusMsg)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(statusIsErr ? theme.red : theme.green)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(statusIsErr ? theme.redBg : theme.greenBg)
+                        .cornerRadius(8)
+                }
+
+                ArcoCard(theme: theme) {
+                    Text("当前默认 AI 教练引擎").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                    Text("参考 ReadCraft 双模型配置，所有 API Key 仅保存在本机").font(.system(size: 11)).foregroundColor(theme.text3)
+                    Picker("默认引擎", selection: $draft.activeAiProvider) {
+                        Text("DeepSeek (\(draft.deepseek.model))").tag("deepseek")
+                        Text("智谱 (\(draft.zhipu.model))").tag("zhipu")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                ArcoCard(theme: theme) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("DeepSeek（主力配置）").font(.system(size: 14, weight: .bold)).foregroundColor(theme.blue)
+                            Text("默认 deepseek-chat，可改填 deepseek-reasoner").font(.system(size: 11)).foregroundColor(theme.text3)
+                        }
+                        Spacer()
+                        testBtn("deepseek")
+                    }
+                    labeledField("Base URL", text: $draft.deepseek.baseUrl)
+                    labeledSecure("DeepSeek API Key（仅存本机）", text: $draft.deepseek.apiKey)
+                    labeledField("分析模型名称", text: $draft.deepseek.model)
+                }
+
+                ArcoCard(theme: theme) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("智谱 GLM Coding Plan").font(.system(size: 14, weight: .bold)).foregroundColor(theme.text1)
+                            Text("默认 Coding Plan 通道，可一键切换标准端点").font(.system(size: 11)).foregroundColor(theme.text3)
+                        }
+                        Spacer()
+                        testBtn("zhipu")
+                    }
+                    labeledField("Base URL", text: $draft.zhipu.baseUrl)
+                    HStack(spacing: 8) {
+                        endpointBtn("Coding Plan 端点") {
+                            draft.zhipu.baseUrl = "https://open.bigmodel.cn/api/coding/paas/v4"
+                        }
+                        endpointBtn("标准开放平台端点") {
+                            draft.zhipu.baseUrl = "https://open.bigmodel.cn/api/paas/v4"
+                        }
+                    }
+                    labeledSecure("智谱 Coding Plan API Key", text: $draft.zhipu.apiKey)
+                    labeledField("分析模型名称", text: $draft.zhipu.model)
+                }
+
+                ArcoCard(theme: theme) {
+                    Text("OpenDota 战绩数据源").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                    labeledField("OpenDota Base URL", text: $draft.openDotaBaseUrl)
+                    labeledField("OpenDota API Key（可选）", text: $draft.openDotaApiKey)
+                }
+
+                Button(action: {
+                    store.saveSettings(draft)
+                    statusIsErr = false
+                    statusMsg = "全部 AI 模型与数据源配置已保存到本机 ✓"
+                }) {
+                    Text("保存全部配置")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(theme.blue)
+                        .cornerRadius(8)
+                }
+            }
+            .padding(12)
+        }
+        .background(theme.canvas)
+        .navigationTitle("AI 模型与数据源设置")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { draft = store.data.settings }
+    }
+
+    private func testBtn(_ provider: String) -> some View {
+        Button(testingProvider == provider ? "测速中..." : "⚡ 测速") {
+            store.saveSettings(draft)
+            let p = provider == "zhipu" ? draft.zhipu : draft.deepseek
+            testingProvider = provider
+            statusMsg = ""
+            Task {
+                do {
+                    let ms = try await aiClient.testConnection(profile: p)
+                    statusIsErr = false
+                    statusMsg = "\(p.name) 连接成功 (\(ms)ms)"
+                } catch {
+                    statusIsErr = true
+                    statusMsg = "连接失败：\(error.localizedDescription)"
+                }
+                testingProvider = ""
+            }
+        }
+        .disabled(!testingProvider.isEmpty)
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundColor(theme.blue)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(theme.blueBg).cornerRadius(6)
+    }
+
+    private func endpointBtn(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(label, action: action)
+            .font(.system(size: 11))
+            .foregroundColor(theme.text2)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(theme.fill2).cornerRadius(5)
+    }
+
+    private func labeledField(_ label: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.system(size: 11)).foregroundColor(theme.text3)
+            TextField(label, text: text)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+                .font(.system(size: 13))
+                .padding(8)
+                .background(theme.fill1)
+                .cornerRadius(6)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border, lineWidth: 1))
+        }
+    }
+
+    private func labeledSecure(_ label: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.system(size: 11)).foregroundColor(theme.text3)
+            SecureField(label, text: text)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+                .font(.system(size: 13))
+                .padding(8)
+                .background(theme.fill1)
+                .cornerRadius(6)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border, lineWidth: 1))
         }
     }
 }

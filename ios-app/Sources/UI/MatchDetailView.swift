@@ -5,12 +5,18 @@ struct MatchDetailView: View {
     @EnvironmentObject var store: LocalStore
     let matchId: String
     let client: OpenDotaClient
+    let aiClient: AiClient
 
     @State private var detail: MatchDetail? = nil
     @State private var loading = true
     @State private var copied = false
+    @State private var aiResult: String? = nil
+    @State private var aiLoading = false
+    @State private var aiError: String? = nil
+    @State private var showAiSettings = false
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
+    private var aiProfile: LlmProfile { store.data.settings.currentAiProfile }
 
     var body: some View {
         ScrollView {
@@ -46,6 +52,27 @@ struct MatchDetailView: View {
                         .frame(maxWidth: .infinity)
                     }
 
+                    AiAnalysisCardView(
+                        title: "AI 复盘本局战报",
+                        buttonText: "复盘本局",
+                        modelBadge: aiProfile.model,
+                        result: aiResult,
+                        loading: aiLoading,
+                        error: aiError,
+                        hasApiKey: !aiProfile.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                        theme: theme,
+                        onAnalyze: {
+                            aiLoading = true; aiError = nil
+                            Task {
+                                do {
+                                    aiResult = try await aiClient.analyzeMatch(profile: aiProfile, detail: d)
+                                } catch { aiError = error.localizedDescription }
+                                aiLoading = false
+                            }
+                        },
+                        onOpenSettings: { showAiSettings = true }
+                    )
+
                     teamCard(title: "天辉方 Radiant", winner: d.radiantWin, isRad: true, players: d.radiant, maxDmg: maxDmg)
                     teamCard(title: "夜魇方 Dire", winner: !d.radiantWin, isRad: false, players: d.dire, maxDmg: maxDmg)
                 }
@@ -55,6 +82,9 @@ struct MatchDetailView: View {
         .background(theme.canvas)
         .navigationTitle("对局战报")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showAiSettings) {
+            AiSettingsView(aiClient: aiClient)
+        }
         .task {
             loading = true
             let s = store.data.settings

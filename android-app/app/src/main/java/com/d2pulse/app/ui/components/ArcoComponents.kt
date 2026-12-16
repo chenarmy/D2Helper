@@ -269,8 +269,98 @@ fun RadarChartCanvas(
                 val lx = cx + ((radius + 64f) * cos(a)).toFloat()
                 val ly = cy + ((radius + 52f) * sin(a)).toFloat()
                 drawContext.canvas.nativeCanvas.drawText(radar.labels.getOrElse(i) { "" }, lx, ly - 8f, labelPaint)
-                drawContext.canvas.nativeCanvas.drawText(String.format("%.1f", v), lx, ly + 26f, valPaint)
+                drawContext.canvas.nativeCanvas.drawText(String.format(java.util.Locale.US, "%.1f", v), lx, ly + 26f, valPaint)
             }
+        }
+    }
+}
+
+@Composable
+fun AiAnalysisCard(
+    title: String,
+    buttonText: String,
+    modelBadge: String,
+    result: String?,
+    loading: Boolean,
+    error: String?,
+    hasApiKey: Boolean,
+    onAnalyze: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onCopy: ((String) -> Unit)? = null
+) {
+    val arco = LocalArco.current
+    ArcoCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("✦ $title", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
+                ArcoTag(modelBadge, if (hasApiKey) "purple" else "gray")
+            }
+            if (!hasApiKey) {
+                Text(
+                    "去配置 Key ›",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = arco.blue,
+                    modifier = Modifier.clickable { onOpenSettings() }
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (loading) arco.fill2 else arco.blueBg)
+                        .clickable(enabled = !loading) { onAnalyze() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = if (loading) "分析中..." else if (result != null) "重新分析" else buttonText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (loading) arco.text3 else arco.blue
+                    )
+                }
+            }
+        }
+
+        if (loading) {
+            Spacer(Modifier.height(10.dp))
+            Text("正在调用 $modelBadge 深度分析战绩数据...", fontSize = 12.sp, color = arco.text3)
+        } else if (!error.isNullOrBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(error, fontSize = 12.sp, color = arco.red)
+        } else if (!result.isNullOrBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(arco.fill1)
+                    .padding(10.dp)
+            ) {
+                Text(result, fontSize = 12.sp, lineHeight = 19.sp, color = arco.text1)
+            }
+            if (onCopy != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Text(
+                        "复制分析结果",
+                        fontSize = 11.sp,
+                        color = arco.blue,
+                        modifier = Modifier.clickable { onCopy(result) }
+                    )
+                }
+            }
+        } else {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (hasApiKey) "点击右上角按钮，由 AI 教练基于当前真实战绩生成复盘建议"
+                else "参考 ReadCraft 支持 DeepSeek / 智谱 GLM Coding Plan，配置后即可一键 AI 复盘",
+                fontSize = 12.sp,
+                color = arco.text3
+            )
         }
     }
 }

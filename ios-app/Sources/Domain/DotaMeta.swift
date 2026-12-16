@@ -258,6 +258,18 @@ enum DotaMeta {
         (v * 10.0).rounded() / 10.0
     }
 
+    static func fmt1(_ v: Double) -> String {
+        String(format: "%.1f", v)
+    }
+
+    static func fmtPct(_ v: Double) -> String {
+        String(format: "%.1f%%", v)
+    }
+
+    static func calcPct(_ part: Int, _ total: Int) -> Double {
+        total > 0 ? (Double(part) * 100.0 / Double(total)) : 0.0
+    }
+
     static func computeRadar(_ totals: [String: Double], winRatePct: Double) -> RadarData {
         let avgGpm = totals["gold_per_min"] ?? 420.0
         let avgXpm = totals["xp_per_min"] ?? 500.0

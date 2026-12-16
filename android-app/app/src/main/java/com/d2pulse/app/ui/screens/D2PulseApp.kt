@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.d2pulse.app.data.LocalStore
 import com.d2pulse.app.domain.DotaMeta
 import com.d2pulse.app.model.*
+import com.d2pulse.app.network.AiClient
 import com.d2pulse.app.network.OpenDotaClient
 import com.d2pulse.app.ui.components.*
 import com.d2pulse.app.ui.theme.D2PulseTheme
@@ -47,6 +48,7 @@ sealed interface Route {
     data class Match(val matchId: String) : Route
     data object Friends : Route
     data object Blacklist : Route
+    data object AiSettings : Route
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,6 +61,7 @@ fun D2PulseRoot(store: LocalStore) {
             apiKeyProvider = { store.read().settings.openDotaApiKey }
         )
     }
+    val aiClient = remember { AiClient() }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
@@ -139,6 +142,7 @@ fun D2PulseRoot(store: LocalStore) {
                             is Route.Match -> "对局战报"
                             Route.Friends -> "好友通讯录"
                             Route.Blacklist -> "避坑黑名单"
+                            Route.AiSettings -> "AI 模型与数据源设置"
                         }
                         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     },
@@ -193,6 +197,7 @@ fun D2PulseRoot(store: LocalStore) {
                         friends = friendsEnriched,
                         loading = dashboardLoading,
                         activeFilter = homeFilter,
+                        aiClient = aiClient,
                         onSelectFilter = { homeFilter = it },
                         onOpenBind = { showBindDialog = true },
                         onOpenRank = { showRankDialog = true },
@@ -200,15 +205,21 @@ fun D2PulseRoot(store: LocalStore) {
                         onOpenBlacklist = { push(Route.Blacklist) },
                         onOpenExplore = { switchTab(Route.Explore) },
                         onOpenPlayer = { push(Route.Player(it)) },
+                        onOpenAiSettings = { push(Route.AiSettings) },
                         onAddFriend = { relationDialogState = Triple("FRIEND", "", "") },
                         onSearch = { q -> client.searchPlayers(q) },
+                        onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
                         onToast = ::toast
                     )
 
                     Route.Explore -> ExploreScreen(
+                        localData = localData,
                         client = client,
+                        aiClient = aiClient,
                         onOpenPlayer = { push(Route.Player(it)) },
                         onOpenRank = { showRankDialog = true },
+                        onOpenAiSettings = { push(Route.AiSettings) },
+                        onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
                         onToast = ::toast
                     )
 
@@ -234,7 +245,7 @@ fun D2PulseRoot(store: LocalStore) {
                         onOpenFriends = { push(Route.Friends) },
                         onOpenBlacklist = { push(Route.Blacklist) },
                         onOpenRank = { showRankDialog = true },
-                        onOpenApiSettings = { showApiDialog = true }
+                        onOpenAiSettings = { push(Route.AiSettings) }
                     )
 
                     is Route.Player -> PlayerScreen(
@@ -242,12 +253,14 @@ fun D2PulseRoot(store: LocalStore) {
                         store = store,
                         localData = localData,
                         client = client,
+                        aiClient = aiClient,
                         onLocalDataChanged = { localData = it; reloadDashboard() },
                         onOpenMatch = { push(Route.Match(it)) },
                         onOpenPlayer = { push(Route.Player(it)) },
+                        onOpenAiSettings = { push(Route.AiSettings) },
                         onCopyText = {
                             clipboard.setText(AnnotatedString(it))
-                            toast("已复制 $it")
+                            toast("已复制")
                         },
                         onEditMmr = { id, cur -> mmrDialogAccount = id to cur },
                         onAddRelation = { type, id, name -> relationDialogState = Triple(type, id, name) },
@@ -257,11 +270,14 @@ fun D2PulseRoot(store: LocalStore) {
 
                     is Route.Match -> MatchDetailScreen(
                         matchId = current.matchId,
+                        localData = localData,
                         client = client,
+                        aiClient = aiClient,
                         onOpenPlayer = { push(Route.Player(it)) },
+                        onOpenAiSettings = { push(Route.AiSettings) },
                         onCopyText = {
                             clipboard.setText(AnnotatedString(it))
-                            toast("已复制比赛 ID: $it")
+                            toast("已复制")
                         },
                         onToast = ::toast
                     )
@@ -290,6 +306,13 @@ fun D2PulseRoot(store: LocalStore) {
                             toast("已移除记录")
                         },
                         onOpenPlayer = { push(Route.Player(it)) }
+                    )
+
+                    Route.AiSettings -> AiSettingsScreen(
+                        store = store,
+                        aiClient = aiClient,
+                        onSaved = { localData = it },
+                        onToast = ::toast
                     )
                 }
             }
@@ -383,6 +406,7 @@ private fun HomeScreen(
     friends: List<EnrichedRelation>,
     loading: Boolean,
     activeFilter: String,
+    aiClient: AiClient,
     onSelectFilter: (String) -> Unit,
     onOpenBind: () -> Unit,
     onOpenRank: () -> Unit,
@@ -390,8 +414,10 @@ private fun HomeScreen(
     onOpenBlacklist: () -> Unit,
     onOpenExplore: () -> Unit,
     onOpenPlayer: (String) -> Unit,
+    onOpenAiSettings: () -> Unit,
     onAddFriend: () -> Unit,
     onSearch: suspend (String) -> List<SearchCandidate>,
+    onCopyText: (String) -> Unit,
     onToast: (String) -> Unit
 ) {
     val arco = LocalArco.current
@@ -399,6 +425,10 @@ private fun HomeScreen(
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var candidates by remember { mutableStateOf<List<SearchCandidate>>(emptyList()) }
+    var aiWeeklyText by remember { mutableStateOf<String?>(null) }
+    var aiWeeklyLoading by remember { mutableStateOf(false) }
+    var aiWeeklyError by remember { mutableStateOf<String?>(null) }
+    val aiProfile = localData.settings.currentAiProfile()
 
     fun doSearch() {
         val q = query.trim()
@@ -426,7 +456,7 @@ private fun HomeScreen(
     val sumW = filtered.sumOf { it.weekWin }
     val sumL = filtered.sumOf { it.weekLose }
     val sumT = sumW + sumL
-    val sumWr = if (sumT > 0) (sumW * 100 / sumT) else 0
+    val sumWr = DotaMeta.calcPct(sumW, sumT)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -516,7 +546,7 @@ private fun HomeScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("本周天梯概览", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
-                        if (sumT > 0) ArcoTag("胜率 $sumWr%", if (sumWr >= 50) "green" else "red")
+                        if (sumT > 0) ArcoTag("胜率 ${DotaMeta.fmtPct(sumWr)}", if (sumWr >= 50.0) "green" else "red")
                     }
                     Text("${sumW}胜 ${sumL}负", fontSize = 12.sp, color = arco.text3)
                 }
@@ -579,6 +609,33 @@ private fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // AI Weekly Coach Card (when accounts bound)
+        if (filtered.isNotEmpty()) {
+            item {
+                AiAnalysisCard(
+                    title = "AI 本周战绩诊断",
+                    buttonText = "生成周报",
+                    modelBadge = aiProfile.model,
+                    result = aiWeeklyText,
+                    loading = aiWeeklyLoading,
+                    error = aiWeeklyError,
+                    hasApiKey = aiProfile.apiKey.isNotBlank(),
+                    onAnalyze = {
+                        scope.launch {
+                            aiWeeklyLoading = true
+                            aiWeeklyError = null
+                            runCatching { aiClient.analyzeWeekly(aiProfile, filtered) }
+                                .onSuccess { aiWeeklyText = it }
+                                .onFailure { aiWeeklyError = it.message ?: "AI 分析失败" }
+                            aiWeeklyLoading = false
+                        }
+                    },
+                    onOpenSettings = onOpenAiSettings,
+                    onCopy = onCopyText
+                )
             }
         }
 
@@ -717,9 +774,11 @@ private fun PlayerScreen(
     store: LocalStore,
     localData: LocalStoreData,
     client: OpenDotaClient,
+    aiClient: AiClient,
     onLocalDataChanged: (LocalStoreData) -> Unit,
     onOpenMatch: (String) -> Unit,
     onOpenPlayer: (String) -> Unit,
+    onOpenAiSettings: () -> Unit,
     onCopyText: (String) -> Unit,
     onEditMmr: (String, Int?) -> Unit,
     onAddRelation: (String, String, String) -> Unit,
@@ -740,6 +799,11 @@ private fun PlayerScreen(
     var heroes by remember { mutableStateOf<List<HeroStatItem>>(emptyList()) }
     var peers by remember { mutableStateOf<List<PeerStatItem>>(emptyList()) }
     var subLoading by remember { mutableStateOf(false) }
+
+    var aiResult by remember { mutableStateOf<String?>(null) }
+    var aiLoading by remember { mutableStateOf(false) }
+    var aiError by remember { mutableStateOf<String?>(null) }
+    val aiProfile = localData.settings.currentAiProfile()
 
     val boundAccount = localData.boundAccounts.find { it.accountId == accountId }
     val primaryId = localData.boundAccounts.find { it.isPrimary }?.accountId ?: localData.boundAccounts.firstOrNull()?.accountId
@@ -920,7 +984,7 @@ private fun PlayerScreen(
                         modifier = Modifier.weight(1f).clickable(enabled = boundAccount != null) { onEditMmr(accountId, ov.displayMmr) }
                     )
                     StatCell("场次", ov.totalMatches.toString(), arco.text1, Modifier.weight(1f))
-                    StatCell("胜率", "${ov.winRate}%", if (ov.winRate >= 50.0) arco.green else arco.red, Modifier.weight(1f))
+                    StatCell("胜率", DotaMeta.fmtPct(ov.winRate), if (ov.winRate >= 50.0) arco.green else arco.red, Modifier.weight(1f))
                     StatCell("近20 KDA", ov.evaluation.kdaText, arco.text1, Modifier.weight(1f))
                 }
 
@@ -935,7 +999,7 @@ private fun PlayerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text("与我的主号同队开黑 ${peer.total} 场", fontSize = 12.sp, color = arco.blue)
-                        Text("${peer.wins}胜 ${peer.losses}负 (${peer.winRate}%)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = arco.blue)
+                        Text("${peer.wins}胜 ${peer.losses}负 (${DotaMeta.fmtPct(peer.winRate)})", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = arco.blue)
                     }
                 }
 
@@ -983,7 +1047,7 @@ private fun PlayerScreen(
                         ArcoTag("${ov.evaluation.wins}胜", "green")
                         ArcoTag("${ov.evaluation.losses}负", "red")
                     }
-                    ArcoTag("评分 ${ov.evaluation.rating} / 5", "orange")
+                    ArcoTag("评分 ${DotaMeta.fmt1(ov.evaluation.rating)} / 5", "orange")
                 }
                 Spacer(Modifier.height(5.dp))
                 Text(ov.evaluation.comment, fontSize = 12.sp, color = arco.text3)
@@ -1016,6 +1080,34 @@ private fun PlayerScreen(
                     }
                 }
             }
+        }
+
+        // AI Coach Deep Evaluation Card
+        item {
+            AiAnalysisCard(
+                title = "AI 教练综合点评",
+                buttonText = "深度分析",
+                modelBadge = aiProfile.model,
+                result = aiResult,
+                loading = aiLoading,
+                error = aiError,
+                hasApiKey = aiProfile.apiKey.isNotBlank(),
+                onAnalyze = {
+                    scope.launch {
+                        aiLoading = true
+                        aiError = null
+                        runCatching {
+                            val r = radar ?: runCatching { client.loadPlayerRadar(accountId, mode, "20") }.getOrNull()
+                            val hs = if (heroes.isNotEmpty()) heroes else runCatching { client.loadPlayerHeroes(accountId, mode) }.getOrDefault(emptyList())
+                            aiClient.analyzePlayer(aiProfile, ov, mode.label, r, hs)
+                        }.onSuccess { aiResult = it }
+                            .onFailure { aiError = it.message ?: "AI 分析失败" }
+                        aiLoading = false
+                    }
+                },
+                onOpenSettings = onOpenAiSettings,
+                onCopy = onCopyText
+            )
         }
 
         // Sub-Tabs Card
@@ -1133,11 +1225,11 @@ private fun PlayerScreen(
                                         )
                                     }
                                     Text(
-                                        "${h.winRate}%",
+                                        DotaMeta.fmtPct(h.winRate),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (h.winRate >= 50.0) arco.green else arco.red,
-                                        modifier = Modifier.width(50.dp)
+                                        modifier = Modifier.width(54.dp)
                                     )
                                 }
                             }
@@ -1168,7 +1260,7 @@ private fun PlayerScreen(
                                             Text("同场 ${pr.withGames} 局 · ${pr.withWins} 胜", fontSize = 11.sp, color = arco.text3)
                                         }
                                     }
-                                    ArcoTag("${pr.winRate}%", if (pr.winRate >= 50.0) "green" else "red")
+                                    ArcoTag(DotaMeta.fmtPct(pr.winRate), if (pr.winRate >= 50.0) "green" else "red")
                                 }
                             }
                         }
@@ -1193,14 +1285,22 @@ private fun StatCell(label: String, value: String, valueColor: Color, modifier: 
 @Composable
 private fun MatchDetailScreen(
     matchId: String,
+    localData: LocalStoreData,
     client: OpenDotaClient,
+    aiClient: AiClient,
     onOpenPlayer: (String) -> Unit,
+    onOpenAiSettings: () -> Unit,
     onCopyText: (String) -> Unit,
     onToast: (String) -> Unit
 ) {
     val arco = LocalArco.current
+    val scope = rememberCoroutineScope()
     var detail by remember { mutableStateOf<MatchDetail?>(null) }
     var loading by remember { mutableStateOf(true) }
+    var aiResult by remember { mutableStateOf<String?>(null) }
+    var aiLoading by remember { mutableStateOf(false) }
+    var aiError by remember { mutableStateOf<String?>(null) }
+    val aiProfile = localData.settings.currentAiProfile()
 
     LaunchedEffect(matchId) {
         loading = true
@@ -1253,6 +1353,30 @@ private fun MatchDetailScreen(
                     )
                 }
             }
+        }
+
+        item {
+            AiAnalysisCard(
+                title = "AI 复盘本局战报",
+                buttonText = "复盘本局",
+                modelBadge = aiProfile.model,
+                result = aiResult,
+                loading = aiLoading,
+                error = aiError,
+                hasApiKey = aiProfile.apiKey.isNotBlank(),
+                onAnalyze = {
+                    scope.launch {
+                        aiLoading = true
+                        aiError = null
+                        runCatching { aiClient.analyzeMatch(aiProfile, d) }
+                            .onSuccess { aiResult = it }
+                            .onFailure { aiError = it.message ?: "AI 复盘失败" }
+                        aiLoading = false
+                    }
+                },
+                onOpenSettings = onOpenAiSettings,
+                onCopy = onCopyText
+            )
         }
 
         item {
@@ -1321,7 +1445,7 @@ private fun TeamDetailCard(
                 }
                 Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(86.dp)) {
                     Text("${p.kills}/${p.deaths}/${p.assists}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.text1)
-                    Text("GPM ${p.gpm} · ${String.format("%.1f", p.heroDamage / 1000.0)}k", fontSize = 10.sp, color = arco.text3)
+                    Text("GPM ${p.gpm} · ${DotaMeta.fmt1(p.heroDamage / 1000.0)}k", fontSize = 10.sp, color = arco.text3)
                     Spacer(Modifier.height(3.dp))
                     LinearProgressIndicator(
                         progress = { p.heroDamage.toFloat() / maxDmg.toFloat() },
@@ -1339,15 +1463,24 @@ private fun TeamDetailCard(
 // ==================== EXPLORE SCREEN ====================
 @Composable
 private fun ExploreScreen(
+    localData: LocalStoreData,
     client: OpenDotaClient,
+    aiClient: AiClient,
     onOpenPlayer: (String) -> Unit,
     onOpenRank: () -> Unit,
+    onOpenAiSettings: () -> Unit,
+    onCopyText: (String) -> Unit,
     onToast: (String) -> Unit
 ) {
     val arco = LocalArco.current
+    val scope = rememberCoroutineScope()
     var role by remember { mutableStateOf("all") }
     var list by remember { mutableStateOf<List<MetaHeroItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var aiResult by remember { mutableStateOf<String?>(null) }
+    var aiLoading by remember { mutableStateOf(false) }
+    var aiError by remember { mutableStateOf<String?>(null) }
+    val aiProfile = localData.settings.currentAiProfile()
 
     LaunchedEffect(role) {
         loading = true
@@ -1378,6 +1511,33 @@ private fun ExploreScreen(
                         }
                     }
                 }
+            }
+        }
+
+        if (list.isNotEmpty()) {
+            item {
+                val roleLabel = when (role) { "core" -> "核心"; "support" -> "辅助"; else -> "全位置" }
+                AiAnalysisCard(
+                    title = "AI 版本上分指南",
+                    buttonText = "分析版本",
+                    modelBadge = aiProfile.model,
+                    result = aiResult,
+                    loading = aiLoading,
+                    error = aiError,
+                    hasApiKey = aiProfile.apiKey.isNotBlank(),
+                    onAnalyze = {
+                        scope.launch {
+                            aiLoading = true
+                            aiError = null
+                            runCatching { aiClient.analyzeMeta(aiProfile, roleLabel, list) }
+                                .onSuccess { aiResult = it }
+                                .onFailure { aiError = it.message ?: "AI 版本分析失败" }
+                            aiLoading = false
+                        }
+                    },
+                    onOpenSettings = onOpenAiSettings,
+                    onCopy = onCopyText
+                )
             }
         }
 
@@ -1415,7 +1575,7 @@ private fun ExploreScreen(
                                     Text("${h.role} · 样本 ${h.picks}", fontSize = 11.sp, color = arco.text3)
                                 }
                             }
-                            Text("${h.winRate}%", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (h.winRate >= 50.0) arco.green else arco.red)
+                            Text(DotaMeta.fmtPct(h.winRate), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (h.winRate >= 50.0) arco.green else arco.red)
                         }
                         HorizontalDivider(color = arco.border, thickness = 0.5.dp)
                     }
@@ -1440,9 +1600,10 @@ private fun MineScreen(
     onOpenFriends: () -> Unit,
     onOpenBlacklist: () -> Unit,
     onOpenRank: () -> Unit,
-    onOpenApiSettings: () -> Unit
+    onOpenAiSettings: () -> Unit
 ) {
     val arco = LocalArco.current
+    val curAi = localData.settings.currentAiProfile()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
@@ -1521,13 +1682,17 @@ private fun MineScreen(
 
         item {
             ArcoCard {
+                MenuRow(
+                    "✦ AI 教练模型设置（DeepSeek / 智谱）",
+                    if (curAi.apiKey.isNotBlank()) "${curAi.model} · 已配置 ›" else "未配置 Key ›",
+                    onOpenAiSettings
+                )
+                HorizontalDivider(color = arco.border, thickness = 0.5.dp)
                 MenuRow("好友通讯录管理", "$friendsCount 人 ›", onOpenFriends)
                 HorizontalDivider(color = arco.border, thickness = 0.5.dp)
                 MenuRow("避坑黑名单管理", "$blacklistCount 人 ›", onOpenBlacklist)
                 HorizontalDivider(color = arco.border, thickness = 0.5.dp)
                 MenuRow("天梯段位分数对照表", "查看 ›", onOpenRank)
-                HorizontalDivider(color = arco.border, thickness = 0.5.dp)
-                MenuRow("OpenDota 数据源与 API Key", "配置 ›", onOpenApiSettings)
             }
         }
     }

@@ -481,8 +481,37 @@ const PRO_SAMPLES = [
   { id: '105248644', name: 'Miracle-', desc: '传奇核心' }
 ];
 
+const DEFAULT_AI_CFG = {
+  active: 'deepseek',
+  deepseek: { name: 'DeepSeek（主力）', baseUrl: 'https://api.deepseek.com', apiKey: '', model: 'deepseek-chat' },
+  zhipu: { name: '智谱 GLM Coding Plan', baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4', apiKey: '', model: 'glm-4.7' }
+};
+function loadAiCfg() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('d2pulse_ai_cfg') || 'null');
+    if (!raw) return JSON.parse(JSON.stringify(DEFAULT_AI_CFG));
+    return {
+      active: raw.active === 'zhipu' ? 'zhipu' : 'deepseek',
+      deepseek: { ...DEFAULT_AI_CFG.deepseek, ...(raw.deepseek || {}) },
+      zhipu: { ...DEFAULT_AI_CFG.zhipu, ...(raw.zhipu || {}) }
+    };
+  } catch { return JSON.parse(JSON.stringify(DEFAULT_AI_CFG)); }
+}
+function saveAiCfg(cfg) {
+  state.aiCfg = cfg;
+  localStorage.setItem('d2pulse_ai_cfg', JSON.stringify(cfg));
+}
+function getActiveAiProfile() {
+  return state.aiCfg.active === 'zhipu' ? state.aiCfg.zhipu : state.aiCfg.deepseek;
+}
+function fmt1(v) { return Number(v || 0).toFixed(1); }
+function fmtPct(v) { return `${Number(v || 0).toFixed(1)}%`; }
+function calcPct(part, total) { return total > 0 ? (part * 100 / total) : 0; }
+
 const state = {
   theme: localStorage.getItem('d2pulse_theme') || 'light',
+  aiCfg: loadAiCfg(),
+  aiBox: {},
   stack: [{ page: 'home' }],
   accounts: [],
   friends: [],
@@ -780,7 +809,7 @@ function renderHome() {
   const sumW = filtered.reduce((s, a) => s + (a.weekWin || 0), 0);
   const sumL = filtered.reduce((s, a) => s + (a.weekLose || 0), 0);
   const sumT = sumW + sumL;
-  const sumWr = sumT ? Math.round((sumW / sumT) * 100) : 0;
+  const sumWr = calcPct(sumW, sumT);
 
   const switcher = `
     <div class="acct-switcher">
@@ -845,7 +874,7 @@ function renderHome() {
       <div class="a-card-head">
         <div class="a-card-title">
           本周天梯概览
-          ${sumT > 0 ? `<span class="a-tag ${sumWr>=50?'a-tag-green':'a-tag-red'}">胜率 ${sumWr}%</span>` : ''}
+          ${sumT > 0 ? `<span class="a-tag ${sumWr>=50?'a-tag-green':'a-tag-red'}">胜率 ${fmtPct(sumWr)}</span>` : ''}
         </div>
         <span style="font-size:12px;color:var(--text-3);">${sumW} 胜 ${sumL} 负</span>
       </div>
@@ -858,6 +887,8 @@ function renderHome() {
             <button class="a-btn a-btn-primary" style="margin-top:12px;" onclick="openBindDrawer()">＋ 立即绑定我的 ID</button>
           </div>`)}
     </div>
+
+    ${filtered.length ? renderAiCard('weekly', 'AI 本周战绩诊断', '生成周报', 'runAiWeekly()') : ''}
 
     <div class="tool-grid-2x2">
       <button class="tool-tile" onclick="switchTab('explore')">
@@ -1013,7 +1044,7 @@ function renderPlayer() {
             <div>
               <div style="display:flex;justify-content:space-between;font-size:11px;">
                 <span style="color:var(--text-2);">${lbl}</span>
-                <strong>${rd.values[i]}</strong>
+                <strong>${fmt1(rd.values[i])}</strong>
               </div>
               <div class="a-bar-track"><div class="a-bar-fill" style="width:${rd.values[i]}%;background:var(--arcoblue-6);"></div></div>
             </div>`).join('')}
@@ -1045,10 +1076,10 @@ function renderPlayer() {
                 </div>
                 <div class="a-bar-track"><div class="a-bar-fill" style="width:${Math.round((h.games/maxG)*100)}%;background:${h.winRate>=52?'var(--green-6)':'var(--arcoblue-6)'};"></div></div>
               </div>
-              <div style="width:52px;text-align:right;font-size:13px;font-weight:700;color:${h.winRate>=50?'var(--green-6)':'var(--red-6)'};">${h.winRate}%</div>
+              <div style="width:54px;text-align:right;font-size:13px;font-weight:700;color:${h.winRate>=50?'var(--green-6)':'var(--red-6)'};">${fmtPct(h.winRate)}</div>
             </div>`).join('')
           : `<div style="display:flex;flex-wrap:wrap;gap:7px;">
-              ${state.heroesData.map(h => `<span class="a-tag ${h.winRate>=55?'a-tag-green':h.winRate>=50?'a-tag-blue':'a-tag-red'}" style="padding:5px 9px;font-size:12px;">${escapeHtml(h.name)} · ${h.games}场 (${h.winRate}%)</span>`).join('')}
+              ${state.heroesData.map(h => `<span class="a-tag ${h.winRate>=55?'a-tag-green':h.winRate>=50?'a-tag-blue':'a-tag-red'}" style="padding:5px 9px;font-size:12px;">${escapeHtml(h.name)} · ${h.games}场 (${fmtPct(h.winRate)})</span>`).join('')}
             </div>`}`;
     }
   } else {
@@ -1066,7 +1097,7 @@ function renderPlayer() {
               <div style="font-size:11px;color:var(--text-3);">同场 ${pr.withGames} 局 · ${pr.withWins} 胜</div>
             </div>
           </div>
-          <span class="a-tag ${pr.winRate>=50?'a-tag-green':'a-tag-red'}">${pr.winRate}%</span>
+          <span class="a-tag ${pr.winRate>=50?'a-tag-green':'a-tag-red'}">${fmtPct(pr.winRate)}</span>
         </div>`).join('');
     }
   }
@@ -1102,14 +1133,14 @@ function renderPlayer() {
           <div class="stat-val" style="color:var(--arcoblue-6);">${p.displayMmr ?? '--'}</div>
         </div>
         <div><div class="stat-lbl">场次</div><div class="stat-val">${d.stats.total}</div></div>
-        <div><div class="stat-lbl">胜率</div><div class="stat-val" style="color:${d.stats.winRate>=50?'var(--green-6)':'var(--red-6)'};">${d.stats.winRate}%</div></div>
+        <div><div class="stat-lbl">胜率</div><div class="stat-val" style="color:${d.stats.winRate>=50?'var(--green-6)':'var(--red-6)'};">${fmtPct(d.stats.winRate)}</div></div>
         <div><div class="stat-lbl">近20 KDA</div><div class="stat-val">${d.evaluation.kda}</div></div>
       </div>
 
       ${d.peerWithMe ? `
         <div class="a-alert a-alert-info">
           <span>与我的主号同队开黑 ${d.peerWithMe.total} 场</span>
-          <strong>${d.peerWithMe.wins}胜 ${d.peerWithMe.losses}负 (${d.peerWithMe.winRate}%)</strong>
+          <strong>${d.peerWithMe.wins}胜 ${d.peerWithMe.losses}负 (${fmtPct(d.peerWithMe.winRate)})</strong>
         </div>` : ''}
 
       <div style="display:flex;gap:8px;margin-top:10px;">
@@ -1130,11 +1161,13 @@ function renderPlayer() {
           <span class="a-tag a-tag-green">${d.evaluation.wins} 胜</span>
           <span class="a-tag a-tag-red">${d.evaluation.losses} 负</span>
         </div>
-        <span class="a-tag a-tag-orange">评分 ${d.evaluation.rating} / 5</span>
+        <span class="a-tag a-tag-orange">评分 ${fmt1(d.evaluation.rating)} / 5</span>
       </div>
       <div style="font-size:12px;color:var(--text-3);margin-top:5px;">${escapeHtml(d.evaluation.comment)}</div>
       <div class="form-matrix">${cells}</div>
     </div>
+
+    ${renderAiCard(`player_${d.accountId}`, 'AI 教练综合点评', '深度分析', `runAiPlayer('${d.accountId}')`)}
 
     <div class="a-card">
       <div class="a-tabs">
@@ -1196,6 +1229,8 @@ function renderMatchDetail() {
       </div>
     </div>
 
+    ${renderAiCard(`match_${d.matchId}`, 'AI 复盘本局战报', '复盘本局', `runAiMatch('${d.matchId}')`)}
+
     <div class="a-card">
       <div class="team-bar rad"><span>天辉方 Radiant</span><span>${d.radiantWin?'胜利':'失败'}</span></div>
       ${renderSide(d.radiant)}
@@ -1225,6 +1260,8 @@ function renderExplore() {
       </div>
     </div>
 
+    ${state.metaHeroes.length ? renderAiCard(`meta_${state.metaRole}`, 'AI 版本上分指南', '分析版本', 'runAiMeta()') : ''}
+
     <div class="a-card">
       <div class="a-card-head">
         <div class="a-card-title">版本英雄胜率榜 <span class="a-tag a-tag-blue">超凡/冠绝</span></div>
@@ -1246,7 +1283,7 @@ function renderExplore() {
                 <span class="a-tag a-tag-gray" style="margin-top:2px;">${h.role} · 场次 ${h.picks}</span>
               </div>
             </div>
-            <div style="font-size:14px;font-weight:700;color:${h.winRate>=50?'var(--green-6)':'var(--red-6)'};">${h.winRate}%</div>
+            <div style="font-size:14px;font-weight:700;color:${h.winRate>=50?'var(--green-6)':'var(--red-6)'};">${fmtPct(h.winRate)}</div>
           </div>`).join('')}
     </div>
   `;
@@ -1269,6 +1306,17 @@ function renderMine() {
         <div><div class="stat-lbl">绑定账号</div><div class="stat-val">${state.accounts.length}</div></div>
         <div onclick="navigate({page:'friends'})" style="cursor:pointer;"><div class="stat-lbl">我的好友</div><div class="stat-val">${state.friends.length}</div></div>
         <div onclick="navigate({page:'blacklist'})" style="cursor:pointer;"><div class="stat-lbl">避坑名单</div><div class="stat-val">${state.blacklist.length}</div></div>
+      </div>
+    </div>
+
+    <div class="a-card">
+      <div class="a-card-head">
+        <div class="a-card-title">✦ AI 教练模型设置（参考 ReadCraft）</div>
+        <button class="a-link" onclick="openAiSettingsDrawer()">配置 / 测速 ›</button>
+      </div>
+      <div style="font-size:12px;color:var(--text-3);">
+        当前引擎：<strong style="color:var(--text-1);">${escapeHtml(getActiveAiProfile().name)} (${escapeHtml(getActiveAiProfile().model)})</strong>
+        · ${getActiveAiProfile().apiKey ? '<span style="color:var(--green-6);">已配置 Key</span>' : '<span style="color:var(--orange-6);">未配置 API Key</span>'}
       </div>
     </div>
 
@@ -1543,6 +1591,176 @@ async function openRankDrawer() {
         <strong style="font-size:13px;">${escapeHtml(r.mmr)}</strong>
       </div>`).join('')}
   `);
+}
+
+function renderAiCard(boxKey, title, btnLabel, onclickCode) {
+  const prof = getActiveAiProfile();
+  const hasKey = Boolean((prof.apiKey || '').trim());
+  const box = state.aiBox[boxKey] || {};
+  return `
+    <div class="a-card">
+      <div class="a-card-head" style="margin-bottom:6px;">
+        <div class="a-card-title">
+          ✦ ${escapeHtml(title)}
+          <span class="a-tag ${hasKey ? 'a-tag-purple' : 'a-tag-gray'}">${escapeHtml(prof.model)}</span>
+        </div>
+        ${hasKey
+          ? `<button class="a-btn a-btn-blue-soft" style="padding:4px 10px;font-size:11px;" ${box.loading ? 'disabled' : ''} onclick="${onclickCode}">${box.loading ? '分析中...' : (box.text ? '重新分析' : btnLabel)}</button>`
+          : `<button class="a-link" onclick="openAiSettingsDrawer()">去配置 Key ›</button>`}
+      </div>
+      ${box.loading
+        ? `<div style="font-size:12px;color:var(--text-3);padding:6px 0;">正在调用 ${escapeHtml(prof.model)} 深度分析战绩数据...</div>`
+        : box.error
+          ? `<div style="font-size:12px;color:var(--red-6);">${escapeHtml(box.error)}</div>`
+          : box.text
+            ? `<div style="font-size:12px;line-height:1.65;white-space:pre-wrap;background:var(--fill-1);padding:10px;border-radius:8px;color:var(--text-1);">${escapeHtml(box.text)}</div>`
+            : `<div style="font-size:12px;color:var(--text-3);">${hasKey ? '点击右上角按钮，由 AI 教练基于真实战绩生成复盘建议' : '支持 DeepSeek / 智谱 GLM Coding Plan，API Key 仅保存在本机浏览器'}</div>`}
+    </div>`;
+}
+
+async function callAi(boxKey, systemPrompt, userPrompt) {
+  const prof = getActiveAiProfile();
+  state.aiBox[boxKey] = { loading: true, text: '', error: '' };
+  render();
+  try {
+    const res = await api('/api/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify({
+        baseUrl: prof.baseUrl,
+        apiKey: prof.apiKey,
+        model: prof.model,
+        systemPrompt,
+        userPrompt
+      })
+    });
+    state.aiBox[boxKey] = { loading: false, text: res.content, error: '' };
+  } catch (e) {
+    state.aiBox[boxKey] = { loading: false, text: '', error: e.message };
+  }
+  render();
+}
+
+function runAiWeekly() {
+  const filtered = state.homeFilter === 'all' ? state.accounts : state.accounts.filter(a => a.accountId === state.homeFilter);
+  const summary = filtered.map(a => {
+    const t = (a.weekWin || 0) + (a.weekLose || 0);
+    return `- ${a.personaName}(${a.alias}, ${a.rankShort}, 参考分 ${a.displayMmr ?? '--'}): 本周 ${a.weekWin}胜${a.weekLose}负 (胜率 ${fmtPct(calcPct(a.weekWin, t))})`;
+  }).join('\n');
+  callAi('weekly', '你是资深 Dota 2 冠绝教练，语言精炼直接，用中文输出不超过 220 字。',
+    `本周已绑定账号战绩：\n${summary}\n\n请给出：1）本周状态定性；2）连胜连败心态建议；3）下阶段上分行动建议（2条）。`);
+}
+
+async function runAiPlayer(accountId) {
+  const d = state.playerCache;
+  if (!d) return;
+  const recentStr = (d.matches || []).slice(0, 10).map(m => `${m.heroName}(${m.win ? '胜' : '负'} ${m.kills}/${m.deaths}/${m.assists}, ${m.party})`).join('；');
+  const heroStr = (state.heroesData || []).slice(0, 6).map(h => `${h.name}(${h.games}场 ${fmtPct(h.winRate)})`).join('，') || '未展开';
+  const radarStr = state.radarData ? state.radarData.labels.map((l, i) => `${l} ${fmt1(state.radarData.values[i])}`).join('，') : '未展开';
+  const prompt = `玩家：${d.profile.personaName}（ID ${d.accountId}），段位 ${d.profile.rankName}，分数 ${d.profile.displayMmr ?? '未知'}\n模式：${d.modeLabel}，场次 ${d.stats.total}，胜率 ${fmtPct(d.stats.winRate)}\n近20场：${d.evaluation.wins}胜${d.evaluation.losses}负，KDA ${d.evaluation.kda}，评分 ${fmt1(d.evaluation.rating)}/5\n六维：${radarStr}\n常用英雄：${heroStr}\n最近10局：${recentStr}\n\n请给出：1）打法画像与亮点；2）主要短板；3）针对性上分建议。`;
+  callAi(`player_${accountId}`, '你是资深 Dota 2 冠绝教练，用清晰分点中文复盘，不超过 280 字。', prompt);
+}
+
+function runAiMatch(matchId) {
+  const d = state.matchDetail;
+  if (!d) return;
+  const fmtTeam = arr => arr.map(p => `- ${p.heroName}(${p.name}): ${p.kills}/${p.deaths}/${p.assists}, GPM ${p.gpm}, 伤害 ${fmt1(p.heroDamage/1000)}k, 出装 ${(p.items||[]).join('/')}`).join('\n');
+  const prompt = `对局 ${d.matchId} | ${d.mode} | 时长 ${d.duration} | ${d.radiantWin ? '天辉胜' : '夜魇胜'} (${d.radiantScore}:${d.direScore})\n【天辉】\n${fmtTeam(d.radiant)}\n【夜魇】\n${fmtTeam(d.dire)}\n\n请复盘：1）胜负关键点；2）MVP 与欠佳位置；3）败方出装/打法改进建议。`;
+  callAi(`match_${matchId}`, '你是专业 Dota 2 复盘教练，语言犀利客观，分点中文输出不超过 280 字。', prompt);
+}
+
+function runAiMeta() {
+  const roleLabel = state.metaRole === 'core' ? '核心' : (state.metaRole === 'support' ? '辅助' : '全位置');
+  const topStr = state.metaHeroes.slice(0, 12).map(h => `- ${h.name}(${h.role}): 胜率 ${fmtPct(h.winRate)}, 样本 ${h.picks}场`).join('\n');
+  callAi(`meta_${state.metaRole}`, '你是 Dota 2 版本研究分析师，用简洁分点中文输出不超过 240 字。',
+    `当前超凡/冠绝分段「${roleLabel}」胜率榜前12：\n${topStr}\n\n请总结：1）版本核心节奏；2）最推荐练的3个上分英雄；3）Ban/Pick思路。`);
+}
+
+function openAiSettingsDrawer() {
+  const c = state.aiCfg;
+  openDrawer(`
+    <h3 style="margin:0 0 4px;font-size:15px;">✦ AI 教练模型设置（参考 ReadCraft）</h3>
+    <div style="font-size:11px;color:var(--text-3);margin-bottom:10px;">API Key 仅保存在本机浏览器 localStorage</div>
+
+    <label class="f-lbl">默认主力引擎</label>
+    <div class="a-segmented">
+      <button id="aiPickDs" class="a-seg-item ${c.active==='deepseek'?'active':''}" onclick="document.getElementById('aiActiveInp').value='deepseek';this.classList.add('active');document.getElementById('aiPickZp').classList.remove('active');">DeepSeek</button>
+      <button id="aiPickZp" class="a-seg-item ${c.active==='zhipu'?'active':''}" onclick="document.getElementById('aiActiveInp').value='zhipu';this.classList.add('active');document.getElementById('aiPickDs').classList.remove('active');">智谱 GLM Coding Plan</button>
+    </div>
+    <input id="aiActiveInp" type="hidden" value="${c.active}"/>
+
+    <div style="margin-top:12px;padding:10px;border:1px solid var(--border-2);border-radius:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:13px;color:var(--arcoblue-6);">DeepSeek（主力）</strong>
+        <button class="a-btn a-btn-blue-soft" style="padding:3px 9px;font-size:11px;" onclick="testAiProvider('deepseek')">⚡ 测速</button>
+      </div>
+      <label class="f-lbl">Base URL</label>
+      <input id="dsUrl" class="a-input" value="${escapeHtml(c.deepseek.baseUrl)}"/>
+      <label class="f-lbl">API Key</label>
+      <input id="dsKey" type="password" class="a-input" value="${escapeHtml(c.deepseek.apiKey)}" placeholder="sk-..."/>
+      <label class="f-lbl">模型名称</label>
+      <input id="dsModel" class="a-input" value="${escapeHtml(c.deepseek.model)}"/>
+    </div>
+
+    <div style="margin-top:10px;padding:10px;border:1px solid var(--border-2);border-radius:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:13px;">智谱 GLM Coding Plan</strong>
+        <button class="a-btn a-btn-blue-soft" style="padding:3px 9px;font-size:11px;" onclick="testAiProvider('zhipu')">⚡ 测速</button>
+      </div>
+      <label class="f-lbl">Base URL</label>
+      <input id="zpUrl" class="a-input" value="${escapeHtml(c.zhipu.baseUrl)}"/>
+      <div style="display:flex;gap:6px;margin-top:6px;">
+        <button class="a-btn a-btn-secondary" style="padding:3px 8px;font-size:11px;" onclick="document.getElementById('zpUrl').value='https://open.bigmodel.cn/api/coding/paas/v4'">Coding Plan 端点</button>
+        <button class="a-btn a-btn-secondary" style="padding:3px 8px;font-size:11px;" onclick="document.getElementById('zpUrl').value='https://open.bigmodel.cn/api/paas/v4'">标准开放平台端点</button>
+      </div>
+      <label class="f-lbl">API Key</label>
+      <input id="zpKey" type="password" class="a-input" value="${escapeHtml(c.zhipu.apiKey)}" placeholder="填入智谱 API Key"/>
+      <label class="f-lbl">模型名称</label>
+      <input id="zpModel" class="a-input" value="${escapeHtml(c.zhipu.model)}"/>
+    </div>
+
+    <button class="a-btn a-btn-primary a-btn-block" style="margin-top:14px;" onclick="saveAiDrawer()">保存 AI 模型配置</button>
+  `);
+}
+
+function collectAiDrawer() {
+  return {
+    active: document.getElementById('aiActiveInp')?.value === 'zhipu' ? 'zhipu' : 'deepseek',
+    deepseek: {
+      name: 'DeepSeek（主力）',
+      baseUrl: document.getElementById('dsUrl')?.value.trim() || 'https://api.deepseek.com',
+      apiKey: document.getElementById('dsKey')?.value.trim() || '',
+      model: document.getElementById('dsModel')?.value.trim() || 'deepseek-chat'
+    },
+    zhipu: {
+      name: '智谱 GLM Coding Plan',
+      baseUrl: document.getElementById('zpUrl')?.value.trim() || 'https://open.bigmodel.cn/api/coding/paas/v4',
+      apiKey: document.getElementById('zpKey')?.value.trim() || '',
+      model: document.getElementById('zpModel')?.value.trim() || 'glm-4.7'
+    }
+  };
+}
+
+function saveAiDrawer() {
+  saveAiCfg(collectAiDrawer());
+  closeDrawer();
+  render();
+  showMessage('AI 模型配置已保存 ✓');
+}
+
+async function testAiProvider(provider) {
+  const cfg = collectAiDrawer();
+  saveAiCfg(cfg);
+  const p = provider === 'zhipu' ? cfg.zhipu : cfg.deepseek;
+  showMessage(`正在测速 ${p.name}...`);
+  try {
+    const res = await api('/api/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify({ baseUrl: p.baseUrl, apiKey: p.apiKey, model: p.model, systemPrompt: '连通性测试', userPrompt: '请仅回复OK', maxTokens: 16 })
+    });
+    showMessage(`${p.name} 连接成功 (${res.latencyMs}ms)`);
+  } catch (e) {
+    showMessage(`测速失败：${e.message}`);
+  }
 }
 
 function copyText(txt) {

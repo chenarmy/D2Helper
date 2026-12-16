@@ -252,6 +252,10 @@ object DotaMeta {
     private fun clamp(v: Double, lo: Double, hi: Double): Double = max(lo, min(hi, v))
     private fun round1(v: Double): Double = (v * 10.0).roundToInt() / 10.0
 
+    fun fmt1(v: Double): String = String.format(java.util.Locale.US, "%.1f", v)
+    fun fmtPct(v: Double): String = String.format(java.util.Locale.US, "%.1f%%", v)
+    fun calcPct(part: Int, total: Int): Double = if (total > 0) (part * 100.0 / total) else 0.0
+
     fun computeRadar(totalsMap: Map<String, Double>, winRatePct: Double): RadarData {
         val avgGpm = totalsMap["gold_per_min"] ?: 420.0
         val avgXpm = totalsMap["xp_per_min"] ?: 500.0

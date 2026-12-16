@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject var store: LocalStore
     let client: OpenDotaClient
+    let aiClient: AiClient
     let onSwitchToExplore: () -> Void
 
     @State private var query = ""
@@ -13,12 +14,18 @@ struct HomeView: View {
     @State private var friends: [EnrichedRelation] = []
     @State private var loading = false
 
+    @State private var aiResult: String? = nil
+    @State private var aiLoading = false
+    @State private var aiError: String? = nil
+    @State private var showAiSettings = false
+
     @State private var showBindSheet = false
     @State private var showAddFriendSheet = false
     @State private var showRankSheet = false
     @State private var directPlayerId: String? = nil
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
+    private var aiProfile: LlmProfile { store.data.settings.currentAiProfile }
 
     var body: some View {
         NavigationStack {
@@ -86,6 +93,31 @@ struct HomeView: View {
 
                     // Weekly Overview Card
                     weeklyOverviewCard
+
+                    // AI Weekly Coach Card
+                    let filteredForAi = activeFilter == "all" ? accountCards : accountCards.filter { $0.account.accountId == activeFilter }
+                    if !filteredForAi.isEmpty {
+                        AiAnalysisCardView(
+                            title: "AI 本周战绩诊断",
+                            buttonText: "生成周报",
+                            modelBadge: aiProfile.model,
+                            result: aiResult,
+                            loading: aiLoading,
+                            error: aiError,
+                            hasApiKey: !aiProfile.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                            theme: theme,
+                            onAnalyze: {
+                                aiLoading = true; aiError = nil
+                                Task {
+                                    do {
+                                        aiResult = try await aiClient.analyzeWeekly(profile: aiProfile, cards: filteredForAi)
+                                    } catch { aiError = error.localizedDescription }
+                                    aiLoading = false
+                                }
+                            },
+                            onOpenSettings: { showAiSettings = true }
+                        )
+                    }
 
                     // 2x2 Quick Tools
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
@@ -179,18 +211,22 @@ struct HomeView: View {
             }
             .navigationDestination(for: AppNavDest.self) { dest in
                 switch dest {
-                case .player(let id): PlayerView(accountId: id, client: client)
-                case .match(let mid): MatchDetailView(matchId: mid, client: client)
+                case .player(let id): PlayerView(accountId: id, client: client, aiClient: aiClient)
+                case .match(let mid): MatchDetailView(matchId: mid, client: client, aiClient: aiClient)
                 case .friends: RelationListView(type: "FRIEND", client: client)
                 case .blacklist: RelationListView(type: "BLACKLIST", client: client)
+                case .aiSettings: AiSettingsView(aiClient: aiClient)
                 }
+            }
+            .navigationDestination(isPresented: $showAiSettings) {
+                AiSettingsView(aiClient: aiClient)
             }
             .navigationDestination(isPresented: Binding(
                 get: { directPlayerId != nil },
                 set: { if !$0 { directPlayerId = nil } }
             )) {
                 if let pid = directPlayerId {
-                    PlayerView(accountId: pid, client: client)
+                    PlayerView(accountId: pid, client: client, aiClient: aiClient)
                 }
             }
             .refreshable { await reloadDashboard() }
@@ -218,13 +254,13 @@ struct HomeView: View {
         let sumW = filtered.reduce(0) { $0 + $1.weekWin }
         let sumL = filtered.reduce(0) { $0 + $1.weekLose }
         let sumT = sumW + sumL
-        let sumWr = sumT > 0 ? (sumW * 100 / sumT) : 0
+        let sumWr = DotaMeta.calcPct(sumW, sumT)
 
         return ArcoCard(theme: theme) {
             HStack {
                 Text("本周天梯概览").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
                 if sumT > 0 {
-                    ArcoTagView(text: "胜率 \(sumWr)%", tone: sumWr >= 50 ? "green" : "red", theme: theme)
+                    ArcoTagView(text: "胜率 \(DotaMeta.fmtPct(sumWr))", tone: sumWr >= 50.0 ? "green" : "red", theme: theme)
                 }
                 Spacer()
                 Text("\(sumW)胜 \(sumL)负").font(.system(size: 12)).foregroundColor(theme.text3)

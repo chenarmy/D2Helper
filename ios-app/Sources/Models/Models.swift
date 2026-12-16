@@ -42,10 +42,50 @@ struct ViewHistoryItem: Codable, Identifiable, Equatable {
     var viewedAt: Double
 }
 
+struct LlmProfile: Codable, Equatable {
+    var id: String
+    var name: String
+    var baseUrl: String
+    var apiKey: String
+    var model: String
+}
+
 struct AppSettings: Codable, Equatable {
     var darkMode: Bool = false
     var openDotaBaseUrl: String = "https://api.opendota.com/api"
     var openDotaApiKey: String = ""
+    var activeAiProvider: String = "deepseek"
+    var deepseek: LlmProfile = LlmProfile(
+        id: "deepseek",
+        name: "DeepSeek（主力）",
+        baseUrl: "https://api.deepseek.com",
+        apiKey: "",
+        model: "deepseek-chat"
+    )
+    var zhipu: LlmProfile = LlmProfile(
+        id: "zhipu",
+        name: "智谱 GLM Coding Plan",
+        baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
+        apiKey: "",
+        model: "glm-4.7"
+    )
+
+    var currentAiProfile: LlmProfile {
+        activeAiProvider == "zhipu" ? zhipu : deepseek
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let def = AppSettings()
+        self.darkMode = (try? c.decode(Bool.self, forKey: .darkMode)) ?? def.darkMode
+        self.openDotaBaseUrl = (try? c.decode(String.self, forKey: .openDotaBaseUrl)) ?? def.openDotaBaseUrl
+        self.openDotaApiKey = (try? c.decode(String.self, forKey: .openDotaApiKey)) ?? def.openDotaApiKey
+        self.activeAiProvider = (try? c.decode(String.self, forKey: .activeAiProvider)) ?? def.activeAiProvider
+        self.deepseek = (try? c.decode(LlmProfile.self, forKey: .deepseek)) ?? def.deepseek
+        self.zhipu = (try? c.decode(LlmProfile.self, forKey: .zhipu)) ?? def.zhipu
+    }
 }
 
 struct LocalStoreData: Codable, Equatable {

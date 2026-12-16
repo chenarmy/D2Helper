@@ -5,6 +5,7 @@ struct PlayerView: View {
     @EnvironmentObject var store: LocalStore
     let accountId: String
     let client: OpenDotaClient
+    let aiClient: AiClient
 
     @State private var mode: GameModeFilter = .ranked
     @State private var subTab = "matches"
@@ -20,11 +21,17 @@ struct PlayerView: View {
     @State private var peers: [PeerStatItem] = []
     @State private var subLoading = false
 
+    @State private var aiResult: String? = nil
+    @State private var aiLoading = false
+    @State private var aiError: String? = nil
+    @State private var showAiSettings = false
+
     @State private var showMmrSheet = false
     @State private var relationSheetType: String? = nil
     @State private var copiedHint = false
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
+    private var aiProfile: LlmProfile { store.data.settings.currentAiProfile }
     private var boundAccount: BoundAccount? { store.data.boundAccounts.first { $0.accountId == accountId } }
     private var primaryId: String? { store.data.boundAccounts.first { $0.isPrimary }?.accountId ?? store.data.boundAccounts.first?.accountId }
     private var isFriend: Bool { store.data.relations.contains { $0.accountId == accountId && $0.type == "FRIEND" } }
@@ -55,6 +62,29 @@ struct PlayerView: View {
                     } else {
                         headerCard(ov)
                         recent20Card(ov)
+                        AiAnalysisCardView(
+                            title: "AI 教练综合点评",
+                            buttonText: "深度分析",
+                            modelBadge: aiProfile.model,
+                            result: aiResult,
+                            loading: aiLoading,
+                            error: aiError,
+                            hasApiKey: !aiProfile.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                            theme: theme,
+                            onAnalyze: {
+                                aiLoading = true; aiError = nil
+                                Task {
+                                    let s = store.data.settings
+                                    let r = radar != nil ? radar : await client.loadRadar(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: accountId, mode: mode, range: "20")
+                                    let hs = !heroes.isEmpty ? heroes : ((try? await client.loadHeroes(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: accountId, mode: mode)) ?? [])
+                                    do {
+                                        aiResult = try await aiClient.analyzePlayer(profile: aiProfile, ov: ov, modeLabel: mode.label, radar: r, heroes: hs)
+                                    } catch { aiError = error.localizedDescription }
+                                    aiLoading = false
+                                }
+                            },
+                            onOpenSettings: { showAiSettings = true }
+                        )
                         subTabCard(ov)
                     }
                 }
@@ -70,6 +100,9 @@ struct PlayerView: View {
             await loadOverview()
             if subTab == "radar" { await loadRadar() }
             if subTab == "heroes" { await loadHeroes() }
+        }
+        .navigationDestination(isPresented: $showAiSettings) {
+            AiSettingsView(aiClient: aiClient)
         }
         .sheet(isPresented: $showMmrSheet) {
             EditMmrSheet(initialMmr: overview?.displayMmr) { mmr in
@@ -174,7 +207,7 @@ struct PlayerView: View {
                 kpiCell(title: boundAccount != nil ? "天梯分 ✎" : "参考分", value: ov.displayMmr.map(String.init) ?? "--", color: theme.blue)
                     .onTapGesture { if boundAccount != nil { showMmrSheet = true } }
                 kpiCell(title: "场次", value: "\(ov.totalMatches)", color: theme.text1)
-                kpiCell(title: "胜率", value: "\(ov.winRate)%", color: ov.winRate >= 50 ? theme.green : theme.red)
+                kpiCell(title: "胜率", value: DotaMeta.fmtPct(ov.winRate), color: ov.winRate >= 50 ? theme.green : theme.red)
                 kpiCell(title: "近20 KDA", value: ov.evaluation.kdaText, color: theme.text1)
             }
             .padding(.vertical, 10)
@@ -185,7 +218,7 @@ struct PlayerView: View {
                 HStack {
                     Text("与我的主号同队开黑 \(peer.total) 场").font(.system(size: 12)).foregroundColor(theme.blue)
                     Spacer()
-                    Text("\(peer.wins)胜 \(peer.losses)负 (\(peer.winRate)%)").font(.system(size: 12, weight: .bold)).foregroundColor(theme.blue)
+                    Text("\(peer.wins)胜 \(peer.losses)负 (\(DotaMeta.fmtPct(peer.winRate)))").font(.system(size: 12, weight: .bold)).foregroundColor(theme.blue)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 8)
                 .background(theme.blueBg).cornerRadius(6)
@@ -228,7 +261,7 @@ struct PlayerView: View {
                 ArcoTagView(text: "\(ov.evaluation.wins)胜", tone: "green", theme: theme)
                 ArcoTagView(text: "\(ov.evaluation.losses)负", tone: "red", theme: theme)
                 Spacer()
-                ArcoTagView(text: "评分 \(ov.evaluation.rating) / 5", tone: "orange", theme: theme)
+                ArcoTagView(text: "评分 \(DotaMeta.fmt1(ov.evaluation.rating)) / 5", tone: "orange", theme: theme)
             }
             Text(ov.evaluation.comment).font(.system(size: 12)).foregroundColor(theme.text3)
 
@@ -339,10 +372,10 @@ struct PlayerView: View {
                                 ProgressView(value: Double(h.games), total: Double(maxG))
                                     .tint(h.winRate >= 52 ? theme.green : theme.blue)
                             }
-                            Text("\(h.winRate)%")
+                            Text(DotaMeta.fmtPct(h.winRate))
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundColor(h.winRate >= 50 ? theme.green : theme.red)
-                                .frame(width: 48, alignment: .trailing)
+                                .frame(width: 52, alignment: .trailing)
                         }
                         .padding(.vertical, 4)
                     }
@@ -362,7 +395,7 @@ struct PlayerView: View {
                                     Text("同场 \(pr.withGames) 局 · \(pr.withWins) 胜").font(.system(size: 11)).foregroundColor(theme.text3)
                                 }
                                 Spacer()
-                                ArcoTagView(text: "\(pr.winRate)%", tone: pr.winRate >= 50 ? "green" : "red", theme: theme)
+                                ArcoTagView(text: DotaMeta.fmtPct(pr.winRate), tone: pr.winRate >= 50 ? "green" : "red", theme: theme)
                             }
                             .padding(.vertical, 4)
                         }

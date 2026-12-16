@@ -2,12 +2,38 @@ package com.d2pulse.app
 
 import com.d2pulse.app.domain.DotaMeta
 import com.d2pulse.app.model.MatchSummary
+import com.d2pulse.app.network.AiClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DotaMetaTest {
+    @Test
+    fun percentageFormatting_fixesFloatingPointDecimals() {
+        assertEquals("53.7%", DotaMeta.fmtPct(53.699999999999996))
+        assertEquals("50.0%", DotaMeta.fmtPct(50.00000000000001))
+        assertEquals("66.7%", DotaMeta.fmtPct(DotaMeta.calcPct(2, 3)))
+        assertEquals("0.0%", DotaMeta.fmtPct(DotaMeta.calcPct(0, 0)))
+        assertEquals("4.1", DotaMeta.fmt1(4.1000000000000005))
+    }
+
+    @Test
+    fun aiUrlNormalization_matchesReadCraftSpec() {
+        assertEquals(
+            "https://api.deepseek.com/v1/chat/completions",
+            AiClient.chatCompletionsUrl("https://api.deepseek.com")
+        )
+        assertEquals(
+            "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions",
+            AiClient.chatCompletionsUrl("https://open.bigmodel.cn/api/coding/paas/v4")
+        )
+        assertEquals(
+            "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+            AiClient.chatCompletionsUrl("https://open.bigmodel.cn/api/paas/v4/")
+        )
+    }
+
     @Test
     fun normalizeAccountId_supports32BitAndSteam64() {
         assertEquals("898754153", DotaMeta.normalizeAccountId("898754153"))

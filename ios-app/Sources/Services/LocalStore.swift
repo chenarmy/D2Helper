@@ -92,4 +92,13 @@ final class LocalStore: ObservableObject {
         data.settings.openDotaApiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         save()
     }
+
+    func saveSettings(_ next: AppSettings) {
+        var cleaned = next
+        let trimmed = cleaned.openDotaBaseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        cleaned.openDotaBaseUrl = trimmed.isEmpty ? "https://api.opendota.com/api" : trimmed
+        cleaned.openDotaApiKey = cleaned.openDotaApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        data.settings = cleaned
+        save()
+    }
 }

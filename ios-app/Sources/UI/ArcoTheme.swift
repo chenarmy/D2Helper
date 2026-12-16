@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension Color {
     init(hex: UInt32, opacity: Double = 1.0) {
@@ -199,5 +200,80 @@ struct RadarChartView: View {
             }
         }
         .frame(height: 230)
+    }
+}
+
+struct AiAnalysisCardView: View {
+    let title: String
+    let buttonText: String
+    let modelBadge: String
+    let result: String?
+    let loading: Bool
+    let error: String?
+    let hasApiKey: Bool
+    let theme: ArcoTheme
+    let onAnalyze: () -> Void
+    let onOpenSettings: () -> Void
+
+    @State private var copied = false
+
+    var body: some View {
+        ArcoCard(theme: theme) {
+            HStack {
+                HStack(spacing: 6) {
+                    Text("✦ \(title)").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                    ArcoTagView(text: modelBadge, tone: hasApiKey ? "purple" : "gray", theme: theme)
+                }
+                Spacer()
+                if !hasApiKey {
+                    Button("去配置 Key ›", action: onOpenSettings)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(theme.blue)
+                } else {
+                    Button(loading ? "分析中..." : (result != nil ? "重新分析" : buttonText), action: onAnalyze)
+                        .disabled(loading)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(loading ? theme.text3 : theme.blue)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(loading ? theme.fill2 : theme.blueBg)
+                        .cornerRadius(6)
+                }
+            }
+
+            if loading {
+                HStack(spacing: 8) {
+                    ProgressView().scaleEffect(0.8)
+                    Text("正在调用 \(modelBadge) 深度分析战绩数据...").font(.system(size: 12)).foregroundColor(theme.text3)
+                }.padding(.vertical, 4)
+            } else if let err = error, !err.isEmpty {
+                Text(err).font(.system(size: 12)).foregroundColor(theme.red)
+            } else if let text = result, !text.isEmpty {
+                Text(text)
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.text1)
+                    .lineSpacing(4)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(theme.fill1)
+                    .cornerRadius(8)
+                HStack {
+                    Spacer()
+                    Button(copied ? "已复制 ✓" : "复制分析结果") {
+                        UIPasteboard.general.string = text
+                        copied = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+                    }
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.blue)
+                }
+            } else {
+                Text(hasApiKey
+                     ? "点击右上角按钮，由 AI 教练基于当前真实战绩生成复盘建议"
+                     : "参考 ReadCraft 支持 DeepSeek / 智谱 GLM Coding Plan，配置后即可一键 AI 复盘")
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.text3)
+            }
+        }
     }
 }
