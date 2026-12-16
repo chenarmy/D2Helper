@@ -90,7 +90,7 @@ jobs:
   build-ios-ipa:
     name: Build iOS IPA (Unsigned for Self-Signing)
     needs: verify-h5-server
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
