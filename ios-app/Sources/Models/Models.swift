@@ -148,6 +148,7 @@ struct MatchSummary: Identifiable {
     let heroName: String
     let heroShort: String
     let heroColorHex: UInt32
+    let heroIconUrl: String
     let kills: Int
     let deaths: Int
     let assists: Int
@@ -191,9 +192,19 @@ struct PlayerOverview {
     let peerWithMe: PeerWithMe?
 }
 
+struct RadarMetrics {
+    let avgGpm: Int
+    let avgXpm: Int
+    let avgKda: Double
+    let avgDeaths: Double
+    let avgHeroDmg: Int
+    let avgTowerDmg: Int
+}
+
 struct RadarData {
     let labels: [String]
     let values: [Double]
+    let metrics: RadarMetrics
 }
 
 struct HeroStatItem: Identifiable {
@@ -202,6 +213,7 @@ struct HeroStatItem: Identifiable {
     let name: String
     let short: String
     let colorHex: UInt32
+    let heroIconUrl: String
     let games: Int
     let wins: Int
     let winRate: Double
@@ -214,6 +226,9 @@ struct PeerStatItem: Identifiable {
     let withGames: Int
     let withWins: Int
     let winRate: Double
+    let againstGames: Int
+    let againstWins: Int
+    let againstWinRate: Double
 }
 
 struct MatchPlayerDetail: Identifiable {
@@ -224,11 +239,25 @@ struct MatchPlayerDetail: Identifiable {
     let heroName: String
     let heroShort: String
     let heroColorHex: UInt32
+    let heroIconUrl: String
+    let level: Int
     let kills: Int
     let deaths: Int
     let assists: Int
     let gpm: Int
+    let xpm: Int
+    let netWorth: Int
+    let lastHits: Int
+    let denies: Int
     let heroDamage: Int
+    let damageTaken: Int?
+    let towerDamage: Int
+    let heroHealing: Int
+    let killParticipation: Double
+    let dmgSharePct: Double
+    let obsPlaced: Int
+    let senPlaced: Int
+    let badges: [String]
     let items: [String]
 }
 
@@ -240,6 +269,12 @@ struct MatchDetail {
     let duration: String
     let ago: String
     let mode: String
+    let radiantNetWorth: Int
+    let direNetWorth: Int
+    let radiantHeroDamage: Int
+    let direHeroDamage: Int
+    let radiantTowerDamage: Int
+    let direTowerDamage: Int
     let radiant: [MatchPlayerDetail]
     let dire: [MatchPlayerDetail]
 }
@@ -250,9 +285,22 @@ struct MetaHeroItem: Identifiable {
     let name: String
     let short: String
     let colorHex: UInt32
+    let heroIconUrl: String
     let role: String
     let picks: Int
     let winRate: Double
+}
+
+struct AppReleaseInfo: Identifiable {
+    var id: String { tag }
+    let version: String
+    let tag: String
+    let releaseNotes: String
+    let apkUrl: String
+    let ipaUrl: String
+    let releaseUrl: String
+    let altStoreSourceUrl: String
+    let hasUpdate: Bool
 }
 
 struct ProSample: Identifiable {

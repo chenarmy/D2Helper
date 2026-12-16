@@ -35,6 +35,7 @@ import com.d2pulse.app.domain.DotaMeta
 import com.d2pulse.app.model.*
 import com.d2pulse.app.network.AiClient
 import com.d2pulse.app.network.OpenDotaClient
+import com.d2pulse.app.network.UpdateChecker
 import com.d2pulse.app.ui.components.*
 import com.d2pulse.app.ui.theme.D2PulseTheme
 import com.d2pulse.app.ui.theme.LocalArco
@@ -46,7 +47,7 @@ sealed interface Route {
     data object Mine : Route
     data class Player(val accountId: String) : Route
     data class Match(val matchId: String) : Route
-    data object Friends : Route
+    data class Social(val initialTab: String = "FRIEND") : Route
     data object Blacklist : Route
     data object AiSettings : Route
 }
@@ -62,6 +63,8 @@ fun D2PulseRoot(store: LocalStore) {
         )
     }
     val aiClient = remember { AiClient() }
+    val updater = remember { UpdateChecker() }
+    val currentVersion = "1.2.0"
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
@@ -86,16 +89,33 @@ fun D2PulseRoot(store: LocalStore) {
     // Shared dashboard data
     var accountCards by remember { mutableStateOf<List<BoundAccountCard>>(emptyList()) }
     var friendsEnriched by remember { mutableStateOf<List<EnrichedRelation>>(emptyList()) }
+    var followsEnriched by remember { mutableStateOf<List<EnrichedRelation>>(emptyList()) }
     var blacklistEnriched by remember { mutableStateOf<List<EnrichedRelation>>(emptyList()) }
+    var primaryPeers by remember { mutableStateOf<List<PeerStatItem>>(emptyList()) }
+    var peersLoading by remember { mutableStateOf(false) }
     var dashboardLoading by remember { mutableStateOf(false) }
     var homeFilter by remember { mutableStateOf("all") }
 
     // Dialog states
     var showBindDialog by remember { mutableStateOf(false) }
     var showRankDialog by remember { mutableStateOf(false) }
-    var showApiDialog by remember { mutableStateOf(false) }
     var relationDialogState by remember { mutableStateOf<Triple<String, String, String>?>(null) } // (type, prefillId, prefillRemark)
     var mmrDialogAccount by remember { mutableStateOf<Pair<String, Int?>?>(null) }
+    var pendingRelease by remember { mutableStateOf<AppReleaseInfo?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+
+    fun checkAppUpdate(manual: Boolean) {
+        scope.launch {
+            checkingUpdate = true
+            val info = runCatching { updater.checkLatest(currentVersion) }.getOrNull()
+            checkingUpdate = false
+            if (info != null && info.hasUpdate) {
+                pendingRelease = info
+            } else if (manual) {
+                toast(if (info == null) "检查更新失败，请检查网络" else "当前已是最新版本 v$currentVersion")
+            }
+        }
+    }
 
     fun reloadDashboard() {
         val data = store.read()
@@ -105,13 +125,27 @@ fun D2PulseRoot(store: LocalStore) {
             runCatching {
                 accountCards = client.loadBoundAccountCards(data.boundAccounts)
                 friendsEnriched = client.loadRelationsEnriched(data.relations.filter { it.type == "FRIEND" })
+                followsEnriched = client.loadRelationsEnriched(data.relations.filter { it.type == "FOLLOW" })
                 blacklistEnriched = client.loadRelationsEnriched(data.relations.filter { it.type == "BLACKLIST" })
             }.onFailure { toast(it.message ?: "刷新失败") }
             dashboardLoading = false
         }
+        val primaryId = data.boundAccounts.find { it.isPrimary }?.accountId ?: data.boundAccounts.firstOrNull()?.accountId
+        if (primaryId != null) {
+            scope.launch {
+                peersLoading = true
+                runCatching { primaryPeers = client.loadPlayerPeers(primaryId) }
+                peersLoading = false
+            }
+        } else {
+            primaryPeers = emptyList()
+        }
     }
 
-    LaunchedEffect(Unit) { reloadDashboard() }
+    LaunchedEffect(Unit) {
+        reloadDashboard()
+        checkAppUpdate(manual = false)
+    }
 
     D2PulseTheme(darkMode = localData.settings.darkMode) {
         val arco = LocalArco.current
@@ -140,7 +174,7 @@ fun D2PulseRoot(store: LocalStore) {
                             Route.Mine -> "账号与设置"
                             is Route.Player -> "玩家档案"
                             is Route.Match -> "对局战报"
-                            Route.Friends -> "好友通讯录"
+                            is Route.Social -> "社交关系 · 好友 / 关注 / 队友"
                             Route.Blacklist -> "避坑黑名单"
                             Route.AiSettings -> "AI 模型与数据源设置"
                         }
@@ -195,18 +229,20 @@ fun D2PulseRoot(store: LocalStore) {
                         localData = localData,
                         accountCards = accountCards,
                         friends = friendsEnriched,
+                        follows = followsEnriched,
+                        peers = primaryPeers,
                         loading = dashboardLoading,
                         activeFilter = homeFilter,
                         aiClient = aiClient,
                         onSelectFilter = { homeFilter = it },
                         onOpenBind = { showBindDialog = true },
                         onOpenRank = { showRankDialog = true },
-                        onOpenFriends = { push(Route.Friends) },
+                        onOpenSocial = { tab -> push(Route.Social(tab)) },
                         onOpenBlacklist = { push(Route.Blacklist) },
                         onOpenExplore = { switchTab(Route.Explore) },
                         onOpenPlayer = { push(Route.Player(it)) },
                         onOpenAiSettings = { push(Route.AiSettings) },
-                        onAddFriend = { relationDialogState = Triple("FRIEND", "", "") },
+                        onAddRelation = { type -> relationDialogState = Triple(type, "", "") },
                         onSearch = { q -> client.searchPlayers(q) },
                         onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
                         onToast = ::toast
@@ -227,7 +263,10 @@ fun D2PulseRoot(store: LocalStore) {
                         localData = localData,
                         accountCards = accountCards,
                         friendsCount = localData.relations.count { it.type == "FRIEND" },
+                        followsCount = localData.relations.count { it.type == "FOLLOW" },
                         blacklistCount = localData.relations.count { it.type == "BLACKLIST" },
+                        currentVersion = currentVersion,
+                        checkingUpdate = checkingUpdate,
                         onToggleTheme = { localData = store.updateSettings { it.copy(darkMode = !it.darkMode) } },
                         onOpenBind = { showBindDialog = true },
                         onOpenPlayer = { push(Route.Player(it)) },
@@ -242,10 +281,11 @@ fun D2PulseRoot(store: LocalStore) {
                             reloadDashboard()
                             toast("已解绑")
                         },
-                        onOpenFriends = { push(Route.Friends) },
+                        onOpenSocial = { tab -> push(Route.Social(tab)) },
                         onOpenBlacklist = { push(Route.Blacklist) },
                         onOpenRank = { showRankDialog = true },
-                        onOpenAiSettings = { push(Route.AiSettings) }
+                        onOpenAiSettings = { push(Route.AiSettings) },
+                        onCheckUpdate = { checkAppUpdate(manual = true) }
                     )
 
                     is Route.Player -> PlayerScreen(
@@ -268,7 +308,7 @@ fun D2PulseRoot(store: LocalStore) {
                         onToast = ::toast
                     )
 
-                    is Route.Match -> MatchDetailScreen(
+                    is Route.Match -> MatchDetailScreenV2(
                         matchId = current.matchId,
                         localData = localData,
                         client = client,
@@ -282,15 +322,23 @@ fun D2PulseRoot(store: LocalStore) {
                         onToast = ::toast
                     )
 
-                    Route.Friends -> RelationListScreen(
-                        title = "好友通讯录",
-                        type = "FRIEND",
-                        items = friendsEnriched,
-                        onAdd = { relationDialogState = Triple("FRIEND", "", "") },
-                        onRemove = {
-                            localData = store.removeRelation(it, "FRIEND")
+                    is Route.Social -> SocialCenterScreen(
+                        initialTab = current.initialTab,
+                        friends = friendsEnriched,
+                        follows = followsEnriched,
+                        peers = primaryPeers,
+                        peersLoading = peersLoading,
+                        hasPrimaryAccount = localData.boundAccounts.isNotEmpty(),
+                        onAddRelation = { type -> relationDialogState = Triple(type, "", "") },
+                        onQuickSaveRelation = { type, id, name ->
+                            localData = store.upsertRelation(id, type, name, if (type == "FOLLOW") "关注" else "好友")
                             reloadDashboard()
-                            toast("已移除好友")
+                            toast(if (type == "FRIEND") "已将 $name 加为好友" else "已关注 $name")
+                        },
+                        onRemoveRelation = { type, id ->
+                            localData = store.removeRelation(id, type)
+                            reloadDashboard()
+                            toast(if (type == "FRIEND") "已移除好友" else "已取消关注")
                         },
                         onOpenPlayer = { push(Route.Player(it)) }
                     )
@@ -352,11 +400,11 @@ fun D2PulseRoot(store: LocalStore) {
                             accountId = normalized,
                             type = type,
                             remark = remark,
-                            tag = if (type == "BLACKLIST") "避坑" else "好友"
+                            tag = when (type) { "BLACKLIST" -> "避坑"; "FOLLOW" -> "关注"; else -> "好友" }
                         )
                         relationDialogState = null
                         reloadDashboard()
-                        toast(if (type == "FRIEND") "已添加好友" else "已加入黑名单")
+                        toast(when (type) { "FRIEND" -> "已添加好友"; "FOLLOW" -> "已关注该玩家"; else -> "已加入黑名单" })
                     }
                 }
             )
@@ -379,20 +427,13 @@ fun D2PulseRoot(store: LocalStore) {
             RankTableDialog(onDismiss = { showRankDialog = false })
         }
 
-        if (showApiDialog) {
-            ApiSettingsDialog(
-                settings = localData.settings,
-                onDismiss = { showApiDialog = false },
-                onSave = { baseUrl, apiKey ->
-                    localData = store.updateSettings {
-                        it.copy(
-                            openDotaBaseUrl = baseUrl.ifBlank { "https://api.opendota.com/api" },
-                            openDotaApiKey = apiKey
-                        )
-                    }
-                    showApiDialog = false
-                    toast("数据源设置已保存")
-                }
+        pendingRelease?.let { rel ->
+            AppUpdateDialog(
+                release = rel,
+                currentVersion = currentVersion,
+                updater = updater,
+                onDismiss = { pendingRelease = null },
+                onToast = ::toast
             )
         }
     }
@@ -404,18 +445,20 @@ private fun HomeScreen(
     localData: LocalStoreData,
     accountCards: List<BoundAccountCard>,
     friends: List<EnrichedRelation>,
+    follows: List<EnrichedRelation>,
+    peers: List<PeerStatItem>,
     loading: Boolean,
     activeFilter: String,
     aiClient: AiClient,
     onSelectFilter: (String) -> Unit,
     onOpenBind: () -> Unit,
     onOpenRank: () -> Unit,
-    onOpenFriends: () -> Unit,
+    onOpenSocial: (String) -> Unit,
     onOpenBlacklist: () -> Unit,
     onOpenExplore: () -> Unit,
     onOpenPlayer: (String) -> Unit,
     onOpenAiSettings: () -> Unit,
-    onAddFriend: () -> Unit,
+    onAddRelation: (String) -> Unit,
     onSearch: suspend (String) -> List<SearchCandidate>,
     onCopyText: (String) -> Unit,
     onToast: (String) -> Unit
@@ -425,6 +468,7 @@ private fun HomeScreen(
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var candidates by remember { mutableStateOf<List<SearchCandidate>>(emptyList()) }
+    var socialTab by remember { mutableStateOf("FRIEND") }
     var aiWeeklyText by remember { mutableStateOf<String?>(null) }
     var aiWeeklyLoading by remember { mutableStateOf(false) }
     var aiWeeklyError by remember { mutableStateOf<String?>(null) }
@@ -644,46 +688,79 @@ private fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ToolTile("版本答案", "高分局实时胜率", "♛", "blue", Modifier.weight(1f), onOpenExplore)
-                    ToolTile("段位分数表", "先锋至冠绝", "★", "orange", Modifier.weight(1f), onOpenRank)
+                    ToolTile("社交中心", "好友 / 关注 / 队友", "友", "green", Modifier.weight(1f)) { onOpenSocial("FRIEND") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ToolTile("好友通讯录", "${localData.relations.count { it.type == "FRIEND" }} 位好友", "友", "green", Modifier.weight(1f), onOpenFriends)
                     ToolTile("避坑黑名单", "${localData.relations.count { it.type == "BLACKLIST" }} 条记录", "盾", "red", Modifier.weight(1f), onOpenBlacklist)
+                    ToolTile("段位分数表", "先锋至冠绝", "★", "orange", Modifier.weight(1f), onOpenRank)
                 }
             }
         }
 
-        // Friends Quick List
+        // Separated Friends / Follows / Teammates Quick Card
         item {
             ArcoCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("好友战绩速查", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
-                    Text("＋ 添加好友 ID", color = arco.blue, fontSize = 12.sp, modifier = Modifier.clickable { onAddFriend() })
+                    Text("好友 / 关注 / 队友", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
+                    Text(
+                        if (socialTab == "PEERS") "全部队友 ›" else "＋ 添加",
+                        color = arco.blue,
+                        fontSize = 12.sp,
+                        modifier = Modifier.clickable {
+                            if (socialTab == "PEERS") onOpenSocial("PEERS") else onAddRelation(socialTab)
+                        }
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
-                if (friends.isEmpty()) {
-                    Text("输入好友 ID 即可一键添加并本地保存", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(vertical = 8.dp))
-                } else {
-                    friends.forEach { fr ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenPlayer(fr.item.accountId) }
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                AvatarBadge(fr.personaName, size = 34.dp, circle = true)
-                                Column {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(fr.personaName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                                        ArcoTag(fr.rankShort, fr.rankTag)
-                                    }
-                                    Text(fr.item.remark.ifBlank { "ID ${fr.item.accountId}" }, fontSize = 11.sp, color = arco.text3)
-                                }
+                ArcoSegmented(
+                    options = listOf(
+                        "FRIEND" to "好友 (${friends.size})",
+                        "FOLLOW" to "关注 (${follows.size})",
+                        "PEERS" to "队友 (${peers.size})"
+                    ),
+                    selectedKey = socialTab,
+                    onSelect = { socialTab = it }
+                )
+                Spacer(Modifier.height(8.dp))
+                when (socialTab) {
+                    "FRIEND" -> if (friends.isEmpty()) {
+                        Text("暂未添加开黑好友，可点右上角输入 ID 或去「队友」一键添加", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(vertical = 8.dp))
+                    } else {
+                        friends.take(5).forEach { fr ->
+                            HomeRelationItem(fr.personaName, fr.rankShort, fr.rankTag, fr.item.remark.ifBlank { "ID ${fr.item.accountId}" }) {
+                                onOpenPlayer(fr.item.accountId)
                             }
-                            Text("查看 ›", color = arco.blue, fontSize = 12.sp)
+                        }
+                    }
+
+                    "FOLLOW" -> if (follows.isEmpty()) {
+                        Text("暂未关注大神或选手，进入任意玩家档案可一键关注", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(vertical = 8.dp))
+                    } else {
+                        follows.take(5).forEach { fl ->
+                            HomeRelationItem(fl.personaName, fl.rankShort, fl.rankTag, fl.item.remark.ifBlank { "ID ${fl.item.accountId}" }) {
+                                onOpenPlayer(fl.item.accountId)
+                            }
+                        }
+                    }
+
+                    else -> if (peers.isEmpty()) {
+                        Text("绑定主号后自动同步最近一起玩过的历史队友", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(vertical = 8.dp))
+                    } else {
+                        peers.take(5).forEach { pr ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenPlayer(pr.accountId) }.padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    AvatarBadge(pr.personaName, size = 34.dp, circle = true)
+                                    Column {
+                                        Text(pr.personaName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
+                                        Text("同队 ${pr.withGames}局 (${DotaMeta.fmtPct(pr.winRate)})", fontSize = 11.sp, color = arco.text3)
+                                    }
+                                }
+                                ArcoTag(DotaMeta.fmtPct(pr.winRate), if (pr.winRate >= 50.0) "green" else "red")
+                            }
                         }
                     }
                 }
@@ -722,6 +799,28 @@ private fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HomeRelationItem(name: String, rankShort: String, rankTag: String, sub: String, onClick: () -> Unit) {
+    val arco = LocalArco.current
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AvatarBadge(name, size = 34.dp, circle = true)
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
+                    ArcoTag(rankShort, rankTag)
+                }
+                Text(sub, fontSize = 11.sp, color = arco.text3)
+            }
+        }
+        Text("查看 ›", color = arco.blue, fontSize = 12.sp)
     }
 }
 
@@ -808,6 +907,7 @@ private fun PlayerScreen(
     val boundAccount = localData.boundAccounts.find { it.accountId == accountId }
     val primaryId = localData.boundAccounts.find { it.isPrimary }?.accountId ?: localData.boundAccounts.firstOrNull()?.accountId
     val friendItem = localData.relations.find { it.accountId == accountId && it.type == "FRIEND" }
+    val followItem = localData.relations.find { it.accountId == accountId && it.type == "FOLLOW" }
     val blackItem = localData.relations.find { it.accountId == accountId && it.type == "BLACKLIST" }
 
     fun loadOverview() {
@@ -946,18 +1046,32 @@ private fun PlayerScreen(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) { Text("↻ 刷新", fontSize = 12.sp) }
                     } else {
-                        Button(
-                            onClick = {
-                                if (friendItem != null) {
-                                    onLocalDataChanged(store.removeRelation(accountId, "FRIEND"))
-                                    onToast("已移出好友")
-                                } else {
-                                    onAddRelation("FRIEND", accountId, ov.personaName)
-                                }
-                            },
-                            shape = RoundedCornerShape(6.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                        ) { Text(if (friendItem != null) "✓ 好友" else "＋ 好友", fontSize = 12.sp) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (followItem != null) {
+                                        onLocalDataChanged(store.removeRelation(accountId, "FOLLOW"))
+                                        onToast("已取消关注")
+                                    } else {
+                                        onAddRelation("FOLLOW", accountId, ov.personaName)
+                                    }
+                                },
+                                shape = RoundedCornerShape(6.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) { Text(if (followItem != null) "已关注" else "＋关注", fontSize = 11.sp) }
+                            Button(
+                                onClick = {
+                                    if (friendItem != null) {
+                                        onLocalDataChanged(store.removeRelation(accountId, "FRIEND"))
+                                        onToast("已移出好友")
+                                    } else {
+                                        onAddRelation("FRIEND", accountId, ov.personaName)
+                                    }
+                                },
+                                shape = RoundedCornerShape(6.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) { Text(if (friendItem != null) "✓ 好友" else "＋好友", fontSize = 11.sp) }
+                        }
                     }
                 }
 
@@ -1159,7 +1273,7 @@ private fun PlayerScreen(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                         Box(Modifier.width(3.dp).height(34.dp).clip(RoundedCornerShape(2.dp)).background(if (m.win) arco.green else arco.red))
-                                        HeroTile(m.heroShort, m.heroColorHex)
+                                        HeroTile(m.heroShort, m.heroColorHex, m.heroIconUrl)
                                         Column {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                                 Text(m.heroName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
@@ -1192,6 +1306,20 @@ private fun PlayerScreen(
                             }
                         } else {
                             RadarChartCanvas(rd)
+                            Spacer(Modifier.height(8.dp))
+                            val mt = rd.metrics
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(arco.fill1).padding(vertical = 8.dp)) {
+                                    StatCell("场均GPM", mt.avgGpm.toString(), arco.orange, Modifier.weight(1f))
+                                    StatCell("场均XPM", mt.avgXpm.toString(), arco.blue, Modifier.weight(1f))
+                                    StatCell("场均KDA", DotaMeta.fmt1(mt.avgKda), arco.text1, Modifier.weight(1f))
+                                }
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(arco.fill1).padding(vertical = 8.dp)) {
+                                    StatCell("场均输出", "${DotaMeta.fmt1(mt.avgHeroDmg / 1000.0)}k", arco.red, Modifier.weight(1f))
+                                    StatCell("场均推塔", "${DotaMeta.fmt1(mt.avgTowerDmg / 1000.0)}k", arco.green, Modifier.weight(1f))
+                                    StatCell("场均阵亡", DotaMeta.fmt1(mt.avgDeaths), arco.text2, Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
 
@@ -1210,7 +1338,7 @@ private fun PlayerScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    HeroTile(h.short, h.colorHex)
+                                    HeroTile(h.short, h.colorHex, h.heroIconUrl)
                                     Column(Modifier.weight(1f)) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text(h.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
@@ -1257,7 +1385,8 @@ private fun PlayerScreen(
                                         AvatarBadge(pr.personaName, size = 34.dp, circle = true)
                                         Column {
                                             Text(pr.personaName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                                            Text("同场 ${pr.withGames} 局 · ${pr.withWins} 胜", fontSize = 11.sp, color = arco.text3)
+                                            val agTxt = if (pr.againstGames > 0) " · 对手 ${pr.againstGames}局(${DotaMeta.fmtPct(pr.againstWinRate)})" else ""
+                                            Text("同队 ${pr.withGames}局 (${DotaMeta.fmtPct(pr.winRate)})$agTxt", fontSize = 11.sp, color = arco.text3)
                                         }
                                     }
                                     ArcoTag(DotaMeta.fmtPct(pr.winRate), if (pr.winRate >= 50.0) "green" else "red")
@@ -1281,184 +1410,7 @@ private fun StatCell(label: String, value: String, valueColor: Color, modifier: 
     }
 }
 
-// ==================== MATCH DETAIL SCREEN ====================
-@Composable
-private fun MatchDetailScreen(
-    matchId: String,
-    localData: LocalStoreData,
-    client: OpenDotaClient,
-    aiClient: AiClient,
-    onOpenPlayer: (String) -> Unit,
-    onOpenAiSettings: () -> Unit,
-    onCopyText: (String) -> Unit,
-    onToast: (String) -> Unit
-) {
-    val arco = LocalArco.current
-    val scope = rememberCoroutineScope()
-    var detail by remember { mutableStateOf<MatchDetail?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var aiResult by remember { mutableStateOf<String?>(null) }
-    var aiLoading by remember { mutableStateOf(false) }
-    var aiError by remember { mutableStateOf<String?>(null) }
-    val aiProfile = localData.settings.currentAiProfile()
-
-    LaunchedEffect(matchId) {
-        loading = true
-        runCatching { detail = client.loadMatchDetail(matchId) }
-            .onFailure { onToast(it.message ?: "对局加载失败") }
-        loading = false
-    }
-
-    if (loading || detail == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
-        }
-        return
-    }
-
-    val d = detail!!
-    val maxDmg = (d.radiant + d.dire).maxOfOrNull { it.heroDamage }?.coerceAtLeast(1) ?: 1
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            ArcoCard {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ArcoTag(d.mode, "gray")
-                        ArcoTag(d.ago, "gray")
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        if (d.radiantWin) "天辉胜利" else "夜魇胜利",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (d.radiantWin) arco.green else arco.red
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text(d.radiantScore.toString(), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = arco.green)
-                        Text(d.duration, fontSize = 13.sp, color = arco.text3)
-                        Text(d.direScore.toString(), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = arco.red)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Match ID: ${d.matchId}（点击复制）· 点击公开玩家查档案",
-                        fontSize = 11.sp,
-                        color = arco.text3,
-                        modifier = Modifier.clickable { onCopyText(d.matchId) }
-                    )
-                }
-            }
-        }
-
-        item {
-            AiAnalysisCard(
-                title = "AI 复盘本局战报",
-                buttonText = "复盘本局",
-                modelBadge = aiProfile.model,
-                result = aiResult,
-                loading = aiLoading,
-                error = aiError,
-                hasApiKey = aiProfile.apiKey.isNotBlank(),
-                onAnalyze = {
-                    scope.launch {
-                        aiLoading = true
-                        aiError = null
-                        runCatching { aiClient.analyzeMatch(aiProfile, d) }
-                            .onSuccess { aiResult = it }
-                            .onFailure { aiError = it.message ?: "AI 复盘失败" }
-                        aiLoading = false
-                    }
-                },
-                onOpenSettings = onOpenAiSettings,
-                onCopy = onCopyText
-            )
-        }
-
-        item {
-            TeamDetailCard("天辉方 Radiant", d.radiantWin, true, d.radiant, maxDmg, onOpenPlayer, onToast)
-        }
-        item {
-            TeamDetailCard("夜魇方 Dire", !d.radiantWin, false, d.dire, maxDmg, onOpenPlayer, onToast)
-        }
-    }
-}
-
-@Composable
-private fun TeamDetailCard(
-    title: String,
-    isWinner: Boolean,
-    isRadiant: Boolean,
-    players: List<MatchPlayerDetail>,
-    maxDmg: Int,
-    onOpenPlayer: (String) -> Unit,
-    onToast: (String) -> Unit
-) {
-    val arco = LocalArco.current
-    ArcoCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (isRadiant) arco.greenBg else arco.redBg)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (isRadiant) arco.green else arco.red)
-            Text(if (isWinner) "胜利" else "失败", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (isRadiant) arco.green else arco.red)
-        }
-        Spacer(Modifier.height(6.dp))
-        players.forEach { p ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        if (p.isPublic && p.accountId != null) onOpenPlayer(p.accountId)
-                        else onToast("该玩家未公开比赛数据")
-                    }
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
-                    HeroTile(p.heroShort, p.heroColorHex)
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(
-                                p.name,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (p.isPublic) arco.text1 else arco.text3,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (p.isPublic) ArcoTag("查档案 ›", "blue")
-                        }
-                        if (p.items.isNotEmpty()) {
-                            Text(p.items.joinToString(" · "), fontSize = 10.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-                Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(86.dp)) {
-                    Text("${p.kills}/${p.deaths}/${p.assists}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.text1)
-                    Text("GPM ${p.gpm} · ${DotaMeta.fmt1(p.heroDamage / 1000.0)}k", fontSize = 10.sp, color = arco.text3)
-                    Spacer(Modifier.height(3.dp))
-                    LinearProgressIndicator(
-                        progress = { p.heroDamage.toFloat() / maxDmg.toFloat() },
-                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp)),
-                        color = arco.blue,
-                        trackColor = arco.fill2
-                    )
-                }
-            }
-            HorizontalDivider(color = arco.border, thickness = 0.5.dp)
-        }
-    }
-}
+// Match detail UI is implemented in MatchDetailScreen.kt (MatchDetailScreenV2)
 
 // ==================== EXPLORE SCREEN ====================
 @Composable
@@ -1569,7 +1521,7 @@ private fun ExploreScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("${idx + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (idx < 3) arco.blue else arco.text3, modifier = Modifier.width(20.dp))
-                                HeroTile(h.short, h.colorHex)
+                                HeroTile(h.short, h.colorHex, h.heroIconUrl)
                                 Column {
                                     Text(h.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
                                     Text("${h.role} · 样本 ${h.picks}", fontSize = 11.sp, color = arco.text3)
@@ -1591,16 +1543,20 @@ private fun MineScreen(
     localData: LocalStoreData,
     accountCards: List<BoundAccountCard>,
     friendsCount: Int,
+    followsCount: Int,
     blacklistCount: Int,
+    currentVersion: String,
+    checkingUpdate: Boolean,
     onToggleTheme: () -> Unit,
     onOpenBind: () -> Unit,
     onOpenPlayer: (String) -> Unit,
     onSetPrimary: (String) -> Unit,
     onUnbind: (String) -> Unit,
-    onOpenFriends: () -> Unit,
+    onOpenSocial: (String) -> Unit,
     onOpenBlacklist: () -> Unit,
     onOpenRank: () -> Unit,
-    onOpenAiSettings: () -> Unit
+    onOpenAiSettings: () -> Unit,
+    onCheckUpdate: () -> Unit
 ) {
     val arco = LocalArco.current
     val curAi = localData.settings.currentAiProfile()
@@ -1615,7 +1571,7 @@ private fun MineScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         AvatarBadge("我", size = 44.dp, circle = true)
                         Column {
-                            Text("D2Pulse 纯净版", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = arco.text1)
+                            Text("D2Pulse 纯净版 v$currentVersion", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = arco.text1)
                             Text("100% 本地存储 · 零广告 · 直连 OpenDota", fontSize = 11.sp, color = arco.text3)
                         }
                     }
@@ -1629,8 +1585,9 @@ private fun MineScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     StatCell("已绑账号", localData.boundAccounts.size.toString(), arco.text1, Modifier.weight(1f))
-                    StatCell("我的好友", friendsCount.toString(), arco.blue, Modifier.weight(1f).clickable { onOpenFriends() })
-                    StatCell("避坑名单", blacklistCount.toString(), arco.red, Modifier.weight(1f).clickable { onOpenBlacklist() })
+                    StatCell("好友", friendsCount.toString(), arco.green, Modifier.weight(1f).clickable { onOpenSocial("FRIEND") })
+                    StatCell("关注", followsCount.toString(), arco.blue, Modifier.weight(1f).clickable { onOpenSocial("FOLLOW") })
+                    StatCell("黑名单", blacklistCount.toString(), arco.red, Modifier.weight(1f).clickable { onOpenBlacklist() })
                 }
             }
         }
@@ -1688,11 +1645,17 @@ private fun MineScreen(
                     onOpenAiSettings
                 )
                 HorizontalDivider(color = arco.border, thickness = 0.5.dp)
-                MenuRow("好友通讯录管理", "$friendsCount 人 ›", onOpenFriends)
+                MenuRow("好友 / 关注 / 历史队友", "好友$friendsCount · 关注$followsCount ›") { onOpenSocial("FRIEND") }
                 HorizontalDivider(color = arco.border, thickness = 0.5.dp)
                 MenuRow("避坑黑名单管理", "$blacklistCount 人 ›", onOpenBlacklist)
                 HorizontalDivider(color = arco.border, thickness = 0.5.dp)
                 MenuRow("天梯段位分数对照表", "查看 ›", onOpenRank)
+                HorizontalDivider(color = arco.border, thickness = 0.5.dp)
+                MenuRow(
+                    "检查应用更新",
+                    if (checkingUpdate) "检查中..." else "当前 v$currentVersion ›",
+                    onCheckUpdate
+                )
             }
         }
     }
@@ -1798,7 +1761,13 @@ private fun RelationDialog(type: String, initialId: String, initialRemark: Strin
     var remark by remember { mutableStateOf(initialRemark) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (type == "FRIEND") "添加好友" else "加入避坑黑名单", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                when (type) { "FRIEND" -> "添加好友"; "FOLLOW" -> "关注玩家"; else -> "加入避坑黑名单" },
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -1812,7 +1781,9 @@ private fun RelationDialog(type: String, initialId: String, initialRemark: Strin
                 OutlinedTextField(
                     value = remark,
                     onValueChange = { remark = it },
-                    label = { Text(if (type == "FRIEND") "好友备注" else "避坑说明") },
+                    label = {
+                        Text(when (type) { "FRIEND" -> "好友备注"; "FOLLOW" -> "关注备注（如：主播/绝活哥）"; else -> "避坑说明" })
+                    },
                     singleLine = true
                 )
             }
@@ -1861,24 +1832,5 @@ private fun RankTableDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = { Button(onClick = onDismiss) { Text("知道了") } }
-    )
-}
-
-@Composable
-private fun ApiSettingsDialog(settings: AppSettings, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    var baseUrl by remember { mutableStateOf(settings.openDotaBaseUrl) }
-    var apiKey by remember { mutableStateOf(settings.openDotaApiKey) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("数据源配置", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("默认手机直连 OpenDota 官方 API，无需自建服务器。", fontSize = 12.sp)
-                OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text("OpenDota Base URL") }, singleLine = true)
-                OutlinedTextField(value = apiKey, onValueChange = { apiKey = it }, label = { Text("OpenDota API Key（可选）") }, singleLine = true)
-            }
-        },
-        confirmButton = { Button(onClick = { onSave(baseUrl.trim(), apiKey.trim()) }) { Text("保存") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
     )
 }

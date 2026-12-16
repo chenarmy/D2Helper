@@ -32,6 +32,8 @@ export function formatMatchSummary(m) {
     heroName: hero.name,
     heroShort: hero.short,
     heroBg: hero.bg,
+    heroIconUrl: hero.iconUrl,
+    heroFallbackUrl: hero.fallbackIconUrl,
     kills: k,
     deaths: d,
     assists: a,
@@ -143,7 +145,10 @@ export function computeRecentEvaluation(matches = []) {
 
 export function formatMatchDetail(raw) {
   const players = Array.isArray(raw.players) ? raw.players : [];
-  const mapPlayer = (p) => {
+  const radiantWin = Boolean(raw.radiant_win);
+
+  const rawMapped = players.map((p) => {
+    const slot = Number(p.player_slot) || 0;
     const hero = getHeroMeta(p.hero_id);
     const rawItems = [p.item_0, p.item_1, p.item_2, p.item_3, p.item_4, p.item_5]
       .map(getItemShortName)
@@ -151,43 +156,105 @@ export function formatMatchDetail(raw) {
     if (p.aghanims_scepter) rawItems.push('A杖');
     if (p.aghanims_shard) rawItems.push('魔晶');
 
+    const damageTaken = p.damage_taken && typeof p.damage_taken === 'object'
+      ? Object.values(p.damage_taken).reduce((s, v) => s + (Number(v) || 0), 0)
+      : null;
+
     const accountId = p.account_id ? String(p.account_id) : null;
     return {
-      accountId,
-      isPublic: Boolean(accountId),
-      name: p.personaname || (accountId ? `玩家 ${accountId}` : '匿名玩家'),
-      rankShort: decodeRankTier(p.rank_tier).rankShort,
-      heroId: hero.heroId,
-      heroName: hero.name,
-      heroShort: hero.short,
-      heroBg: hero.bg,
-      level: p.level || 1,
-      kills: p.kills || 0,
-      deaths: p.deaths || 0,
-      assists: p.assists || 0,
-      gpm: p.gold_per_min || 0,
-      xpm: p.xp_per_min || 0,
-      heroDamage: p.hero_damage || 0,
-      towerDamage: p.tower_damage || 0,
-      lastHits: p.last_hits || 0,
-      items: rawItems.slice(0, 6)
+      slot,
+      tfp: typeof p.teamfight_participation === 'number' ? p.teamfight_participation * 100 : null,
+      detail: {
+        accountId,
+        isPublic: Boolean(accountId),
+        name: p.personaname || (accountId ? `玩家 ${accountId}` : '匿名玩家'),
+        rankShort: decodeRankTier(p.rank_tier).rankShort,
+        heroId: hero.heroId,
+        heroName: hero.name,
+        heroShort: hero.short,
+        heroBg: hero.bg,
+        heroIconUrl: hero.iconUrl,
+        heroFallbackUrl: hero.fallbackIconUrl,
+        level: p.level || 1,
+        kills: p.kills || 0,
+        deaths: p.deaths || 0,
+        assists: p.assists || 0,
+        gpm: p.gold_per_min || 0,
+        xpm: p.xp_per_min || 0,
+        netWorth: p.net_worth ?? p.total_gold ?? 0,
+        heroDamage: p.hero_damage || 0,
+        damageTaken,
+        towerDamage: p.tower_damage || 0,
+        heroHealing: p.hero_healing || 0,
+        lastHits: p.last_hits || 0,
+        denies: p.denies || 0,
+        obsPlaced: p.obs_placed || 0,
+        senPlaced: p.sen_placed || 0,
+        killParticipation: 0,
+        dmgSharePct: 0,
+        badges: [],
+        items: rawItems.slice(0, 6)
+      }
     };
-  };
+  });
 
-  const radiant = players.filter(p => Number(p.player_slot) < 128).map(mapPlayer);
-  const dire = players.filter(p => Number(p.player_slot) >= 128).map(mapPlayer);
+  const radRaw = rawMapped.filter(x => x.slot < 128);
+  const direRaw = rawMapped.filter(x => x.slot >= 128);
+  const radiantScore = raw.radiant_score ?? radRaw.reduce((s, x) => s + x.detail.kills, 0);
+  const direScore = raw.dire_score ?? direRaw.reduce((s, x) => s + x.detail.kills, 0);
+  const radTotalDmg = Math.max(1, radRaw.reduce((s, x) => s + x.detail.heroDamage, 0));
+  const direTotalDmg = Math.max(1, direRaw.reduce((s, x) => s + x.detail.heroDamage, 0));
+
+  for (const item of rawMapped) {
+    const teamScore = Math.max(1, item.slot < 128 ? radiantScore : direScore);
+    const teamDmg = item.slot < 128 ? radTotalDmg : direTotalDmg;
+    item.detail.killParticipation = round1(item.tfp ?? Math.min(100, ((item.detail.kills + item.detail.assists) * 100) / teamScore));
+    item.detail.dmgSharePct = round1((item.detail.heroDamage * 100) / teamDmg);
+  }
+
+  const maxHD = Math.max(0, ...rawMapped.map(x => x.detail.heroDamage));
+  const maxDT = Math.max(0, ...rawMapped.map(x => x.detail.damageTaken || 0));
+  const maxTD = Math.max(0, ...rawMapped.map(x => x.detail.towerDamage));
+
+  const perfScore = (p) => {
+    const kda = (p.kills + p.assists) / Math.max(p.deaths, 1);
+    return kda * 12 + p.heroDamage / 2500 + p.towerDamage / 1200 + p.killParticipation * 0.25 + p.gpm / 80;
+  };
+  const winItems = rawMapped.filter(x => (x.slot < 128) === radiantWin);
+  const loseItems = rawMapped.filter(x => (x.slot < 128) !== radiantWin);
+  const mvpSlot = winItems.sort((a, b) => perfScore(b.detail) - perfScore(a.detail))[0]?.slot;
+  const soulSlot = loseItems.sort((a, b) => perfScore(b.detail) - perfScore(a.detail))[0]?.slot;
+
+  for (const item of rawMapped) {
+    const b = [];
+    if (item.slot === mvpSlot) b.push('MVP');
+    if (item.slot === soulSlot) b.push('魂');
+    if (maxHD > 0 && item.detail.heroDamage === maxHD) b.push('输出王');
+    if (maxDT > 0 && item.detail.damageTaken === maxDT) b.push('承伤王');
+    if (maxTD > 1500 && item.detail.towerDamage === maxTD) b.push('推塔王');
+    item.detail.badges = b.slice(0, 2);
+  }
+
+  const radiant = radRaw.map(x => x.detail);
+  const dire = direRaw.map(x => x.detail);
   const lobbyLabel = raw.lobby_type === 7 ? '天梯匹配' : (raw.game_mode === 23 ? '加速模式' : '普通对局');
 
   return {
     matchId: String(raw.match_id),
-    radiantWin: Boolean(raw.radiant_win),
-    radiantScore: raw.radiant_score ?? radiant.reduce((s, p) => s + p.kills, 0),
-    direScore: raw.dire_score ?? dire.reduce((s, p) => s + p.kills, 0),
+    radiantWin,
+    radiantScore,
+    direScore,
     duration: formatDuration(raw.duration),
     durationSec: Number(raw.duration) || 0,
     ago: formatRelativeTime(raw.start_time),
     startTime: Number(raw.start_time) || 0,
     mode: lobbyLabel,
+    radiantNetWorth: radiant.reduce((s, p) => s + p.netWorth, 0),
+    direNetWorth: dire.reduce((s, p) => s + p.netWorth, 0),
+    radiantHeroDamage: radiant.reduce((s, p) => s + p.heroDamage, 0),
+    direHeroDamage: dire.reduce((s, p) => s + p.heroDamage, 0),
+    radiantTowerDamage: radiant.reduce((s, p) => s + p.towerDamage, 0),
+    direTowerDamage: dire.reduce((s, p) => s + p.towerDamage, 0),
     radiant,
     dire
   };

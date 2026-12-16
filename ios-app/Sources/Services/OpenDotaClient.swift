@@ -223,60 +223,154 @@ actor OpenDotaClient {
             guard let hid = intVal(o["hero_id"]), let games = intVal(o["games"]), games > 0 else { return nil }
             let wins = intVal(o["win"]) ?? 0
             let meta = DotaMeta.getHero(hid)
-            return HeroStatItem(heroId: hid, name: meta.name, short: meta.short, colorHex: meta.colorHex, games: games, wins: wins, winRate: ((Double(wins) * 1000.0 / Double(games)).rounded() / 10.0))
+            return HeroStatItem(heroId: hid, name: meta.name, short: meta.short, colorHex: meta.colorHex, heroIconUrl: DotaMeta.heroIconUrl(hid), games: games, wins: wins, winRate: ((Double(wins) * 1000.0 / Double(games)).rounded() / 10.0))
         }.prefix(20).map { $0 }
     }
 
     func loadPeers(base: String, apiKey: String, accountId: String) async throws -> [PeerStatItem] {
         let arr = (try await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/peers", ttl: 600)) as? [[String: Any]] ?? []
-        return arr.prefix(15).compactMap { o in
+        return arr.prefix(20).compactMap { o in
             guard let id = int64Val(o["account_id"]) else { return nil }
             let g = intVal(o["with_games"]) ?? 0
             let w = intVal(o["with_win"]) ?? 0
             let wr = g > 0 ? ((Double(w) * 1000.0 / Double(g)).rounded() / 10.0) : 0.0
-            return PeerStatItem(accountId: String(id), personaName: (o["personaname"] as? String) ?? "玩家 \(id)", withGames: g, withWins: w, winRate: wr)
+            let ag = intVal(o["against_games"]) ?? 0
+            let aw = intVal(o["against_win"]) ?? 0
+            let awr = ag > 0 ? ((Double(aw) * 1000.0 / Double(ag)).rounded() / 10.0) : 0.0
+            return PeerStatItem(accountId: String(id), personaName: (o["personaname"] as? String) ?? "玩家 \(id)", withGames: g, withWins: w, winRate: wr, againstGames: ag, againstWins: aw, againstWinRate: awr)
         }
     }
 
     func loadMatchDetail(base: String, apiKey: String, matchId: String) async throws -> MatchDetail {
         let o = (try await fetchJSON(base: base, apiKey: apiKey, path: "/matches/\(matchId)", ttl: 86400)) as? [String: Any] ?? [:]
         let players = (o["players"] as? [[String: Any]]) ?? []
-        let mapped: [(Int, MatchPlayerDetail)] = players.map { p in
+        let radWin = (o["radiant_win"] as? Bool) ?? false
+
+        struct TempP {
+            let slot: Int
+            let tfp: Double?
+            let detail: MatchPlayerDetail
+        }
+
+        let rawList: [TempP] = players.map { p in
             let slot = intVal(p["player_slot"]) ?? 0
-            let hero = DotaMeta.getHero(intVal(p["hero_id"]) ?? 0)
+            let heroId = intVal(p["hero_id"]) ?? 0
+            let hero = DotaMeta.getHero(heroId)
             let accId = int64Val(p["account_id"]).map(String.init)
             var items = ["item_0", "item_1", "item_2", "item_3", "item_4", "item_5"].compactMap { DotaMeta.getItemShort(intVal(p[$0]) ?? 0) }
             if (intVal(p["aghanims_scepter"]) ?? 0) > 0 { items.append("A杖") }
             if (intVal(p["aghanims_shard"]) ?? 0) > 0 { items.append("魔晶") }
-            return (slot, MatchPlayerDetail(
+
+            var dmgTaken: Int? = nil
+            if let dtDict = p["damage_taken"] as? [String: Any] {
+                dmgTaken = dtDict.values.reduce(0) { $0 + (intVal($1) ?? 0) }
+            }
+            let tfp = doubleVal(p["teamfight_participation"]).map { $0 * 100.0 }
+            let nw = intVal(p["net_worth"]) ?? (intVal(p["total_gold"]) ?? 0)
+
+            return TempP(slot: slot, tfp: tfp, detail: MatchPlayerDetail(
                 accountId: accId,
                 isPublic: accId != nil,
                 name: (p["personaname"] as? String) ?? (accId != nil ? "玩家 \(accId!)" : "匿名玩家"),
                 heroName: hero.name,
                 heroShort: hero.short,
                 heroColorHex: hero.colorHex,
+                heroIconUrl: DotaMeta.heroIconUrl(heroId),
+                level: intVal(p["level"]) ?? 1,
                 kills: intVal(p["kills"]) ?? 0,
                 deaths: intVal(p["deaths"]) ?? 0,
                 assists: intVal(p["assists"]) ?? 0,
                 gpm: intVal(p["gold_per_min"]) ?? 0,
+                xpm: intVal(p["xp_per_min"]) ?? 0,
+                netWorth: nw,
+                lastHits: intVal(p["last_hits"]) ?? 0,
+                denies: intVal(p["denies"]) ?? 0,
                 heroDamage: intVal(p["hero_damage"]) ?? 0,
+                damageTaken: dmgTaken,
+                towerDamage: intVal(p["tower_damage"]) ?? 0,
+                heroHealing: intVal(p["hero_healing"]) ?? 0,
+                killParticipation: 0,
+                dmgSharePct: 0,
+                obsPlaced: intVal(p["obs_placed"]) ?? 0,
+                senPlaced: intVal(p["sen_placed"]) ?? 0,
+                badges: [],
                 items: Array(items.prefix(6))
             ))
         }
-        let rad = mapped.filter { $0.0 < 128 }.map(\.1)
-        let dire = mapped.filter { $0.0 >= 128 }.map(\.1)
+
+        let radRaw = rawList.filter { $0.slot < 128 }
+        let direRaw = rawList.filter { $0.slot >= 128 }
+        let radScore = intVal(o["radiant_score"]) ?? radRaw.reduce(0) { $0 + $1.detail.kills }
+        let direScore = intVal(o["dire_score"]) ?? direRaw.reduce(0) { $0 + $1.detail.kills }
+        let radTotalDmg = max(1, radRaw.reduce(0) { $0 + $1.detail.heroDamage })
+        let direTotalDmg = max(1, direRaw.reduce(0) { $0 + $1.detail.heroDamage })
+
+        let enriched: [(Int, MatchPlayerDetail)] = rawList.map { tp in
+            let p = tp.detail
+            let tScore = max(1, tp.slot < 128 ? radScore : direScore)
+            let tDmg = tp.slot < 128 ? radTotalDmg : direTotalDmg
+            let kp = tp.tfp ?? min(100.0, Double(p.kills + p.assists) * 100.0 / Double(tScore))
+            let share = Double(p.heroDamage) * 100.0 / Double(tDmg)
+            return (tp.slot, MatchPlayerDetail(
+                accountId: p.accountId, isPublic: p.isPublic, name: p.name,
+                heroName: p.heroName, heroShort: p.heroShort, heroColorHex: p.heroColorHex, heroIconUrl: p.heroIconUrl,
+                level: p.level, kills: p.kills, deaths: p.deaths, assists: p.assists,
+                gpm: p.gpm, xpm: p.xpm, netWorth: p.netWorth, lastHits: p.lastHits, denies: p.denies,
+                heroDamage: p.heroDamage, damageTaken: p.damageTaken, towerDamage: p.towerDamage, heroHealing: p.heroHealing,
+                killParticipation: kp, dmgSharePct: share, obsPlaced: p.obsPlaced, senPlaced: p.senPlaced,
+                badges: [], items: p.items
+            ))
+        }
+
+        let maxHD = enriched.map(\.1.heroDamage).max() ?? 0
+        let maxDT = enriched.compactMap(\.1.damageTaken).max() ?? 0
+        let maxTD = enriched.map(\.1.towerDamage).max() ?? 0
+
+        func score(_ p: MatchPlayerDetail) -> Double {
+            let kda = Double(p.kills + p.assists) / Double(max(p.deaths, 1))
+            return kda * 12.0 + Double(p.heroDamage) / 2500.0 + Double(p.towerDamage) / 1200.0 + p.killParticipation * 0.25 + Double(p.gpm) / 80.0
+        }
+        let mvpSlot = enriched.filter { ($0.0 < 128) == radWin }.max { score($0.1) < score($1.1) }?.0
+        let soulSlot = enriched.filter { ($0.0 < 128) != radWin }.max { score($0.1) < score($1.1) }?.0
+
+        let finalList: [(Int, MatchPlayerDetail)] = enriched.map { slot, p in
+            var b: [String] = []
+            if slot == mvpSlot { b.append("MVP") }
+            if slot == soulSlot { b.append("魂") }
+            if maxHD > 0 && p.heroDamage == maxHD { b.append("输出王") }
+            if maxDT > 0 && p.damageTaken == maxDT { b.append("承伤王") }
+            if maxTD > 1500 && p.towerDamage == maxTD { b.append("推塔王") }
+            return (slot, MatchPlayerDetail(
+                accountId: p.accountId, isPublic: p.isPublic, name: p.name,
+                heroName: p.heroName, heroShort: p.heroShort, heroColorHex: p.heroColorHex, heroIconUrl: p.heroIconUrl,
+                level: p.level, kills: p.kills, deaths: p.deaths, assists: p.assists,
+                gpm: p.gpm, xpm: p.xpm, netWorth: p.netWorth, lastHits: p.lastHits, denies: p.denies,
+                heroDamage: p.heroDamage, damageTaken: p.damageTaken, towerDamage: p.towerDamage, heroHealing: p.heroHealing,
+                killParticipation: p.killParticipation, dmgSharePct: p.dmgSharePct, obsPlaced: p.obsPlaced, senPlaced: p.senPlaced,
+                badges: Array(b.prefix(2)), items: p.items
+            ))
+        }
+
+        let rad = finalList.filter { $0.0 < 128 }.map(\.1)
+        let dire = finalList.filter { $0.0 >= 128 }.map(\.1)
         let lobby = intVal(o["lobby_type"]) ?? 0
         let gm = intVal(o["game_mode"]) ?? 0
         let mode = lobby == 7 ? "天梯匹配" : (gm == 23 ? "加速模式" : "普通对局")
 
         return MatchDetail(
             matchId: matchId,
-            radiantWin: (o["radiant_win"] as? Bool) ?? false,
-            radiantScore: intVal(o["radiant_score"]) ?? rad.reduce(0) { $0 + $1.kills },
-            direScore: intVal(o["dire_score"]) ?? dire.reduce(0) { $0 + $1.kills },
+            radiantWin: radWin,
+            radiantScore: radScore,
+            direScore: direScore,
             duration: DotaMeta.formatDuration(intVal(o["duration"]) ?? 0),
             ago: DotaMeta.formatRelativeTime(int64Val(o["start_time"]) ?? 0),
             mode: mode,
+            radiantNetWorth: rad.reduce(0) { $0 + $1.netWorth },
+            direNetWorth: dire.reduce(0) { $0 + $1.netWorth },
+            radiantHeroDamage: rad.reduce(0) { $0 + $1.heroDamage },
+            direHeroDamage: dire.reduce(0) { $0 + $1.heroDamage },
+            radiantTowerDamage: rad.reduce(0) { $0 + $1.towerDamage },
+            direTowerDamage: dire.reduce(0) { $0 + $1.towerDamage },
             radiant: rad,
             dire: dire
         )
@@ -292,7 +386,7 @@ actor OpenDotaClient {
             let picks = (intVal(o["7_pick"]) ?? 0) + (intVal(o["8_pick"]) ?? 0)
             let wins = (intVal(o["7_win"]) ?? 0) + (intVal(o["8_win"]) ?? 0)
             guard picks >= 200 else { return nil }
-            return MetaHeroItem(heroId: id, name: meta.name, short: meta.short, colorHex: meta.colorHex, role: role, picks: picks, winRate: ((Double(wins) * 1000.0 / Double(picks)).rounded() / 10.0))
+            return MetaHeroItem(heroId: id, name: meta.name, short: meta.short, colorHex: meta.colorHex, heroIconUrl: DotaMeta.heroIconUrl(id), role: role, picks: picks, winRate: ((Double(wins) * 1000.0 / Double(picks)).rounded() / 10.0))
         }
         .filter { roleFilter == "all" || (roleFilter == "core" && $0.role == "核心") || (roleFilter == "support" && $0.role == "辅助") }
         .sorted { $0.winRate > $1.winRate }
@@ -319,6 +413,7 @@ actor OpenDotaClient {
             heroName: hero.name,
             heroShort: hero.short,
             heroColorHex: hero.colorHex,
+            heroIconUrl: DotaMeta.heroIconUrl(hero.id),
             kills: k, deaths: d, assists: a,
             kdaText: String(format: "%.1f", kda),
             duration: DotaMeta.formatDuration(intVal(o["duration"]) ?? 0),

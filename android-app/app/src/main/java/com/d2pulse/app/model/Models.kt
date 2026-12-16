@@ -14,7 +14,7 @@ data class BoundAccount(
 @Serializable
 data class RelationItem(
     val accountId: String,
-    val type: String, // "FRIEND" | "BLACKLIST"
+    val type: String, // "FRIEND" | "FOLLOW" | "BLACKLIST"
     val remark: String = "",
     val tag: String = "",
     val createdAt: Long = System.currentTimeMillis()
@@ -108,6 +108,7 @@ data class MatchSummary(
     val heroName: String,
     val heroShort: String,
     val heroColorHex: Long,
+    val heroIconUrl: String = "",
     val kills: Int,
     val deaths: Int,
     val assists: Int,
@@ -151,9 +152,19 @@ data class PlayerOverview(
     val peerWithMe: PeerWithMe?
 )
 
+data class RadarMetrics(
+    val avgGpm: Int = 0,
+    val avgXpm: Int = 0,
+    val avgKda: Double = 0.0,
+    val avgDeaths: Double = 0.0,
+    val avgHeroDmg: Int = 0,
+    val avgTowerDmg: Int = 0
+)
+
 data class RadarData(
     val labels: List<String>,
-    val values: List<Double>
+    val values: List<Double>,
+    val metrics: RadarMetrics = RadarMetrics()
 )
 
 data class HeroStatItem(
@@ -161,6 +172,7 @@ data class HeroStatItem(
     val name: String,
     val short: String,
     val colorHex: Long,
+    val heroIconUrl: String = "",
     val games: Int,
     val wins: Int,
     val winRate: Double
@@ -171,7 +183,10 @@ data class PeerStatItem(
     val personaName: String,
     val withGames: Int,
     val withWins: Int,
-    val winRate: Double
+    val winRate: Double,
+    val againstGames: Int = 0,
+    val againstWins: Int = 0,
+    val againstWinRate: Double = 0.0
 )
 
 data class MatchPlayerDetail(
@@ -181,11 +196,25 @@ data class MatchPlayerDetail(
     val heroName: String,
     val heroShort: String,
     val heroColorHex: Long,
+    val heroIconUrl: String = "",
+    val level: Int = 1,
     val kills: Int,
     val deaths: Int,
     val assists: Int,
     val gpm: Int,
+    val xpm: Int = 0,
+    val netWorth: Int = 0,
+    val lastHits: Int = 0,
+    val denies: Int = 0,
     val heroDamage: Int,
+    val damageTaken: Int? = null,
+    val towerDamage: Int = 0,
+    val heroHealing: Int = 0,
+    val killParticipation: Double = 0.0,
+    val dmgSharePct: Double = 0.0,
+    val obsPlaced: Int = 0,
+    val senPlaced: Int = 0,
+    val badges: List<String> = emptyList(),
     val items: List<String>
 )
 
@@ -197,6 +226,12 @@ data class MatchDetail(
     val duration: String,
     val ago: String,
     val mode: String,
+    val radiantNetWorth: Int = 0,
+    val direNetWorth: Int = 0,
+    val radiantHeroDamage: Int = 0,
+    val direHeroDamage: Int = 0,
+    val radiantTowerDamage: Int = 0,
+    val direTowerDamage: Int = 0,
     val radiant: List<MatchPlayerDetail>,
     val dire: List<MatchPlayerDetail>
 )
@@ -206,7 +241,18 @@ data class MetaHeroItem(
     val name: String,
     val short: String,
     val colorHex: Long,
+    val heroIconUrl: String = "",
     val role: String,
     val picks: Int,
     val winRate: Double
+)
+
+data class AppReleaseInfo(
+    val version: String,
+    val tag: String,
+    val releaseNotes: String,
+    val apkUrl: String,
+    val ipaUrl: String,
+    val releaseUrl: String,
+    val hasUpdate: Boolean
 )

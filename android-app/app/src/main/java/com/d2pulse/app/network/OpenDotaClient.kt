@@ -249,6 +249,7 @@ class OpenDotaClient(
                 name = meta.name,
                 short = meta.short,
                 colorHex = meta.colorHex,
+                heroIconUrl = DotaMeta.heroIconUrl(heroId),
                 games = games,
                 wins = win,
                 winRate = ((win * 1000.0 / games).roundToInt() / 10.0)
@@ -258,23 +259,31 @@ class OpenDotaClient(
 
     suspend fun loadPlayerPeers(accountId: String): List<PeerStatItem> {
         val arr = getJson("/players/$accountId/peers", emptyMap(), 600_000L).jsonArray
-        return arr.take(15).mapNotNull { el ->
+        return arr.take(20).mapNotNull { el ->
             val o = el.jsonObject
             val id = o.longOrNull("account_id")?.toString() ?: return@mapNotNull null
             val games = o.intOrNull("with_games") ?: 0
             val wins = o.intOrNull("with_win") ?: 0
             val wr = if (games > 0) ((wins * 1000.0 / games).roundToInt() / 10.0) else 0.0
-            PeerStatItem(id, o.strOrNull("personaname") ?: "玩家 $id", games, wins, wr)
+            val ag = o.intOrNull("against_games") ?: 0
+            val aw = o.intOrNull("against_win") ?: 0
+            val awr = if (ag > 0) ((aw * 1000.0 / ag).roundToInt() / 10.0) else 0.0
+            PeerStatItem(id, o.strOrNull("personaname") ?: "玩家 $id", games, wins, wr, ag, aw, awr)
         }
     }
 
     suspend fun loadMatchDetail(matchId: String): MatchDetail {
         val o = getJson("/matches/$matchId", emptyMap(), ttlMs = 86_400_000L).jsonObject
         val players = o["players"]?.jsonArray ?: JsonArray(emptyList())
-        val mapped = players.map { el ->
+        val radScoreRaw = o.intOrNull("radiant_score")
+        val direScoreRaw = o.intOrNull("dire_score")
+        val radWin = o.boolOrNull("radiant_win") ?: false
+
+        val rawList = players.map { el ->
             val p = el.jsonObject
             val slot = p.intOrNull("player_slot") ?: 0
-            val hero = DotaMeta.getHero(p.intOrNull("hero_id") ?: 0)
+            val heroId = p.intOrNull("hero_id") ?: 0
+            val hero = DotaMeta.getHero(heroId)
             val accId = p.longOrNull("account_id")?.toString()
             val items = listOf("item_0", "item_1", "item_2", "item_3", "item_4", "item_5")
                 .mapNotNull { DotaMeta.getItemShortName(p.intOrNull(it) ?: 0) }
@@ -282,23 +291,81 @@ class OpenDotaClient(
             if ((p.intOrNull("aghanims_scepter") ?: 0) > 0) items.add("A杖")
             if ((p.intOrNull("aghanims_shard") ?: 0) > 0) items.add("魔晶")
 
-            slot to MatchPlayerDetail(
-                accountId = accId,
-                isPublic = accId != null,
-                name = p.strOrNull("personaname") ?: (if (accId != null) "玩家 $accId" else "匿名玩家"),
-                heroName = hero.name,
-                heroShort = hero.short,
-                heroColorHex = hero.colorHex,
-                kills = p.intOrNull("kills") ?: 0,
-                deaths = p.intOrNull("deaths") ?: 0,
-                assists = p.intOrNull("assists") ?: 0,
-                gpm = p.intOrNull("gold_per_min") ?: 0,
-                heroDamage = p.intOrNull("hero_damage") ?: 0,
-                items = items.take(6)
+            val dmgTakenObj = p["damage_taken"] as? JsonObject
+            val dmgTaken: Int? = dmgTakenObj?.values?.sumOf { (it as? JsonPrimitive)?.intOrNull ?: 0 }
+            val tfp = p.doubleOrNull("teamfight_participation")?.let { it * 100.0 }
+
+            Triple(
+                slot,
+                tfp,
+                MatchPlayerDetail(
+                    accountId = accId,
+                    isPublic = accId != null,
+                    name = p.strOrNull("personaname") ?: (if (accId != null) "玩家 $accId" else "匿名玩家"),
+                    heroName = hero.name,
+                    heroShort = hero.short,
+                    heroColorHex = hero.colorHex,
+                    heroIconUrl = DotaMeta.heroIconUrl(heroId),
+                    level = p.intOrNull("level") ?: 1,
+                    kills = p.intOrNull("kills") ?: 0,
+                    deaths = p.intOrNull("deaths") ?: 0,
+                    assists = p.intOrNull("assists") ?: 0,
+                    gpm = p.intOrNull("gold_per_min") ?: 0,
+                    xpm = p.intOrNull("xp_per_min") ?: 0,
+                    netWorth = p.intOrNull("net_worth") ?: (p.intOrNull("total_gold") ?: 0),
+                    lastHits = p.intOrNull("last_hits") ?: 0,
+                    denies = p.intOrNull("denies") ?: 0,
+                    heroDamage = p.intOrNull("hero_damage") ?: 0,
+                    damageTaken = dmgTaken,
+                    towerDamage = p.intOrNull("tower_damage") ?: 0,
+                    heroHealing = p.intOrNull("hero_healing") ?: 0,
+                    obsPlaced = p.intOrNull("obs_placed") ?: 0,
+                    senPlaced = p.intOrNull("sen_placed") ?: 0,
+                    items = items.take(6)
+                )
             )
         }
-        val radiant = mapped.filter { it.first < 128 }.map { it.second }
-        val dire = mapped.filter { it.first >= 128 }.map { it.second }
+
+        val radRaw = rawList.filter { it.first < 128 }
+        val direRaw = rawList.filter { it.first >= 128 }
+        val radScore = radScoreRaw ?: radRaw.sumOf { it.third.kills }
+        val direScore = direScoreRaw ?: direRaw.sumOf { it.third.kills }
+        val radTotalDmg = radRaw.sumOf { it.third.heroDamage }.coerceAtLeast(1)
+        val direTotalDmg = direRaw.sumOf { it.third.heroDamage }.coerceAtLeast(1)
+
+        val allPlayersTmp = rawList.map { (slot, tfp, pl) ->
+            val teamScore = (if (slot < 128) radScore else direScore).coerceAtLeast(1)
+            val teamDmg = if (slot < 128) radTotalDmg else direTotalDmg
+            val kp = tfp ?: (((pl.kills + pl.assists) * 100.0) / teamScore).coerceAtMost(100.0)
+            val share = (pl.heroDamage * 100.0) / teamDmg
+            slot to pl.copy(killParticipation = kp, dmgSharePct = share)
+        }
+
+        val maxHeroDmg = allPlayersTmp.maxOfOrNull { it.second.heroDamage } ?: 0
+        val maxDmgTaken = allPlayersTmp.mapNotNull { it.second.damageTaken }.maxOrNull() ?: 0
+        val maxTowerDmg = allPlayersTmp.maxOfOrNull { it.second.towerDamage } ?: 0
+
+        fun scorePerf(p: MatchPlayerDetail): Double {
+            val kda = (p.kills + p.assists).toDouble() / max(p.deaths, 1)
+            return kda * 12.0 + p.heroDamage / 2500.0 + p.towerDamage / 1200.0 + p.killParticipation * 0.25 + p.gpm / 80.0
+        }
+        val winSide = allPlayersTmp.filter { (it.first < 128) == radWin }
+        val loseSide = allPlayersTmp.filter { (it.first < 128) != radWin }
+        val mvpSlot = winSide.maxByOrNull { scorePerf(it.second) }?.first
+        val soulSlot = loseSide.maxByOrNull { scorePerf(it.second) }?.first
+
+        val badged = allPlayersTmp.map { (slot, pl) ->
+            val tags = mutableListOf<String>()
+            if (slot == mvpSlot) tags.add("MVP")
+            if (slot == soulSlot) tags.add("魂")
+            if (maxHeroDmg > 0 && pl.heroDamage == maxHeroDmg) tags.add("输出王")
+            if (maxDmgTaken > 0 && pl.damageTaken == maxDmgTaken) tags.add("承伤王")
+            if (maxTowerDmg > 1500 && pl.towerDamage == maxTowerDmg) tags.add("推塔王")
+            slot to pl.copy(badges = tags.take(2))
+        }
+
+        val radiant = badged.filter { it.first < 128 }.map { it.second }
+        val dire = badged.filter { it.first >= 128 }.map { it.second }
         val lobby = o.intOrNull("lobby_type") ?: 0
         val gm = o.intOrNull("game_mode") ?: 0
         val modeLabel = when {
@@ -308,12 +375,18 @@ class OpenDotaClient(
         }
         return MatchDetail(
             matchId = matchId,
-            radiantWin = o.boolOrNull("radiant_win") ?: false,
-            radiantScore = o.intOrNull("radiant_score") ?: radiant.sumOf { it.kills },
-            direScore = o.intOrNull("dire_score") ?: dire.sumOf { it.kills },
+            radiantWin = radWin,
+            radiantScore = radScore,
+            direScore = direScore,
             duration = DotaMeta.formatDuration(o.intOrNull("duration") ?: 0),
             ago = DotaMeta.formatRelativeTime(o.longOrNull("start_time") ?: 0L),
             mode = modeLabel,
+            radiantNetWorth = radiant.sumOf { it.netWorth },
+            direNetWorth = dire.sumOf { it.netWorth },
+            radiantHeroDamage = radiant.sumOf { it.heroDamage },
+            direHeroDamage = dire.sumOf { it.heroDamage },
+            radiantTowerDamage = radiant.sumOf { it.towerDamage },
+            direTowerDamage = dire.sumOf { it.towerDamage },
             radiant = radiant,
             dire = dire
         )
@@ -335,6 +408,7 @@ class OpenDotaClient(
                 name = meta.name,
                 short = meta.short,
                 colorHex = meta.colorHex,
+                heroIconUrl = DotaMeta.heroIconUrl(id),
                 role = role,
                 picks = picks,
                 winRate = ((wins * 1000.0 / picks).roundToInt() / 10.0)
@@ -364,6 +438,7 @@ class OpenDotaClient(
             heroName = hero.name,
             heroShort = hero.short,
             heroColorHex = hero.colorHex,
+            heroIconUrl = DotaMeta.heroIconUrl(hero.id),
             kills = k,
             deaths = d,
             assists = a,

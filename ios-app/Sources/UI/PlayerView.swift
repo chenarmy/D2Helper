@@ -35,6 +35,7 @@ struct PlayerView: View {
     private var boundAccount: BoundAccount? { store.data.boundAccounts.first { $0.accountId == accountId } }
     private var primaryId: String? { store.data.boundAccounts.first { $0.isPrimary }?.accountId ?? store.data.boundAccounts.first?.accountId }
     private var isFriend: Bool { store.data.relations.contains { $0.accountId == accountId && $0.type == "FRIEND" } }
+    private var isFollowed: Bool { store.data.relations.contains { $0.accountId == accountId && $0.type == "FOLLOW" } }
     private var isBlocked: Bool { store.data.relations.contains { $0.accountId == accountId && $0.type == "BLACKLIST" } }
 
     var body: some View {
@@ -113,7 +114,7 @@ struct PlayerView: View {
         .sheet(isPresented: Binding(get: { relationSheetType != nil }, set: { if !$0 { relationSheetType = nil } })) {
             if let t = relationSheetType {
                 AddRelationSheet(type: t, initialId: accountId, initialRemark: overview?.personaName ?? "") { id, rem in
-                    store.upsertRelation(accountId: id, type: t, remark: rem, tag: t == "BLACKLIST" ? "避坑" : "好友")
+                    store.upsertRelation(accountId: id, type: t, remark: rem, tag: t == "BLACKLIST" ? "避坑" : (t == "FOLLOW" ? "关注" : "好友"))
                 }
             }
         }
@@ -184,15 +185,27 @@ struct PlayerView: View {
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(theme.fill2).foregroundColor(theme.text1).cornerRadius(6)
                 } else {
-                    Button(isFriend ? "✓ 好友" : "＋ 好友") {
-                        if isFriend { store.removeRelation(accountId: accountId, type: "FRIEND") }
-                        else { relationSheetType = "FRIEND" }
+                    HStack(spacing: 6) {
+                        Button(isFollowed ? "已关注" : "＋关注") {
+                            if isFollowed { store.removeRelation(accountId: accountId, type: "FOLLOW") }
+                            else { relationSheetType = "FOLLOW" }
+                        }
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(.horizontal, 8).padding(.vertical, 6)
+                        .background(isFollowed ? theme.purpleBg : theme.fill2)
+                        .foregroundColor(isFollowed ? theme.purple : theme.text1)
+                        .cornerRadius(6)
+
+                        Button(isFriend ? "✓ 好友" : "＋好友") {
+                            if isFriend { store.removeRelation(accountId: accountId, type: "FRIEND") }
+                            else { relationSheetType = "FRIEND" }
+                        }
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 8).padding(.vertical, 6)
+                        .background(isFriend ? theme.blueBg : theme.blue)
+                        .foregroundColor(isFriend ? theme.blue : .white)
+                        .cornerRadius(6)
                     }
-                    .font(.system(size: 12, weight: .semibold))
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(isFriend ? theme.blueBg : theme.blue)
-                    .foregroundColor(isFriend ? theme.blue : .white)
-                    .cornerRadius(6)
                 }
             }
 
@@ -321,7 +334,7 @@ struct PlayerView: View {
                             RoundedRectangle(cornerRadius: 2)
                                 .fill(m.win ? theme.green : theme.red)
                                 .frame(width: 3, height: 32)
-                            HeroTileView(short: m.heroShort, colorHex: m.heroColorHex)
+                            HeroTileView(short: m.heroShort, colorHex: m.heroColorHex, iconUrl: m.heroIconUrl)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 5) {
                                     Text(m.heroName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
@@ -352,6 +365,20 @@ struct PlayerView: View {
                 }
                 if let rd = radar {
                     RadarChartView(radar: rd, theme: theme)
+                    VStack(spacing: 6) {
+                        HStack {
+                            kpiCell(title: "场均GPM", value: "\(rd.metrics.avgGpm)", color: theme.orange)
+                            kpiCell(title: "场均XPM", value: "\(rd.metrics.avgXpm)", color: theme.blue)
+                            kpiCell(title: "场均KDA", value: DotaMeta.fmt1(rd.metrics.avgKda), color: theme.text1)
+                        }
+                        .padding(.vertical, 8).background(theme.fill1).cornerRadius(8)
+                        HStack {
+                            kpiCell(title: "场均输出", value: "\(DotaMeta.fmt1(Double(rd.metrics.avgHeroDmg) / 1000.0))k", color: theme.red)
+                            kpiCell(title: "场均推塔", value: "\(DotaMeta.fmt1(Double(rd.metrics.avgTowerDmg) / 1000.0))k", color: theme.green)
+                            kpiCell(title: "场均阵亡", value: DotaMeta.fmt1(rd.metrics.avgDeaths), color: theme.text2)
+                        }
+                        .padding(.vertical, 8).background(theme.fill1).cornerRadius(8)
+                    }
                 } else {
                     HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 28)
                 }
@@ -362,7 +389,7 @@ struct PlayerView: View {
                     let maxG = max(1, heroes.map(\.games).max() ?? 1)
                     ForEach(heroes) { h in
                         HStack(spacing: 10) {
-                            HeroTileView(short: h.short, colorHex: h.colorHex)
+                            HeroTileView(short: h.short, colorHex: h.colorHex, iconUrl: h.heroIconUrl)
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
                                     Text(h.name).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
@@ -392,7 +419,8 @@ struct PlayerView: View {
                                 AvatarBadgeView(text: pr.personaName, size: 34, circle: true, theme: theme)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(pr.personaName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
-                                    Text("同场 \(pr.withGames) 局 · \(pr.withWins) 胜").font(.system(size: 11)).foregroundColor(theme.text3)
+                                    let ag = pr.againstGames > 0 ? " · 对手 \(pr.againstGames)局(\(DotaMeta.fmtPct(pr.againstWinRate)))" : ""
+                                    Text("同队 \(pr.withGames)局 (\(DotaMeta.fmtPct(pr.winRate)))\(ag)").font(.system(size: 11)).foregroundColor(theme.text3)
                                 }
                                 Spacer()
                                 ArcoTagView(text: DotaMeta.fmtPct(pr.winRate), tone: pr.winRate >= 50 ? "green" : "red", theme: theme)

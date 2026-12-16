@@ -55,13 +55,29 @@ jobs:
 
       - name: Assemble Installable Android APK
         working-directory: android-app
-        run: gradle assembleDebug --stacktrace
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Using fixed release keystore from Secrets"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+            gradle assembleRelease --stacktrace
+            echo "APK_SRC=android-app/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
+          else
+            echo "No release keystore secret configured; building installable debug APK"
+            gradle assembleDebug --stacktrace
+            echo "APK_SRC=android-app/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+          fi
 
       - name: Package Android Artifact
         run: |
           mkdir -p release-artifacts
           VERSION_TAG="${GITHUB_REF_NAME:-latest}"
-          cp android-app/app/build/outputs/apk/debug/app-debug.apk "release-artifacts/D2Pulse-${VERSION_TAG}-android.apk"
+          cp "$APK_SRC" "release-artifacts/D2Pulse-${VERSION_TAG}-android.apk"
           ls -lh release-artifacts/
 
       - name: Upload Android APK Artifact
@@ -135,8 +151,78 @@ jobs:
           name: D2Pulse-iOS-IPA
           path: release-files
 
+      - name: Generate Serverless Update Manifests (version.json & altstore-source.json)
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const tag = process.env.TAG;
+            const repo = process.env.REPO;
+            const version = tag.replace(/^v/, "");
+            const apkName = `D2Pulse-${tag}-android.apk`;
+            const ipaName = `D2Pulse-${tag}-ios-unsigned.ipa`;
+            const apkUrl = `https://github.com/${repo}/releases/download/${tag}/${apkName}`;
+            const ipaUrl = `https://github.com/${repo}/releases/download/${tag}/${ipaName}`;
+            const releaseUrl = `https://github.com/${repo}/releases/tag/${tag}`;
+            const now = new Date().toISOString();
+            const ipaStat = fs.statSync(`release-files/${ipaName}`);
+
+            const notes = [
+              "1. 对局战报升级：新增输出/承伤/推塔/治疗/总经济/补刀/插眼/参战率三视角切换、团队总对比条与 MAX+ 徽章（MVP/魂/输出王/承伤王/推塔王）",
+              "2. 官方英雄头像：全端接入 Dota 2 官方英雄头像，带本地颜色简称优雅降级",
+              "3. 能力与战友增强：玩家能力模型新增场均 GPM/XPM/KDA/输出/推塔/阵亡指标条",
+              "4. 社交关系分离：区分「好友」「关注」「队友（含对手统计与一键转好友/关注）」",
+              "5. 应用内检查更新：Android 支持应用内进度条下载安装，iOS 支持 TrollStore 一键安装与 AltStore/SideStore 源订阅"
+            ].join("\n");
+
+            const versionJson = {
+              version,
+              tag,
+              releaseNotes: notes,
+              apkUrl,
+              ipaUrl,
+              releaseUrl,
+              publishedAt: now
+            };
+            fs.writeFileSync("release-files/version.json", JSON.stringify(versionJson, null, 2));
+
+            const altStoreSource = {
+              name: "D2Pulse Official Source",
+              identifier: "com.d2pulse.source",
+              subtitle: "Dota 2 纯净无广告战绩助手",
+              description: "100% 本地存储 + 手机直连 OpenDota + AI 教练复盘",
+              sourceURL: `https://github.com/${repo}/releases/latest/download/altstore-source.json`,
+              apps: [
+                {
+                  name: "D2Pulse",
+                  bundleIdentifier: "com.d2pulse.app",
+                  developerName: "chenarmy",
+                  subtitle: "Dota 2 纯净战绩助手",
+                  localizedDescription: "无广告 Dota 2 战绩查询与 AI 复盘助手，支持多账号绑定、输出/承伤战报、官方英雄头像与好友/关注/队友分离管理。",
+                  tintColor: "#165DFF",
+                  category: "games",
+                  versions: [
+                    {
+                      version,
+                      date: now.slice(0, 10),
+                      localizedDescription: notes,
+                      downloadURL: ipaUrl,
+                      size: ipaStat.size,
+                      minOSVersion: "16.0"
+                    }
+                  ],
+                  appPermissions: { entitlements: [], privacy: {} }
+                }
+              ],
+              news: []
+            };
+            fs.writeFileSync("release-files/altstore-source.json", JSON.stringify(altStoreSource, null, 2));
+          '
+
       - name: List Release Assets
-        run: ls -lh release-files/
+        run: ls -lh release-files/ && cat release-files/version.json
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -144,15 +230,16 @@ jobs:
           name: "D2Pulse ${{ github.ref_name }}"
           generate_release_notes: true
           body: |
-            ## D2Pulse（Android APK + iOS IPA 双端纯净版）
+            ## D2Pulse ${{ github.ref_name }}（Android APK + iOS IPA 双端纯净版）
 
-            - **Android**：下载 `D2Pulse-${{ github.ref_name }}-android.apk` 直接安装到安卓手机即可。
-            - **iOS**：下载 `D2Pulse-${{ github.ref_name }}-ios-unsigned.ipa`（未签名包），使用 **TrollStore / AltStore / Sideloadly / 爱思助手** 自签或安装到 iPhone。
+            - **Android**：下载 `D2Pulse-${{ github.ref_name }}-android.apk` 直接安装；后续版本可在 App「我的 → 检查应用更新」中直接应用内下载安装。
+            - **iOS**：下载 `D2Pulse-${{ github.ref_name }}-ios-unsigned.ipa`（未签名包），使用 **TrollStore / AltStore / SideStore / Sideloadly / 爱思助手** 安装；或订阅 AltStore / SideStore 源：
+              `https://github.com/${{ github.repository }}/releases/latest/download/altstore-source.json`
 
-            ### 特性
-            - **100% 本地存储 + 手机直连 OpenDota**：无需自建服务器、无广告、无账号登录门槛。
-            - **AI 教练深度分析（参考 ReadCraft 双模型设置）**：内置 DeepSeek 与智谱 GLM Coding Plan 配置（支持一键切换 Coding Plan / 标准端点与测速），覆盖首页周报诊断、玩家综合点评、10 人对局复盘、版本上分指南。
-            - **多账号绑定 & 精准数据展示**：支持同时绑定多个主号/小号（兼容 32 位游戏 ID 与 17 位 Steam64ID）、手动记录天梯分、全端统一 1 位小数百分比展示。
-            - **好友 / 黑名单 & 穿透查人**：查看好友开黑胜率，对局 10 人明细点击任意公开玩家直接跳转档案。
-            - **Arco Design 浅色/暗黑双主题**：六维能力雷达图、近 20 场走势、擅长英雄池、版本高分局胜率榜。
+            ### 本次主要更新
+            - **战报输出/承伤全面升级**：新增「综合与出装 / 输出与承伤 / 经济与补刀」三维度切换、团队总经济/伤害/推塔对比条，展示英雄伤害与占比、承受伤害、推塔、治疗、补刀、插眼、参战率，自动颁发 `MVP / 魂 / 输出王 / 承伤王 / 推塔王` 徽章。
+            - **官方 Dota 2 英雄头像**：全端（Android / iOS / H5）加载 Dota 2 官方英雄头像，断网或加载失败自动优雅降级为彩色中文简称卡片。
+            - **MAX+ / 小黑盒级核心指标**：玩家能力模型页新增场均 GPM / XPM / KDA / 输出 / 推塔 / 阵亡核心数据条；AI 复盘同步纳入输出/承伤/经济/推塔/参战维度。
+            - **好友 / 关注 / 队友三者分离**：明确区分开黑好友、特别关注（主播/职业选手）与历史同队队友（含对手交手统计及一键转为好友/关注）。
+            - **无服务器应用内升级体系**：发布自动附带 `version.json` 与 `altstore-source.json`，支持启动静默检查更新与手动检查。
           files: release-files/*

@@ -358,10 +358,19 @@
   .m-row:hover { background: var(--fill-1); }
 
   .hero-tile {
-    width: 40px; height: 28px; border-radius: 5px;
+    width: 44px; height: 28px; border-radius: 5px;
     display: flex; align-items: center; justify-content: center;
     font-size: 11px; font-weight: 700; color: #FFF; flex-shrink: 0;
+    overflow: hidden; position: relative;
   }
+  .hero-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .stat-grid-3 {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    background: var(--fill-1); border-radius: 8px; padding: 9px 6px; text-align: center;
+  }
+  .cmp-row { display: flex; align-items: center; justify-content: space-between; font-size: 11px; margin-top: 6px; }
+  .cmp-track { height: 5px; border-radius: 999px; background: var(--red-6); overflow: hidden; margin-top: 3px; }
+  .cmp-fill { height: 100%; background: var(--green-6); border-radius: 999px; }
 
   .hero-bar-row {
     display: flex; align-items: center; gap: 10px;
@@ -507,6 +516,11 @@ function getActiveAiProfile() {
 function fmt1(v) { return Number(v || 0).toFixed(1); }
 function fmtPct(v) { return `${Number(v || 0).toFixed(1)}%`; }
 function calcPct(part, total) { return total > 0 ? (part * 100 / total) : 0; }
+function fmtK(v) {
+  if (v === null || v === undefined) return '未解析';
+  const n = Number(v) || 0;
+  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+}
 
 const state = {
   theme: localStorage.getItem('d2pulse_theme') || 'light',
@@ -515,9 +529,13 @@ const state = {
   stack: [{ page: 'home' }],
   accounts: [],
   friends: [],
+  follows: [],
   blacklist: [],
+  primaryPeers: [],
   history: [],
   homeFilter: 'all',
+  homeSocialTab: 'FRIEND',
+  socialTab: 'FRIEND',
   loadingHome: false,
 
   // Player page state
@@ -535,6 +553,7 @@ const state = {
   // Match detail state
   matchDetail: null,
   matchLoading: false,
+  matchViewTab: 'overview',
 
   // Explore state
   metaRole: 'all',
@@ -606,6 +625,29 @@ function avatarHtml(url, name, extraClass = '', sizeStyle = '') {
   return `<div class="a-avatar ${extraClass}" style="${sizeStyle}">${initials}</div>`;
 }
 
+function onHeroImgError(img, fallbackUrl, shortText) {
+  if (fallbackUrl && !img.dataset.triedFallback) {
+    img.dataset.triedFallback = '1';
+    img.src = fallbackUrl;
+    return;
+  }
+  const parent = img.parentNode;
+  img.remove();
+  if (parent) parent.textContent = shortText;
+}
+
+function heroImgHtml(short, bg, iconUrl, fallbackUrl = '') {
+  const safeShort = escapeHtml(short || '?');
+  const safeBg = escapeHtml(bg || '#165DFF');
+  if (iconUrl) {
+    const safeFb = escapeHtml(fallbackUrl || '');
+    return `<div class="hero-tile" style="background:${safeBg}">
+      <img src="${escapeHtml(iconUrl)}" alt="${safeShort}" loading="lazy" onerror="onHeroImgError(this,'${safeFb}','${safeShort}')"/>
+    </div>`;
+  }
+  return `<div class="hero-tile" style="background:${safeBg}">${safeShort}</div>`;
+}
+
 function tagClass(tag) {
   return `a-tag-${['blue','green','red','orange','purple','gray'].includes(tag) ? tag : 'blue'}`;
 }
@@ -638,16 +680,27 @@ async function loadDashboardData() {
   state.loadingHome = true;
   render();
   try {
-    const [accRes, frRes, blRes, histRes] = await Promise.all([
+    const [accRes, frRes, flRes, blRes, histRes] = await Promise.all([
       api('/api/accounts'),
       api('/api/relations?type=FRIEND'),
+      api('/api/relations?type=FOLLOW'),
       api('/api/relations?type=BLACKLIST'),
       api('/api/history')
     ]);
     state.accounts = accRes.accounts || [];
     state.friends = frRes.list || [];
+    state.follows = flRes.list || [];
     state.blacklist = blRes.list || [];
     state.history = histRes.history || [];
+
+    const primary = state.accounts.find(a => a.isPrimary) || state.accounts[0];
+    if (primary) {
+      api(`/api/players/${encodeURIComponent(primary.accountId)}/peers`)
+        .then(res => { state.primaryPeers = res.peers || []; render(); })
+        .catch(() => {});
+    } else {
+      state.primaryPeers = [];
+    }
   } catch (e) {
     showMessage(e.message);
   } finally {
@@ -734,6 +787,7 @@ async function loadPlayerPeers(accountId) {
 
 async function openMatchDetail(matchId) {
   state.matchDetail = null;
+  state.matchViewTab = 'overview';
   state.matchLoading = true;
   navigate({ page: 'matchDetail', matchId: String(matchId) });
   try {
@@ -744,6 +798,11 @@ async function openMatchDetail(matchId) {
     state.matchLoading = false;
     render();
   }
+}
+
+function openSocialCenter(tab = 'FRIEND') {
+  state.socialTab = tab;
+  navigate({ page: 'social' });
 }
 
 async function loadMetaHeroes() {
@@ -792,9 +851,9 @@ function render() {
   } else if (r.page === 'matchDetail') {
     navTitle.textContent = '对局战报';
     main.innerHTML = renderMatchDetail();
-  } else if (r.page === 'friends') {
-    navTitle.textContent = '好友通讯录';
-    main.innerHTML = renderFriends();
+  } else if (r.page === 'social' || r.page === 'friends') {
+    navTitle.textContent = '好友 / 关注 / 队友';
+    main.innerHTML = renderSocial();
   } else if (r.page === 'blacklist') {
     navTitle.textContent = '避坑黑名单';
     main.innerHTML = renderBlacklist();
@@ -895,37 +954,72 @@ function renderHome() {
         <div class="tool-ico" style="background:var(--arcoblue-1);color:var(--arcoblue-6);">♛</div>
         <div><div style="font-size:13px;font-weight:600;color:var(--text-1);">版本答案</div><div style="font-size:11px;color:var(--text-3);">高分局实时胜率</div></div>
       </button>
-      <button class="tool-tile" onclick="openRankDrawer()">
-        <div class="tool-ico" style="background:var(--orange-1);color:var(--orange-6);">★</div>
-        <div><div style="font-size:13px;font-weight:600;color:var(--text-1);">段位分数表</div><div style="font-size:11px;color:var(--text-3);">先锋至冠绝</div></div>
-      </button>
-      <button class="tool-tile" onclick="navigate({page:'friends'})">
+      <button class="tool-tile" onclick="openSocialCenter('FRIEND')">
         <div class="tool-ico" style="background:var(--green-1);color:var(--green-6);">👥</div>
-        <div><div style="font-size:13px;font-weight:600;color:var(--text-1);">好友通讯录</div><div style="font-size:11px;color:var(--text-3);">${state.friends.length} 位好友</div></div>
+        <div><div style="font-size:13px;font-weight:600;color:var(--text-1);">社交中心</div><div style="font-size:11px;color:var(--text-3);">好友${state.friends.length} · 关注${state.follows.length}</div></div>
       </button>
       <button class="tool-tile" onclick="navigate({page:'blacklist'})">
         <div class="tool-ico" style="background:var(--red-1);color:var(--red-6);">⛨</div>
         <div><div style="font-size:13px;font-weight:600;color:var(--text-1);">避坑黑名单</div><div style="font-size:11px;color:var(--text-3);">${state.blacklist.length} 条记录</div></div>
       </button>
+      <button class="tool-tile" onclick="openRankDrawer()">
+        <div class="tool-ico" style="background:var(--orange-1);color:var(--orange-6);">★</div>
+        <div><div style="font-size:13px;font-weight:600;color:var(--text-1);">段位分数表</div><div style="font-size:11px;color:var(--text-3);">先锋至冠绝</div></div>
+      </button>
     </div>
 
     <div class="a-card">
       <div class="a-card-head">
-        <div class="a-card-title">好友战绩速查</div>
-        <button class="a-link" onclick="openAddFriendDrawer()">＋ 添加好友 ID</button>
+        <div class="a-card-title">好友 / 关注 / 队友</div>
+        <button class="a-link" onclick="openSocialCenter(state.homeSocialTab)">全部管理 ›</button>
       </div>
-      ${state.friends.length ? state.friends.map(f => `
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-1);cursor:pointer;" onclick="openPlayer('${f.accountId}')">
-          <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-            ${avatarHtml(f.avatarUrl, f.personaName, 'circle', 'width:34px;height:34px;font-size:12px;')}
-            <div style="min-width:0;">
-              <div style="font-size:13px;font-weight:600;">${escapeHtml(f.personaName)} <span class="a-tag ${tagClass(f.rankTag)}">${escapeHtml(f.rankShort)}</span></div>
-              <div style="font-size:11px;color:var(--text-3);margin-top:2px;">${escapeHtml(f.remark || `ID ${f.accountId}`)}</div>
+      <div class="a-segmented" style="margin-bottom:10px;">
+        <button class="a-seg-item ${state.homeSocialTab==='FRIEND'?'active':''}" onclick="state.homeSocialTab='FRIEND';render();">好友 (${state.friends.length})</button>
+        <button class="a-seg-item ${state.homeSocialTab==='FOLLOW'?'active':''}" onclick="state.homeSocialTab='FOLLOW';render();">关注 (${state.follows.length})</button>
+        <button class="a-seg-item ${state.homeSocialTab==='PEERS'?'active':''}" onclick="state.homeSocialTab='PEERS';render();">队友 (${state.primaryPeers.length})</button>
+      </div>
+      ${state.homeSocialTab === 'FRIEND'
+        ? (state.friends.length ? state.friends.slice(0, 5).map(f => `
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-1);cursor:pointer;" onclick="openPlayer('${f.accountId}')">
+            <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+              ${avatarHtml(f.avatarUrl, f.personaName, 'circle', 'width:34px;height:34px;font-size:12px;')}
+              <div style="min-width:0;">
+                <div style="font-size:13px;font-weight:600;">${escapeHtml(f.personaName)} <span class="a-tag ${tagClass(f.rankTag)}">${escapeHtml(f.rankShort)}</span></div>
+                <div style="font-size:11px;color:var(--text-3);margin-top:2px;">${escapeHtml(f.remark || `ID ${f.accountId}`)}</div>
+              </div>
             </div>
-          </div>
-          <span class="a-link">查看 ›</span>
-        </div>`).join('')
-        : `<div style="font-size:12px;color:var(--text-3);text-align:center;padding:12px;">输入好友 ID 即可一键添加并追踪公开战绩</div>`}
+            <span class="a-link">查看 ›</span>
+          </div>`).join('')
+          : `<div style="font-size:12px;color:var(--text-3);text-align:center;padding:12px;">
+              暂无好友，<button class="a-link" onclick="openAddFriendDrawer()">＋ 输入 ID 添加开黑好友</button>
+            </div>`)
+        : state.homeSocialTab === 'FOLLOW'
+          ? (state.follows.length ? state.follows.slice(0, 5).map(f => `
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-1);cursor:pointer;" onclick="openPlayer('${f.accountId}')">
+              <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+                ${avatarHtml(f.avatarUrl, f.personaName, 'circle', 'width:34px;height:34px;font-size:12px;')}
+                <div style="min-width:0;">
+                  <div style="font-size:13px;font-weight:600;">${escapeHtml(f.personaName)} <span class="a-tag ${tagClass(f.rankTag)}">${escapeHtml(f.rankShort)}</span></div>
+                  <div style="font-size:11px;color:var(--text-3);margin-top:2px;">${escapeHtml(f.remark || `关注玩家 · ID ${f.accountId}`)}</div>
+                </div>
+              </div>
+              <span class="a-link">查看 ›</span>
+            </div>`).join('')
+            : `<div style="font-size:12px;color:var(--text-3);text-align:center;padding:12px;">
+                暂无关注（可关注职业选手/主播），<button class="a-link" onclick="openAddFollowDrawer()">＋ 关注 ID</button>
+              </div>`)
+          : (state.primaryPeers.length ? state.primaryPeers.slice(0, 5).map(pr => `
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-1);cursor:pointer;" onclick="openPlayer('${pr.accountId}')">
+              <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+                ${avatarHtml(pr.avatarUrl, pr.personaName, 'circle', 'width:34px;height:34px;font-size:12px;')}
+                <div style="min-width:0;">
+                  <div style="font-size:13px;font-weight:600;">${escapeHtml(pr.personaName)}</div>
+                  <div style="font-size:11px;color:var(--text-3);margin-top:2px;">同队 ${pr.withGames}局 (${fmtPct(pr.winRate)})${pr.againstGames > 0 ? ` · 对手 ${pr.againstGames}局` : ''}</div>
+                </div>
+              </div>
+              <span class="a-tag ${pr.winRate>=50?'a-tag-green':'a-tag-red'}">${fmtPct(pr.winRate)}</span>
+            </div>`).join('')
+            : `<div style="font-size:12px;color:var(--text-3);text-align:center;padding:12px;">${state.accounts.length ? '暂无历史同队队友记录' : '绑定主账号后自动拉取近期开黑队友'}</div>`)}
     </div>
 
     <div class="a-card">
@@ -956,6 +1050,7 @@ function renderPlayer() {
   const p = d.profile;
   const mine = d.relation.isBound;
   const friend = d.relation.friend;
+  const follow = d.relation.follow;
   const block = d.relation.blacklist;
 
   if (!d.isPublic) {
@@ -1006,7 +1101,7 @@ function renderPlayer() {
       ${list.length ? list.map(m => `
         <div class="m-row ${m.win?'win':'loss'}" onclick="openMatchDetail('${m.matchId}')">
           <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-            <div class="hero-tile" style="background:${m.heroBg}">${escapeHtml(m.heroShort)}</div>
+            ${heroImgHtml(m.heroShort, m.heroBg, m.heroIconUrl, m.heroFallbackUrl)}
             <div>
               <div style="display:flex;align-items:center;gap:5px;">
                 <strong style="font-size:13px;">${escapeHtml(m.heroName)}</strong>
@@ -1048,7 +1143,18 @@ function renderPlayer() {
               </div>
               <div class="a-bar-track"><div class="a-bar-fill" style="width:${rd.values[i]}%;background:var(--arcoblue-6);"></div></div>
             </div>`).join('')}
-        </div>`;
+        </div>
+        ${rd.metrics ? `
+          <div class="stat-grid-3" style="margin-top:10px;">
+            <div><div class="stat-lbl">场均GPM</div><div class="stat-val" style="color:var(--orange-6);font-size:14px;">${rd.metrics.avgGpm}</div></div>
+            <div><div class="stat-lbl">场均XPM</div><div class="stat-val" style="color:var(--arcoblue-6);font-size:14px;">${rd.metrics.avgXpm}</div></div>
+            <div><div class="stat-lbl">场均KDA</div><div class="stat-val" style="font-size:14px;">${fmt1(rd.metrics.avgKda)}</div></div>
+          </div>
+          <div class="stat-grid-3" style="margin-top:6px;">
+            <div><div class="stat-lbl">场均输出</div><div class="stat-val" style="color:var(--red-6);font-size:14px;">${fmtK(rd.metrics.avgHeroDmg)}</div></div>
+            <div><div class="stat-lbl">场均推塔</div><div class="stat-val" style="color:var(--green-6);font-size:14px;">${fmtK(rd.metrics.avgTowerDmg)}</div></div>
+            <div><div class="stat-lbl">场均阵亡</div><div class="stat-val" style="color:var(--text-2);font-size:14px;">${fmt1(rd.metrics.avgDeaths)}</div></div>
+          </div>` : ''}`;
     }
   } else if (state.playerSubTab === 'heroes') {
     if (!state.heroesData) {
@@ -1068,7 +1174,7 @@ function renderPlayer() {
         ${state.heroViewMode === 'bars'
           ? state.heroesData.map(h => `
             <div class="hero-bar-row">
-              <div class="hero-tile" style="background:${h.bg}">${escapeHtml(h.short)}</div>
+              ${heroImgHtml(h.short, h.bg, h.heroIconUrl, h.heroFallbackUrl)}
               <div style="flex:1;min-width:0;">
                 <div style="display:flex;justify-content:space-between;">
                   <strong style="font-size:13px;">${escapeHtml(h.name)}</strong>
@@ -1094,7 +1200,7 @@ function renderPlayer() {
             ${avatarHtml(pr.avatarUrl, pr.personaName, 'circle', 'width:34px;height:34px;font-size:12px;')}
             <div style="min-width:0;">
               <strong style="font-size:13px;">${escapeHtml(pr.personaName)}</strong>
-              <div style="font-size:11px;color:var(--text-3);">同场 ${pr.withGames} 局 · ${pr.withWins} 胜</div>
+              <div style="font-size:11px;color:var(--text-3);">同队 ${pr.withGames} 局 · ${pr.withWins} 胜${pr.againstGames > 0 ? ` · 对手 ${pr.againstGames} 局 (${fmtPct(pr.againstWinRate)})` : ''}</div>
             </div>
           </div>
           <span class="a-tag ${pr.winRate>=50?'a-tag-green':'a-tag-red'}">${fmtPct(pr.winRate)}</span>
@@ -1117,7 +1223,10 @@ function renderPlayer() {
         </div>
         ${mine
           ? `<button class="a-btn a-btn-secondary" onclick="triggerRefresh('${d.accountId}')">↻ 刷新</button>`
-          : `<button class="a-btn ${friend?'a-btn-blue-soft':'a-btn-primary'}" onclick="toggleFriend('${d.accountId}','${escapeHtml(p.personaName)}')">${friend?'✓ 好友':'＋ 好友'}</button>`
+          : `<div style="display:flex;gap:5px;flex-shrink:0;">
+              <button class="a-btn ${follow?'a-btn-blue-soft':'a-btn-outline'}" style="padding:5px 8px;font-size:11px;" onclick="toggleFollow('${d.accountId}','${escapeHtml(p.personaName)}')">${follow?'已关注':'＋关注'}</button>
+              <button class="a-btn ${friend?'a-btn-blue-soft':'a-btn-primary'}" style="padding:5px 8px;font-size:11px;" onclick="toggleFriend('${d.accountId}','${escapeHtml(p.personaName)}')">${friend?'✓ 好友':'＋好友'}</button>
+            </div>`
         }
       </div>
 
@@ -1186,29 +1295,90 @@ function renderMatchDetail() {
     return `<div class="a-card"><div class="loading-box"><div class="spinner"></div>加载 10 人对局明细...</div></div>`;
   }
   const d = state.matchDetail;
-  const maxDmg = Math.max(1, ...[...d.radiant, ...d.dire].map(x => x.heroDamage || 0));
+  const allPlayers = [...(d.radiant || []), ...(d.dire || [])];
+  const maxDmg = Math.max(1, ...allPlayers.map(x => x.heroDamage || 0));
+  const maxTaken = Math.max(1, ...allPlayers.map(x => x.damageTaken || 0));
+  const maxNet = Math.max(1, ...allPlayers.map(x => x.netWorth || 0));
+
+  const badgeTagClass = (b) => b === 'MVP' ? 'a-tag-orange' : (b === '魂' ? 'a-tag-purple' : (b === '输出王' ? 'a-tag-red' : (b === '承伤王' ? 'a-tag-blue' : 'a-tag-green')));
+  const cmpBar = (label, radVal, direVal) => {
+    const tot = Math.max(1, (radVal || 0) + (direVal || 0));
+    const pct = Math.round(((radVal || 0) / tot) * 100);
+    return `
+      <div class="cmp-row">
+        <strong style="color:var(--green-6);">${fmtK(radVal || 0)}</strong>
+        <span style="color:var(--text-3);">${label}</span>
+        <strong style="color:var(--red-6);">${fmtK(direVal || 0)}</strong>
+      </div>
+      <div class="cmp-track"><div class="cmp-fill" style="width:${pct}%"></div></div>`;
+  };
 
   const renderSide = (list) => list.map(pl => {
     const clickable = pl.isPublic && pl.accountId;
+    const badgesHtml = (pl.badges || []).map(b => `<span class="a-tag ${badgeTagClass(b)}" style="font-size:10px;padding:0 5px;">${escapeHtml(b)}</span>`).join('');
+    let bodyHtml = '';
+    if (state.matchViewTab === 'overview') {
+      bodyHtml = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;">
+          <div class="item-list" style="margin-top:0;flex:1;">${(pl.items || []).map(it => `<span class="item-pill">${escapeHtml(it)}</span>`).join('') || '<span style="font-size:10px;color:var(--text-3);">无出装记录</span>'}</div>
+          <span style="font-size:10px;color:var(--text-3);margin-left:6px;white-space:nowrap;">参战 ${fmtPct(pl.killParticipation)}</span>
+        </div>`;
+    } else if (state.matchViewTab === 'combat') {
+      const dmgPct = Math.round(((pl.heroDamage || 0) / maxDmg) * 100);
+      const takenVal = pl.damageTaken;
+      const takenPct = takenVal != null ? Math.round((takenVal / maxTaken) * 100) : 0;
+      bodyHtml = `
+        <div style="margin-top:6px;display:grid;gap:4px;">
+          <div style="display:flex;justify-content:space-between;font-size:10px;">
+            <span style="color:var(--text-2);">英雄伤害 <strong style="color:var(--red-6);">${fmtK(pl.heroDamage)}</strong> (${fmtPct(pl.dmgSharePct)})</span>
+            <span style="color:var(--text-2);">承受伤害 <strong style="color:var(--orange-6);">${fmtK(takenVal)}</strong></span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <div class="a-bar-track" style="height:4px;margin-top:0;"><div class="a-bar-fill" style="width:${dmgPct}%;background:var(--red-6);"></div></div>
+            <div class="a-bar-track" style="height:4px;margin-top:0;"><div class="a-bar-fill" style="width:${takenPct}%;background:var(--orange-6);"></div></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-3);">
+            <span>推塔 ${fmtK(pl.towerDamage)}</span>
+            <span>治疗 ${fmtK(pl.heroHealing)}</span>
+            <span>参战率 ${fmtPct(pl.killParticipation)}</span>
+          </div>
+        </div>`;
+    } else {
+      const netPct = Math.round(((pl.netWorth || 0) / maxNet) * 100);
+      bodyHtml = `
+        <div style="margin-top:6px;display:grid;gap:4px;">
+          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-2);">
+            <span>总经济 <strong style="color:var(--orange-6);">${fmtK(pl.netWorth)}</strong></span>
+            <span>GPM ${pl.gpm} / XPM ${pl.xpm || 0}</span>
+            <span>正/反补 ${pl.lastHits || 0}/${pl.denies || 0}</span>
+          </div>
+          <div class="a-bar-track" style="height:4px;margin-top:0;"><div class="a-bar-fill" style="width:${netPct}%;background:var(--orange-6);"></div></div>
+          <div style="font-size:10px;color:var(--text-3);">
+            视野：假眼 ${pl.obsPlaced || 0} / 真眼 ${pl.senPlaced || 0} · Lv.${pl.level || 1}
+          </div>
+        </div>`;
+    }
+
     return `
-      <div class="dp-row ${clickable?'can-click':''}" ${clickable ? `onclick="openPlayer('${pl.accountId}')"` : `onclick="showMessage('该玩家未公开数据')"`}>
-        <div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0;">
-          <div class="hero-tile" style="background:${pl.heroBg}">${escapeHtml(pl.heroShort)}</div>
-          <div style="flex:1;min-width:0;">
-            <div style="display:flex;align-items:center;gap:5px;">
-              <strong style="font-size:13px;color:${clickable?'var(--text-1)':'var(--text-3)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(pl.name)}</strong>
-              ${clickable ? '<span class="a-tag a-tag-blue" style="font-size:10px;padding:0 5px;">查档案 ›</span>' : ''}
+      <div class="dp-row ${clickable?'can-click':''}" style="display:block;" ${clickable ? `onclick="openPlayer('${pl.accountId}')"` : `onclick="showMessage('该玩家未公开数据')"`}>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;">
+            ${heroImgHtml(pl.heroShort, pl.heroBg, pl.heroIconUrl, pl.heroFallbackUrl)}
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                <strong style="font-size:13px;color:${clickable?'var(--text-1)':'var(--text-3)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px;">${escapeHtml(pl.name)}</strong>
+                ${badgesHtml}
+                ${clickable ? '<span style="font-size:10px;color:var(--arcoblue-6);">›</span>' : ''}
+              </div>
+              <div style="font-size:10px;color:var(--text-3);margin-top:1px;">${escapeHtml(pl.heroName)} · ${escapeHtml(pl.rankShort || '-')} · Lv.${pl.level || 1}</div>
             </div>
-            <div class="item-list">${(pl.items || []).map(it => `<span class="item-pill">${escapeHtml(it)}</span>`).join('')}</div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div style="font-size:13px;font-weight:700;">${pl.kills}/${pl.deaths}/${pl.assists}</div>
+            <div style="font-size:10px;color:var(--text-3);">伤害 ${fmtK(pl.heroDamage)}</div>
           </div>
         </div>
-        <div style="width:90px;text-align:right;flex-shrink:0;">
-          <div style="font-size:13px;font-weight:700;">${pl.kills}/${pl.deaths}/${pl.assists}</div>
-          <div style="font-size:10px;color:var(--text-3);margin-top:2px;">GPM ${pl.gpm} · ${(pl.heroDamage/1000).toFixed(1)}k</div>
-          <div class="a-bar-track" style="height:4px;margin-top:3px;">
-            <div class="a-bar-fill" style="width:${Math.round((pl.heroDamage/maxDmg)*100)}%;background:var(--arcoblue-6);"></div>
-          </div>
-        </div>
+        ${bodyHtml}
       </div>`;
   }).join('');
 
@@ -1224,20 +1394,33 @@ function renderMatchDetail() {
         <span style="font-size:13px;color:var(--text-3);">${d.duration}</span>
         <span style="font-size:26px;font-weight:800;color:var(--red-6);">${d.direScore}</span>
       </div>
-      <div style="font-size:11px;color:var(--text-3);cursor:pointer;" onclick="copyText('${d.matchId}')">
+      <div style="text-align:left;margin-top:8px;padding-top:8px;border-top:1px solid var(--border-1);">
+        ${cmpBar('团队总经济', d.radiantNetWorth, d.direNetWorth)}
+        ${cmpBar('团队英雄伤害', d.radiantHeroDamage, d.direHeroDamage)}
+        ${cmpBar('团队建筑推塔', d.radiantTowerDamage, d.direTowerDamage)}
+      </div>
+      <div style="font-size:11px;color:var(--text-3);cursor:pointer;margin-top:8px;" onclick="copyText('${d.matchId}')">
         Match ID: ${d.matchId}（点击复制） · 点击公开玩家直达主页
+      </div>
+    </div>
+
+    <div class="a-card" style="padding:8px 10px;">
+      <div class="a-segmented">
+        <button class="a-seg-item ${state.matchViewTab==='overview'?'active':''}" onclick="state.matchViewTab='overview';render();">综合与出装</button>
+        <button class="a-seg-item ${state.matchViewTab==='combat'?'active':''}" onclick="state.matchViewTab='combat';render();">输出与承伤</button>
+        <button class="a-seg-item ${state.matchViewTab==='econ'?'active':''}" onclick="state.matchViewTab='econ';render();">经济与补刀</button>
       </div>
     </div>
 
     ${renderAiCard(`match_${d.matchId}`, 'AI 复盘本局战报', '复盘本局', `runAiMatch('${d.matchId}')`)}
 
     <div class="a-card">
-      <div class="team-bar rad"><span>天辉方 Radiant</span><span>${d.radiantWin?'胜利':'失败'}</span></div>
+      <div class="team-bar rad"><span>天辉方 Radiant</span><span>${d.radiantWin?'胜利':'失败'} · 经济 ${fmtK(d.radiantNetWorth)}</span></div>
       ${renderSide(d.radiant)}
     </div>
 
     <div class="a-card">
-      <div class="team-bar dire"><span>夜魇方 Dire</span><span>${!d.radiantWin?'胜利':'失败'}</span></div>
+      <div class="team-bar dire"><span>夜魇方 Dire</span><span>${!d.radiantWin?'胜利':'失败'} · 经济 ${fmtK(d.direNetWorth)}</span></div>
       ${renderSide(d.dire)}
     </div>
   `;
@@ -1277,7 +1460,7 @@ function renderExplore() {
           <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border-1);">
             <div style="display:flex;align-items:center;gap:10px;">
               <span style="width:18px;font-size:12px;font-weight:700;color:${i<3?'var(--arcoblue-6)':'var(--text-3)'};">${i+1}</span>
-              <div class="hero-tile" style="background:${h.bg}">${escapeHtml(h.short)}</div>
+              ${heroImgHtml(h.short, h.bg, h.heroIconUrl, h.heroFallbackUrl)}
               <div>
                 <div style="font-size:13px;font-weight:600;">${escapeHtml(h.name)}</div>
                 <span class="a-tag a-tag-gray" style="margin-top:2px;">${h.role} · 场次 ${h.picks}</span>
@@ -1296,16 +1479,17 @@ function renderMine() {
         <div style="display:flex;align-items:center;gap:10px;">
           ${avatarHtml('', '我', 'circle', 'width:44px;height:44px;font-size:16px;')}
           <div>
-            <div style="font-size:15px;font-weight:700;">D2Pulse 玩家</div>
+            <div style="font-size:15px;font-weight:700;">D2Pulse 纯净版 v1.2.0</div>
             <div style="font-size:12px;color:var(--text-3);margin-top:2px;">Arco 纯净无广告 · 实时 OpenDota</div>
           </div>
         </div>
         <button class="a-btn a-btn-secondary" onclick="toggleTheme()">${state.theme==='light'?'☾ 暗黑':'☀ 浅色'}</button>
       </div>
-      <div class="stat-grid-4" style="grid-template-columns:repeat(3,1fr);">
+      <div class="stat-grid-4">
         <div><div class="stat-lbl">绑定账号</div><div class="stat-val">${state.accounts.length}</div></div>
-        <div onclick="navigate({page:'friends'})" style="cursor:pointer;"><div class="stat-lbl">我的好友</div><div class="stat-val">${state.friends.length}</div></div>
-        <div onclick="navigate({page:'blacklist'})" style="cursor:pointer;"><div class="stat-lbl">避坑名单</div><div class="stat-val">${state.blacklist.length}</div></div>
+        <div onclick="openSocialCenter('FRIEND')" style="cursor:pointer;"><div class="stat-lbl">好友</div><div class="stat-val" style="color:var(--green-6);">${state.friends.length}</div></div>
+        <div onclick="openSocialCenter('FOLLOW')" style="cursor:pointer;"><div class="stat-lbl">关注</div><div class="stat-val" style="color:var(--arcoblue-6);">${state.follows.length}</div></div>
+        <div onclick="navigate({page:'blacklist'})" style="cursor:pointer;"><div class="stat-lbl">黑名单</div><div class="stat-val" style="color:var(--red-6);">${state.blacklist.length}</div></div>
       </div>
     </div>
 
@@ -1346,24 +1530,62 @@ function renderMine() {
   `;
 }
 
-function renderFriends() {
-  return `
-    <div class="a-card">
-      <div class="a-card-head">
-        <div class="a-card-title">好友列表 (${state.friends.length})</div>
-        <button class="a-btn a-btn-primary" onclick="openAddFriendDrawer()">＋ 添加好友 ID</button>
+function renderSocial() {
+  const tab = state.socialTab || 'FRIEND';
+  let body = '';
+  if (tab === 'FRIEND' || tab === 'FOLLOW') {
+    const list = tab === 'FRIEND' ? state.friends : state.follows;
+    const isFr = tab === 'FRIEND';
+    body = `
+      <div class="a-card-head" style="margin-top:12px;">
+        <div class="a-card-title">${isFr ? '开黑好友' : '特别关注'} (${list.length})</div>
+        <button class="a-btn a-btn-primary" onclick="${isFr ? 'openAddFriendDrawer()' : 'openAddFollowDrawer()'}">${isFr ? '＋ 添加好友 ID' : '＋ 关注玩家 ID'}</button>
       </div>
-      ${state.friends.length ? state.friends.map(f => `
+      <div style="font-size:11px;color:var(--text-3);margin-bottom:8px;">
+        ${isFr ? '好友用于标记常一起开黑的熟人，在玩家主页可自动计算与你主号的同队胜率。' : '关注用于追踪职业选手、主播或路人王的日常天梯上分动态。'}
+      </div>
+      ${list.length ? list.map(f => `
         <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border-1);">
-          <div style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;" onclick="openPlayer('${f.accountId}')">
+          <div style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;min-width:0;" onclick="openPlayer('${f.accountId}')">
             ${avatarHtml(f.avatarUrl, f.personaName, 'circle')}
-            <div>
+            <div style="min-width:0;">
               <div style="font-size:13px;font-weight:600;">${escapeHtml(f.personaName)} <span class="a-tag ${tagClass(f.rankTag)}">${escapeHtml(f.rankShort)}</span></div>
               <div style="font-size:11px;color:var(--text-3);margin-top:2px;">${escapeHtml(f.remark || `ID ${f.accountId}`)}</div>
             </div>
           </div>
-          <button class="a-btn a-btn-outline" onclick="removeRelation('FRIEND','${f.accountId}')">移除</button>
-        </div>`).join('') : '<div style="text-align:center;padding:20px;font-size:12px;color:var(--text-3);">暂无好友，点击右上角输入 ID 添加</div>'}
+          <button class="a-btn a-btn-outline" onclick="removeRelation('${tab}','${f.accountId}')">移除</button>
+        </div>`).join('') : `<div style="text-align:center;padding:20px;font-size:12px;color:var(--text-3);">暂无${isFr ? '好友' : '关注'}，点击右上角输入 ID 添加</div>`}`;
+  } else {
+    const frSet = new Set(state.friends.map(x => x.accountId));
+    const flSet = new Set(state.follows.map(x => x.accountId));
+    body = `
+      <div class="a-card-head" style="margin-top:12px;">
+        <div class="a-card-title">历史同队队友 (${state.primaryPeers.length})</div>
+        <span style="font-size:11px;color:var(--text-3);">基于主号自动统计</span>
+      </div>
+      ${state.primaryPeers.length ? state.primaryPeers.map(pr => `
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border-1);gap:8px;">
+          <div style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;min-width:0;" onclick="openPlayer('${pr.accountId}')">
+            ${avatarHtml(pr.avatarUrl, pr.personaName, 'circle', 'width:34px;height:34px;font-size:12px;')}
+            <div style="min-width:0;">
+              <div style="font-size:13px;font-weight:600;">${escapeHtml(pr.personaName)}</div>
+              <div style="font-size:11px;color:var(--text-3);margin-top:2px;">同队 ${pr.withGames}局 (${fmtPct(pr.winRate)})${pr.againstGames > 0 ? ` · 对手 ${pr.againstGames}局` : ''}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:5px;flex-shrink:0;">
+            <button class="a-btn ${flSet.has(pr.accountId)?'a-btn-secondary':'a-btn-outline'}" style="padding:3px 7px;font-size:11px;" ${flSet.has(pr.accountId)?'disabled':''} onclick="quickSaveRelation('FOLLOW','${pr.accountId}','${escapeHtml(pr.personaName)}')">${flSet.has(pr.accountId)?'已关注':'＋关注'}</button>
+            <button class="a-btn ${frSet.has(pr.accountId)?'a-btn-secondary':'a-btn-blue-soft'}" style="padding:3px 7px;font-size:11px;" ${frSet.has(pr.accountId)?'disabled':''} onclick="quickSaveRelation('FRIEND','${pr.accountId}','${escapeHtml(pr.personaName)}')">${frSet.has(pr.accountId)?'已好友':'＋好友'}</button>
+          </div>
+        </div>`).join('') : `<div style="text-align:center;padding:20px;font-size:12px;color:var(--text-3);">${state.accounts.length ? '暂未拉取到同队历史队友' : '请先绑定主账号以自动同步同队队友'}</div>`}`;
+  }
+  return `
+    <div class="a-card">
+      <div class="a-segmented">
+        <button class="a-seg-item ${tab==='FRIEND'?'active':''}" onclick="state.socialTab='FRIEND';render();">好友 (${state.friends.length})</button>
+        <button class="a-seg-item ${tab==='FOLLOW'?'active':''}" onclick="state.socialTab='FOLLOW';render();">关注 (${state.follows.length})</button>
+        <button class="a-seg-item ${tab==='PEERS'?'active':''}" onclick="state.socialTab='PEERS';render();">队友 (${state.primaryPeers.length})</button>
+      </div>
+      ${body}
     </div>`;
 }
 
@@ -1508,6 +1730,23 @@ async function toggleFriend(accountId, name) {
   `);
 }
 
+async function toggleFollow(accountId, name) {
+  if (state.playerCache?.relation?.follow) {
+    await api(`/api/relations/FOLLOW/${accountId}`, { method: 'DELETE' });
+    showMessage('已取消关注');
+    loadDashboardData();
+    loadPlayerOverview(accountId, state.playerMode);
+    return;
+  }
+  openDrawer(`
+    <h3 style="margin:0 0 4px;font-size:15px;">关注玩家</h3>
+    <div style="font-size:12px;color:var(--text-3);">${escapeHtml(name)} (ID ${accountId})</div>
+    <label class="f-lbl">关注备注（如：职业选手 / 主播 / 绝活哥）</label>
+    <input id="dFrRem" class="a-input" value="${escapeHtml(name)}"/>
+    <button class="a-btn a-btn-primary a-btn-block" style="margin-top:14px;" onclick="submitRelation('FOLLOW','${accountId}')">确认关注</button>
+  `);
+}
+
 async function toggleBlacklist(accountId, name) {
   if (state.playerCache?.relation?.blacklist) {
     await api(`/api/relations/BLACKLIST/${accountId}`, { method: 'DELETE' });
@@ -1527,11 +1766,31 @@ async function toggleBlacklist(accountId, name) {
 
 async function submitRelation(type, accountId) {
   const remark = document.getElementById('dFrRem').value.trim();
-  await api('/api/relations', { method: 'POST', body: JSON.stringify({ accountId, type, remark, tag: type === 'BLACKLIST' ? '避坑' : '好友' }) });
+  const tag = type === 'BLACKLIST' ? '避坑' : (type === 'FOLLOW' ? '关注' : '好友');
+  await api('/api/relations', { method: 'POST', body: JSON.stringify({ accountId, type, remark, tag }) });
   closeDrawer();
-  showMessage(type === 'FRIEND' ? '已添加好友' : '已加入黑名单');
+  showMessage(type === 'FRIEND' ? '已添加好友' : (type === 'FOLLOW' ? '已关注该玩家' : '已加入黑名单'));
   loadDashboardData();
   if (curRoute().page === 'player') loadPlayerOverview(accountId, state.playerMode);
+}
+
+async function quickSaveRelation(type, accountId, name) {
+  try {
+    await api('/api/relations', { method: 'POST', body: JSON.stringify({ accountId, type, remark: name, tag: type === 'FOLLOW' ? '关注' : '好友' }) });
+    showMessage(type === 'FRIEND' ? `已将 ${name} 加为好友` : `已关注 ${name}`);
+    loadDashboardData();
+  } catch (e) { showMessage(e.message); }
+}
+
+function openAddFollowDrawer() {
+  openDrawer(`
+    <h3 style="margin:0 0 4px;font-size:15px;">关注职业选手 / 路人玩家</h3>
+    <label class="f-lbl">对方 Dota 2 ID</label>
+    <input id="dRelId" class="a-input" placeholder="如：898754153"/>
+    <label class="f-lbl">关注备注</label>
+    <input id="dRelRem" class="a-input" placeholder="如：Ame · 一号位"/>
+    <button class="a-btn a-btn-primary a-btn-block" style="margin-top:14px;" onclick="submitNewRel('FOLLOW')">确认关注</button>
+  `);
 }
 
 function openAddFriendDrawer() {
@@ -1558,9 +1817,10 @@ async function submitNewRel(type) {
   const accountId = document.getElementById('dRelId').value.trim();
   const remark = document.getElementById('dRelRem').value.trim();
   try {
-    await api('/api/relations', { method: 'POST', body: JSON.stringify({ accountId, type, remark, tag: type === 'BLACKLIST' ? '避坑' : '' }) });
+    const tag = type === 'BLACKLIST' ? '避坑' : (type === 'FOLLOW' ? '关注' : '好友');
+    await api('/api/relations', { method: 'POST', body: JSON.stringify({ accountId, type, remark, tag }) });
     closeDrawer();
-    showMessage(type === 'FRIEND' ? '已添加好友' : '已记录到黑名单');
+    showMessage(type === 'FRIEND' ? '已添加好友' : (type === 'FOLLOW' ? '已关注该玩家' : '已记录到黑名单'));
     loadDashboardData();
   } catch (e) { showMessage(e.message); }
 }
@@ -1663,8 +1923,8 @@ async function runAiPlayer(accountId) {
 function runAiMatch(matchId) {
   const d = state.matchDetail;
   if (!d) return;
-  const fmtTeam = arr => arr.map(p => `- ${p.heroName}(${p.name}): ${p.kills}/${p.deaths}/${p.assists}, GPM ${p.gpm}, 伤害 ${fmt1(p.heroDamage/1000)}k, 出装 ${(p.items||[]).join('/')}`).join('\n');
-  const prompt = `对局 ${d.matchId} | ${d.mode} | 时长 ${d.duration} | ${d.radiantWin ? '天辉胜' : '夜魇胜'} (${d.radiantScore}:${d.direScore})\n【天辉】\n${fmtTeam(d.radiant)}\n【夜魇】\n${fmtTeam(d.dire)}\n\n请复盘：1）胜负关键点；2）MVP 与欠佳位置；3）败方出装/打法改进建议。`;
+  const fmtTeam = arr => arr.map(p => `- ${p.heroName}(${p.name}): ${p.kills}/${p.deaths}/${p.assists}, GPM ${p.gpm}, 经济 ${fmtK(p.netWorth)}, 输出 ${fmtK(p.heroDamage)}(${fmtPct(p.dmgSharePct)}), 承伤 ${fmtK(p.damageTaken)}, 推塔 ${fmtK(p.towerDamage)}, 补刀 ${p.lastHits}/${p.denies}, 参战 ${fmtPct(p.killParticipation)}, 出装 ${(p.items||[]).join('/')}`).join('\n');
+  const prompt = `对局 ${d.matchId} | ${d.mode} | 时长 ${d.duration} | ${d.radiantWin ? '天辉胜' : '夜魇胜'} (${d.radiantScore}:${d.direScore}) | 团队经济 天辉 ${fmtK(d.radiantNetWorth)} vs 夜魇 ${fmtK(d.direNetWorth)}\n【天辉】\n${fmtTeam(d.radiant)}\n【夜魇】\n${fmtTeam(d.dire)}\n\n请复盘：1）胜负关键点（结合输出/承伤/经济/推塔）；2）MVP 与欠佳位置；3）败方出装/打法改进建议。`;
   callAi(`match_${matchId}`, '你是专业 Dota 2 复盘教练，语言犀利客观，分点中文输出不超过 280 字。', prompt);
 }
 

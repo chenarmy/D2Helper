@@ -187,10 +187,16 @@ app.delete('/api/accounts/:accountId', async (req, reply) => {
   return { accounts };
 });
 
-// ---- Friends & Blacklist ----
+// ---- Friends, Follows & Blacklist ----
+function normalizeRelType(raw) {
+  if (raw === 'BLACKLIST') return 'BLACKLIST';
+  if (raw === 'FOLLOW') return 'FOLLOW';
+  return 'FRIEND';
+}
+
 app.get('/api/relations', async (req) => {
   const userId = getUserId(req);
-  const type = req.query?.type === 'BLACKLIST' ? 'BLACKLIST' : 'FRIEND';
+  const type = normalizeRelType(req.query?.type);
   const rows = listRelations(userId, type);
 
   const enriched = await Promise.all(
@@ -213,7 +219,7 @@ app.post('/api/relations', async (req, reply) => {
   const userId = getUserId(req);
   const accountId = normalizeAccountId(req.body?.accountId);
   if (!accountId) return reply.code(400).send({ error: '请输入有效的数字 ID' });
-  const type = req.body?.type === 'BLACKLIST' ? 'BLACKLIST' : 'FRIEND';
+  const type = normalizeRelType(req.body?.type);
   const remark = String(req.body?.remark || '').trim().slice(0, 60);
   const tag = String(req.body?.tag || '').trim().slice(0, 16);
   const list = upsertRelation(userId, { accountId, type, remark, tag });
@@ -222,7 +228,7 @@ app.post('/api/relations', async (req, reply) => {
 
 app.delete('/api/relations/:type/:accountId', async (req, reply) => {
   const userId = getUserId(req);
-  const type = req.params.type === 'BLACKLIST' ? 'BLACKLIST' : 'FRIEND';
+  const type = normalizeRelType(req.params.type);
   const accountId = normalizeAccountId(req.params.accountId);
   if (!accountId) return reply.code(400).send({ error: '无效的账号 ID' });
   const list = deleteRelation(userId, accountId, type);
@@ -278,6 +284,7 @@ app.get('/api/players/:accountId/overview', async (req, reply) => {
   const bound = getBoundAccount(userId, accountId);
   const primaryAcc = boundAccounts.find(a => a.isPrimary) || boundAccounts[0] || null;
   const friend = getRelation(userId, accountId, 'FRIEND');
+  const follow = getRelation(userId, accountId, 'FOLLOW');
   const blacklist = getRelation(userId, accountId, 'BLACKLIST');
 
   const needPeerCheck = primaryAcc && primaryAcc.accountId !== accountId;
@@ -358,6 +365,7 @@ app.get('/api/players/:accountId/overview', async (req, reply) => {
       isBound: Boolean(bound),
       boundAlias: bound?.alias || null,
       friend,
+      follow,
       blacklist
     }
   };
@@ -409,6 +417,8 @@ app.get('/api/players/:accountId/heroes', async (req, reply) => {
         name: meta.name,
         short: meta.short,
         bg: meta.bg,
+        heroIconUrl: meta.iconUrl,
+        heroFallbackUrl: meta.fallbackIconUrl,
         games,
         win,
         winRate: games > 0 ? Number(((win / games) * 100).toFixed(1)) : 0
@@ -424,16 +434,21 @@ app.get('/api/players/:accountId/peers', async (req, reply) => {
   if (!accountId) return reply.code(400).send({ error: '无效的玩家 ID' });
 
   const raw = await safe(fetchPlayerPeers(accountId, {}), []);
-  const peers = (Array.isArray(raw) ? raw : []).slice(0, 15).map(p => {
+  const peers = (Array.isArray(raw) ? raw : []).slice(0, 20).map(p => {
     const games = Number(p.with_games) || 0;
     const wins = Number(p.with_win) || 0;
+    const ag = Number(p.against_games) || 0;
+    const aw = Number(p.against_win) || 0;
     return {
       accountId: String(p.account_id),
       personaName: p.personaname || `玩家 ${p.account_id}`,
       avatarUrl: p.avatarfull || '',
       withGames: games,
       withWins: wins,
-      winRate: games > 0 ? Number(((wins / games) * 100).toFixed(1)) : 0
+      winRate: games > 0 ? Number(((wins / games) * 100).toFixed(1)) : 0,
+      againstGames: ag,
+      againstWins: aw,
+      againstWinRate: ag > 0 ? Number(((aw / ag) * 100).toFixed(1)) : 0
     };
   });
   return { accountId, peers };
@@ -454,7 +469,7 @@ app.get('/api/matches/:matchId', async (req, reply) => {
   if (!/^\d+$/.test(matchId)) return reply.code(400).send({ error: '无效的比赛 ID' });
 
   const cached = getCachedMatch(matchId);
-  if (cached) return { ...cached, fromCache: true };
+  if (cached && cached.radiantNetWorth !== undefined) return { ...cached, fromCache: true };
 
   const raw = await fetchMatchDetail(matchId);
   if (!raw || !raw.match_id) return reply.code(404).send({ error: '未找到该场对局记录' });
@@ -485,6 +500,8 @@ app.get('/api/meta/heroes', async (req) => {
       name: meta.name,
       short: meta.short,
       bg: meta.bg,
+      heroIconUrl: meta.iconUrl,
+      heroFallbackUrl: meta.fallbackIconUrl,
       role: roleLabel,
       picks,
       wins,

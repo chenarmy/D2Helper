@@ -102,14 +102,25 @@ struct AvatarBadgeView: View {
 struct HeroTileView: View {
     let short: String
     let colorHex: UInt32
+    var iconUrl: String = ""
 
     var body: some View {
-        Text(short)
-            .font(.system(size: 11, weight: .bold))
-            .foregroundColor(.white)
-            .frame(width: 42, height: 28)
-            .background(Color(hex: colorHex))
-            .cornerRadius(5)
+        ZStack {
+            Color(hex: colorHex)
+            Text(short)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(.white)
+            if !iconUrl.isEmpty, let url = URL(string: iconUrl) {
+                AsyncImage(url: url) { phase in
+                    if case .success(let img) = phase {
+                        img.resizable().scaledToFill()
+                    }
+                }
+            }
+        }
+        .frame(width: 46, height: 28)
+        .clipped()
+        .cornerRadius(5)
     }
 }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ExploreView: View {
     @EnvironmentObject var store: LocalStore
@@ -89,7 +90,7 @@ struct ExploreView: View {
                                         .font(.system(size: 12, weight: .bold))
                                         .foregroundColor(idx < 3 ? theme.blue : theme.text3)
                                         .frame(width: 22, alignment: .leading)
-                                    HeroTileView(short: h.short, colorHex: h.colorHex)
+                                    HeroTileView(short: h.short, colorHex: h.colorHex, iconUrl: h.heroIconUrl)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(h.name).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
                                         Text("\(h.role) · 样本 \(h.picks)").font(.system(size: 11)).foregroundColor(theme.text3)
@@ -114,7 +115,7 @@ struct ExploreView: View {
                 switch dest {
                 case .player(let id): PlayerView(accountId: id, client: client, aiClient: aiClient)
                 case .match(let mid): MatchDetailView(matchId: mid, client: client, aiClient: aiClient)
-                case .friends: RelationListView(type: "FRIEND", client: client)
+                case .social(let tab): SocialCenterView(initialTab: tab, client: client)
                 case .blacklist: RelationListView(type: "BLACKLIST", client: client)
                 case .aiSettings: AiSettingsView(aiClient: aiClient)
                 }
@@ -139,13 +140,18 @@ struct MineView: View {
     @EnvironmentObject var store: LocalStore
     let client: OpenDotaClient
     let aiClient: AiClient
+    let updater: UpdateChecker
 
     @State private var showBind = false
     @State private var showRank = false
+    @State private var checkingUpdate = false
+    @State private var updateStatus = ""
+    @State private var foundRelease: AppReleaseInfo? = nil
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
     private var aiProfile: LlmProfile { store.data.settings.currentAiProfile }
     private var friendsCount: Int { store.data.relations.filter { $0.type == "FRIEND" }.count }
+    private var followsCount: Int { store.data.relations.filter { $0.type == "FOLLOW" }.count }
     private var blackCount: Int { store.data.relations.filter { $0.type == "BLACKLIST" }.count }
 
     var body: some View {
@@ -156,7 +162,7 @@ struct MineView: View {
                         HStack {
                             AvatarBadgeView(text: "我", size: 44, circle: true, theme: theme)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("D2Pulse 纯净版").font(.system(size: 15, weight: .bold)).foregroundColor(theme.text1)
+                                Text("D2Pulse 纯净版 v\(UpdateChecker.currentAppVersion)").font(.system(size: 15, weight: .bold)).foregroundColor(theme.text1)
                                 Text("100% 本地存储 · 零广告 · 直连 OpenDota").font(.system(size: 11)).foregroundColor(theme.text3)
                             }
                             Spacer()
@@ -170,8 +176,9 @@ struct MineView: View {
 
                         HStack {
                             statBox("已绑账号", "\(store.data.boundAccounts.count)", theme.text1)
-                            NavigationLink(value: AppNavDest.friends) { statBox("我的好友", "\(friendsCount)", theme.blue) }
-                            NavigationLink(value: AppNavDest.blacklist) { statBox("避坑名单", "\(blackCount)", theme.red) }
+                            NavigationLink(value: AppNavDest.social("FRIEND")) { statBox("好友", "\(friendsCount)", theme.green) }
+                            NavigationLink(value: AppNavDest.social("FOLLOW")) { statBox("关注", "\(followsCount)", theme.blue) }
+                            NavigationLink(value: AppNavDest.blacklist) { statBox("黑名单", "\(blackCount)", theme.red) }
                         }
                         .padding(.vertical, 10)
                         .background(theme.fill1)
@@ -220,11 +227,30 @@ struct MineView: View {
                             menuRow("✦ AI 教练模型设置（DeepSeek / 智谱）", aiProfile.apiKey.isEmpty ? "未配置 Key ›" : "\(aiProfile.model) · 已配置 ›")
                         }
                         Divider()
-                        NavigationLink(value: AppNavDest.friends) { menuRow("好友通讯录管理", "\(friendsCount) 人 ›") }
+                        NavigationLink(value: AppNavDest.social("FRIEND")) { menuRow("好友 / 关注 / 历史队友", "好友\(friendsCount) · 关注\(followsCount) ›") }
                         Divider()
                         NavigationLink(value: AppNavDest.blacklist) { menuRow("避坑黑名单管理", "\(blackCount) 人 ›") }
                         Divider()
                         Button(action: { showRank = true }) { menuRow("天梯段位分数对照表", "查看 ›") }
+                        Divider()
+                        Button(action: {
+                            checkingUpdate = true
+                            updateStatus = ""
+                            Task {
+                                if let info = await updater.checkLatest() {
+                                    if info.hasUpdate {
+                                        foundRelease = info
+                                    } else {
+                                        updateStatus = "已是最新版本 v\(UpdateChecker.currentAppVersion)"
+                                    }
+                                } else {
+                                    updateStatus = "检查失败，请稍后重试"
+                                }
+                                checkingUpdate = false
+                            }
+                        }) {
+                            menuRow("检查应用更新", checkingUpdate ? "检查中..." : (updateStatus.isEmpty ? "当前 v\(UpdateChecker.currentAppVersion) ›" : updateStatus))
+                        }
                     }
                 }
                 .padding(12)
@@ -236,7 +262,7 @@ struct MineView: View {
                 switch dest {
                 case .player(let id): PlayerView(accountId: id, client: client, aiClient: aiClient)
                 case .match(let mid): MatchDetailView(matchId: mid, client: client, aiClient: aiClient)
-                case .friends: RelationListView(type: "FRIEND", client: client)
+                case .social(let tab): SocialCenterView(initialTab: tab, client: client)
                 case .blacklist: RelationListView(type: "BLACKLIST", client: client)
                 case .aiSettings: AiSettingsView(aiClient: aiClient)
                 }
@@ -247,6 +273,7 @@ struct MineView: View {
                 }
             }
             .sheet(isPresented: $showRank) { RankTableSheet(theme: theme) }
+            .sheet(item: $foundRelease) { rel in UpdateReleaseSheet(release: rel, theme: theme) }
         }
     }
 
@@ -398,12 +425,12 @@ struct AddRelationSheet: View {
                 TextField("对方 Dota 2 数字 ID", text: $rawId)
                     .keyboardType(.numberPad)
                     .disabled(!initialId.isEmpty)
-                TextField(type == "FRIEND" ? "好友备注" : "避坑理由", text: $remark)
+                TextField(type == "FRIEND" ? "好友备注" : (type == "FOLLOW" ? "关注备注（如：主播/大神）" : "避坑理由"), text: $remark)
                 if !err.isEmpty {
                     Text(err).foregroundColor(.red).font(.caption)
                 }
             }
-            .navigationTitle(type == "FRIEND" ? "添加好友" : "加入黑名单")
+            .navigationTitle(type == "FRIEND" ? "添加好友" : (type == "FOLLOW" ? "关注玩家" : "加入黑名单"))
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { rawId = initialId; remark = initialRemark }
             .toolbar {
@@ -632,6 +659,233 @@ struct AiSettingsView: View {
                 .background(theme.fill1)
                 .cornerRadius(6)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border, lineWidth: 1))
+        }
+    }
+}
+
+struct SocialCenterView: View {
+    @EnvironmentObject var store: LocalStore
+    let initialTab: String
+    let client: OpenDotaClient
+
+    @State private var tab = "FRIEND"
+    @State private var friends: [EnrichedRelation] = []
+    @State private var follows: [EnrichedRelation] = []
+    @State private var peers: [PeerStatItem] = []
+    @State private var loadingPeers = false
+    @State private var addType: String? = nil
+
+    private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                ArcoCard(theme: theme) {
+                    Picker("社交关系", selection: $tab) {
+                        Text("好友 (\(friends.count))").tag("FRIEND")
+                        Text("关注 (\(follows.count))").tag("FOLLOW")
+                        Text("队友 (\(peers.count))").tag("PEERS")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                ArcoCard(theme: theme) {
+                    if tab == "FRIEND" {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("亲友 / 固定开黑好友").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                                Text("查看档案时自动统计与主号的同队开黑胜率").font(.system(size: 11)).foregroundColor(theme.text3)
+                            }
+                            Spacer()
+                            Button("＋ 添加") { addType = "FRIEND" }.font(.system(size: 12, weight: .semibold)).foregroundColor(theme.blue)
+                        }
+                        if friends.isEmpty {
+                            Text("暂未添加好友，可点右上角输入 ID 或从「队友」一键添加").font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 12)
+                        } else {
+                            ForEach(friends) { r in relationRow(r, type: "FRIEND") }
+                        }
+                    } else if tab == "FOLLOW" {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("关注的选手 / 主播 / 高手").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                                Text("区分于好友，专门追踪大神与职业选手动态").font(.system(size: 11)).foregroundColor(theme.text3)
+                            }
+                            Spacer()
+                            Button("＋ 关注") { addType = "FOLLOW" }.font(.system(size: 12, weight: .semibold)).foregroundColor(theme.blue)
+                        }
+                        if follows.isEmpty {
+                            Text("暂无关注对象，进入任意玩家主页可一键关注").font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 12)
+                        } else {
+                            ForEach(follows) { r in relationRow(r, type: "FOLLOW") }
+                        }
+                    } else {
+                        Text("历史同场队友（自动同步主号 OpenDota 记录）").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                        if store.data.boundAccounts.isEmpty {
+                            Text("请先绑定主号 Dota 2 ID 即可自动分析历史队友").font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 12)
+                        } else if loadingPeers {
+                            HStack { Spacer(); ProgressView().padding(.vertical, 16); Spacer() }
+                        } else if peers.isEmpty {
+                            Text("暂无公开同场队友记录").font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 12)
+                        } else {
+                            let fIds = Set(friends.map(\.item.accountId))
+                            let flIds = Set(follows.map(\.item.accountId))
+                            ForEach(peers) { pr in
+                                HStack {
+                                    NavigationLink(value: AppNavDest.player(pr.accountId)) {
+                                        HStack(spacing: 10) {
+                                            AvatarBadgeView(text: pr.personaName, size: 36, circle: true, theme: theme)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(pr.personaName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
+                                                let ag = pr.againstGames > 0 ? " · 对手 \(pr.againstGames)局(\(DotaMeta.fmtPct(pr.againstWinRate)))" : ""
+                                                Text("同队 \(pr.withGames)局 (\(DotaMeta.fmtPct(pr.winRate)))\(ag)").font(.system(size: 11)).foregroundColor(theme.text3)
+                                            }
+                                        }
+                                    }
+                                    Spacer()
+                                    if !fIds.contains(pr.accountId) {
+                                        Button("＋好友") {
+                                            store.upsertRelation(accountId: pr.accountId, type: "FRIEND", remark: pr.personaName, tag: "好友")
+                                            Task { await reload() }
+                                        }.font(.system(size: 11, weight: .semibold)).foregroundColor(theme.green)
+                                    } else {
+                                        ArcoTagView(text: "好友", tone: "green", theme: theme)
+                                    }
+                                    if !flIds.contains(pr.accountId) {
+                                        Button("＋关注") {
+                                            store.upsertRelation(accountId: pr.accountId, type: "FOLLOW", remark: pr.personaName, tag: "关注")
+                                            Task { await reload() }
+                                        }.font(.system(size: 11)).foregroundColor(theme.blue).padding(.leading, 4)
+                                    }
+                                }
+                                .padding(.vertical, 6)
+                                Divider()
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(12)
+        }
+        .background(theme.canvas)
+        .navigationTitle("社交关系")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { tab = initialTab }
+        .task { await reload() }
+        .sheet(isPresented: Binding(get: { addType != nil }, set: { if !$0 { addType = nil } })) {
+            if let t = addType {
+                AddRelationSheet(type: t, initialId: "", initialRemark: "") { id, rem in
+                    store.upsertRelation(accountId: id, type: t, remark: rem, tag: t == "FOLLOW" ? "关注" : "好友")
+                    Task { await reload() }
+                }
+            }
+        }
+    }
+
+    private func relationRow(_ r: EnrichedRelation, type: String) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                NavigationLink(value: AppNavDest.player(r.item.accountId)) {
+                    HStack(spacing: 10) {
+                        AvatarBadgeView(text: r.personaName, size: 36, circle: true, theme: theme)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(r.personaName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
+                                ArcoTagView(text: r.rankShort, tone: r.rankTag, theme: theme)
+                                if type == "FOLLOW" { ArcoTagView(text: "关注", tone: "purple", theme: theme) }
+                            }
+                            Text(r.item.remark.isEmpty ? "ID \(r.item.accountId)" : r.item.remark).font(.system(size: 11)).foregroundColor(theme.text3)
+                        }
+                    }
+                }
+                Spacer()
+                Button("移除") {
+                    store.removeRelation(accountId: r.item.accountId, type: type)
+                    Task { await reload() }
+                }.font(.system(size: 12)).foregroundColor(theme.red)
+            }
+            .padding(.vertical, 6)
+            Divider()
+        }
+    }
+
+    private func reload() async {
+        let s = store.data.settings
+        friends = await client.loadRelationsEnriched(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: store.data.relations.filter { $0.type == "FRIEND" })
+        follows = await client.loadRelationsEnriched(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: store.data.relations.filter { $0.type == "FOLLOW" })
+        if let pid = store.data.boundAccounts.first(where: { $0.isPrimary })?.accountId ?? store.data.boundAccounts.first?.accountId {
+            loadingPeers = true
+            peers = (try? await client.loadPeers(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: pid)) ?? []
+            loadingPeers = false
+        }
+    }
+}
+
+struct UpdateReleaseSheet: View {
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.openURL) var openURL
+    let release: AppReleaseInfo
+    let theme: ArcoTheme
+    @State private var copiedAltStore = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("发现新版本 \(release.tag)").font(.system(size: 18, weight: .bold)).foregroundColor(theme.text1)
+                        Spacer()
+                        ArcoTagView(text: "v\(UpdateChecker.currentAppVersion) → \(release.tag)", tone: "blue", theme: theme)
+                    }
+                    Text(release.releaseNotes)
+                        .font(.system(size: 13))
+                        .foregroundColor(theme.text2)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(theme.fill1)
+                        .cornerRadius(8)
+
+                    if !release.ipaUrl.isEmpty,
+                       let enc = release.ipaUrl.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                       let trollUrl = URL(string: "apple-magnifier://install?url=\(enc)") {
+                        Button(action: { openURL(trollUrl) }) {
+                            Text("TrollStore 一键安装")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity).padding(.vertical, 11)
+                                .background(theme.blue).cornerRadius(8)
+                        }
+                    }
+
+                    Button(action: {
+                        if let u = URL(string: release.ipaUrl.isEmpty ? release.releaseUrl : release.ipaUrl) {
+                            openURL(u)
+                        }
+                    }) {
+                        Text("浏览器下载新版 IPA（自签覆盖保留数据）")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(theme.text1)
+                            .frame(maxWidth: .infinity).padding(.vertical, 10)
+                            .background(theme.fill2).cornerRadius(8)
+                    }
+
+                    Button(action: {
+                        UIPasteboard.general.string = release.altStoreSourceUrl
+                        copiedAltStore = true
+                    }) {
+                        Text(copiedAltStore ? "已复制 AltStore / SideStore 软件源链接 ✓" : "复制 AltStore / SideStore 订阅源链接")
+                            .font(.system(size: 12))
+                            .foregroundColor(theme.blue)
+                            .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    }
+                }
+                .padding(16)
+            }
+            .background(theme.canvas)
+            .navigationTitle("应用更新")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("稍后") { dismiss() } }
+            }
         }
     }
 }

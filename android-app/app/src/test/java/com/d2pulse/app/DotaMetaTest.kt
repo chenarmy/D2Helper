@@ -10,6 +10,21 @@ import org.junit.Test
 
 class DotaMetaTest {
     @Test
+    fun heroIconUrl_andSemVer_workCorrectly() {
+        assertEquals(
+            "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/nevermore.png",
+            DotaMeta.heroIconUrl(11)
+        )
+        assertEquals(
+            "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/kez.png",
+            DotaMeta.heroIconUrl(145)
+        )
+        assertTrue(DotaMeta.compareSemVer("1.2.0", "1.1.0") > 0)
+        assertTrue(DotaMeta.compareSemVer("1.10.0", "1.2.0") > 0)
+        assertEquals(0, DotaMeta.compareSemVer("v1.2.0", "1.2.0"))
+    }
+
+    @Test
     fun percentageFormatting_fixesFloatingPointDecimals() {
         assertEquals("53.7%", DotaMeta.fmtPct(53.699999999999996))
         assertEquals("50.0%", DotaMeta.fmtPct(50.00000000000001))

@@ -78,7 +78,8 @@ actor AiClient {
     func analyzeMatch(profile: LlmProfile, detail d: MatchDetail) async throws -> String {
         func fmtTeam(_ list: [MatchPlayerDetail]) -> String {
             list.map { p in
-                "- \(p.heroName)(\(p.name)): \(p.kills)/\(p.deaths)/\(p.assists), GPM \(p.gpm), 伤害 \(DotaMeta.fmt1(Double(p.heroDamage) / 1000.0))k, 出装: \(p.items.joined(separator: "/"))"
+                let dt = p.damageTaken.map { "\(DotaMeta.fmt1(Double($0) / 1000.0))k" } ?? "--"
+                return "- \(p.heroName)(\(p.name)): \(p.kills)/\(p.deaths)/\(p.assists), 经济 \(DotaMeta.fmt1(Double(p.netWorth) / 1000.0))k, GPM \(p.gpm), 补刀 \(p.lastHits)/\(p.denies), 输出 \(DotaMeta.fmt1(Double(p.heroDamage) / 1000.0))k(\(DotaMeta.fmtPct(p.dmgSharePct))), 承伤 \(dt), 推塔 \(DotaMeta.fmt1(Double(p.towerDamage) / 1000.0))k, 参战 \(DotaMeta.fmtPct(p.killParticipation)), 出装: \(p.items.joined(separator: "/"))"
             }.joined(separator: "\n")
         }
         let prompt = """

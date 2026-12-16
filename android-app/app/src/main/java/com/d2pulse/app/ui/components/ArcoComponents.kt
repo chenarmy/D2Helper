@@ -21,11 +21,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
 import com.d2pulse.app.model.RadarData
 import com.d2pulse.app.ui.theme.ArcoPalette
 import com.d2pulse.app.ui.theme.LocalArco
@@ -147,24 +149,43 @@ fun AvatarBadge(
 fun HeroTile(
     shortName: String,
     colorHex: Long,
+    iconUrl: String = "",
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier
-            .width(42.dp)
-            .height(28.dp)
-            .clip(RoundedCornerShape(5.dp))
-            .background(Color(colorHex)),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = shortName,
-            color = Color.White,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Clip
+    val tileMod = modifier
+        .width(46.dp)
+        .height(28.dp)
+        .clip(RoundedCornerShape(5.dp))
+        .background(Color(colorHex))
+
+    if (iconUrl.isNotBlank()) {
+        SubcomposeAsyncImage(
+            model = iconUrl,
+            contentDescription = shortName,
+            contentScale = ContentScale.Crop,
+            modifier = tileMod,
+            loading = {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(shortName, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            },
+            error = {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(shortName, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
         )
+    } else {
+        Box(modifier = tileMod, contentAlignment = Alignment.Center) {
+            Text(
+                text = shortName,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Clip
+            )
+        }
     }
 }
 

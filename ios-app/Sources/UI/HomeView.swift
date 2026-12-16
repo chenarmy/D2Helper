@@ -10,8 +10,11 @@ struct HomeView: View {
     @State private var searchResults: [SearchCandidate] = []
     @State private var searching = false
     @State private var activeFilter = "all"
+    @State private var socialTab = "FRIEND"
     @State private var accountCards: [BoundAccountCard] = []
     @State private var friends: [EnrichedRelation] = []
+    @State private var follows: [EnrichedRelation] = []
+    @State private var peers: [PeerStatItem] = []
     @State private var loading = false
 
     @State private var aiResult: String? = nil
@@ -20,7 +23,7 @@ struct HomeView: View {
     @State private var showAiSettings = false
 
     @State private var showBindSheet = false
-    @State private var showAddFriendSheet = false
+    @State private var addRelationType: String? = nil
     @State private var showRankSheet = false
     @State private var directPlayerId: String? = nil
 
@@ -124,45 +127,75 @@ struct HomeView: View {
                         Button(action: onSwitchToExplore) {
                             toolTile(title: "版本答案", sub: "高分局实时胜率", icon: "chart.line.uptrend.xyaxis", tone: "blue")
                         }
-                        Button(action: { showRankSheet = true }) {
-                            toolTile(title: "段位分数表", sub: "先锋至冠绝", icon: "star.fill", tone: "orange")
-                        }
-                        NavigationLink(value: AppNavDest.friends) {
-                            toolTile(title: "好友通讯录", sub: "\(store.data.relations.filter { $0.type == "FRIEND" }.count) 位好友", icon: "person.2.fill", tone: "green")
+                        NavigationLink(value: AppNavDest.social("FRIEND")) {
+                            toolTile(title: "社交中心", sub: "好友 / 关注 / 队友", icon: "person.2.fill", tone: "green")
                         }
                         NavigationLink(value: AppNavDest.blacklist) {
                             toolTile(title: "避坑黑名单", sub: "\(store.data.relations.filter { $0.type == "BLACKLIST" }.count) 条记录", icon: "shield.slash.fill", tone: "red")
                         }
+                        Button(action: { showRankSheet = true }) {
+                            toolTile(title: "段位分数表", sub: "先锋至冠绝", icon: "star.fill", tone: "orange")
+                        }
                     }
 
-                    // Friends Quick List
+                    // Separated Friends / Follows / Teammates Quick Card
                     ArcoCard(theme: theme) {
                         HStack {
-                            Text("好友战绩速查").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                            Text("好友 / 关注 / 队友").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
                             Spacer()
-                            Button("＋ 添加好友 ID") { showAddFriendSheet = true }
-                                .font(.system(size: 12)).foregroundColor(theme.blue)
+                            if socialTab == "PEERS" {
+                                NavigationLink(value: AppNavDest.social("PEERS")) {
+                                    Text("全部队友 ›").font(.system(size: 12)).foregroundColor(theme.blue)
+                                }
+                            } else {
+                                Button(socialTab == "FRIEND" ? "＋ 添加好友" : "＋ 关注 ID") {
+                                    addRelationType = socialTab
+                                }.font(.system(size: 12)).foregroundColor(theme.blue)
+                            }
                         }
-                        if friends.isEmpty {
-                            Text("输入好友 ID 即可一键添加并保存在本机")
-                                .font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 6)
+                        Picker("社交分类", selection: $socialTab) {
+                            Text("好友 (\(friends.count))").tag("FRIEND")
+                            Text("关注 (\(follows.count))").tag("FOLLOW")
+                            Text("队友 (\(peers.count))").tag("PEERS")
+                        }
+                        .pickerStyle(.segmented)
+
+                        if socialTab == "FRIEND" {
+                            if friends.isEmpty {
+                                Text("暂未添加开黑好友，可点右上角输入 ID 或去「队友」一键添加")
+                                    .font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 6)
+                            } else {
+                                ForEach(friends.prefix(5)) { fr in
+                                    socialQuickRow(id: fr.item.accountId, name: fr.personaName, badge: fr.rankShort, badgeTone: fr.rankTag, sub: fr.item.remark.isEmpty ? "ID \(fr.item.accountId)" : fr.item.remark)
+                                }
+                            }
+                        } else if socialTab == "FOLLOW" {
+                            if follows.isEmpty {
+                                Text("暂未关注大神或选手，进入任意玩家档案可一键关注")
+                                    .font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 6)
+                            } else {
+                                ForEach(follows.prefix(5)) { fl in
+                                    socialQuickRow(id: fl.item.accountId, name: fl.personaName, badge: fl.rankShort, badgeTone: fl.rankTag, sub: fl.item.remark.isEmpty ? "ID \(fl.item.accountId)" : fl.item.remark)
+                                }
+                            }
                         } else {
-                            ForEach(friends) { fr in
-                                NavigationLink(value: AppNavDest.player(fr.item.accountId)) {
-                                    HStack {
-                                        AvatarBadgeView(text: fr.personaName, size: 34, circle: true, theme: theme)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            HStack(spacing: 6) {
-                                                Text(fr.personaName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
-                                                ArcoTagView(text: fr.rankShort, tone: fr.rankTag, theme: theme)
+                            if peers.isEmpty {
+                                Text("绑定主号后自动同步最近一起玩过的历史队友")
+                                    .font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 6)
+                            } else {
+                                ForEach(peers.prefix(5)) { pr in
+                                    NavigationLink(value: AppNavDest.player(pr.accountId)) {
+                                        HStack {
+                                            AvatarBadgeView(text: pr.personaName, size: 34, circle: true, theme: theme)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(pr.personaName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
+                                                Text("同队 \(pr.withGames)局 (\(DotaMeta.fmtPct(pr.winRate)))").font(.system(size: 11)).foregroundColor(theme.text3)
                                             }
-                                            Text(fr.item.remark.isEmpty ? "ID \(fr.item.accountId)" : fr.item.remark)
-                                                .font(.system(size: 11)).foregroundColor(theme.text3)
+                                            Spacer()
+                                            ArcoTagView(text: DotaMeta.fmtPct(pr.winRate), tone: pr.winRate >= 50 ? "green" : "red", theme: theme)
                                         }
-                                        Spacer()
-                                        Text("查看 ›").font(.system(size: 12)).foregroundColor(theme.blue)
+                                        .padding(.vertical, 4)
                                     }
-                                    .padding(.vertical, 4)
                                 }
                             }
                         }
@@ -213,7 +246,7 @@ struct HomeView: View {
                 switch dest {
                 case .player(let id): PlayerView(accountId: id, client: client, aiClient: aiClient)
                 case .match(let mid): MatchDetailView(matchId: mid, client: client, aiClient: aiClient)
-                case .friends: RelationListView(type: "FRIEND", client: client)
+                case .social(let tab): SocialCenterView(initialTab: tab, client: client)
                 case .blacklist: RelationListView(type: "BLACKLIST", client: client)
                 case .aiSettings: AiSettingsView(aiClient: aiClient)
                 }
@@ -239,10 +272,12 @@ struct HomeView: View {
                     Task { await reloadDashboard() }
                 }
             }
-            .sheet(isPresented: $showAddFriendSheet) {
-                AddRelationSheet(type: "FRIEND", initialId: "", initialRemark: "") { id, rem in
-                    store.upsertRelation(accountId: id, type: "FRIEND", remark: rem, tag: "好友")
-                    Task { await reloadDashboard() }
+            .sheet(isPresented: Binding(get: { addRelationType != nil }, set: { if !$0 { addRelationType = nil } })) {
+                if let t = addRelationType {
+                    AddRelationSheet(type: t, initialId: "", initialRemark: "") { id, rem in
+                        store.upsertRelation(accountId: id, type: t, remark: rem, tag: t == "FOLLOW" ? "关注" : "好友")
+                        Task { await reloadDashboard() }
+                    }
                 }
             }
             .sheet(isPresented: $showRankSheet) { RankTableSheet(theme: theme) }
@@ -385,12 +420,37 @@ struct HomeView: View {
         }
     }
 
+    private func socialQuickRow(id: String, name: String, badge: String, badgeTone: String, sub: String) -> some View {
+        NavigationLink(value: AppNavDest.player(id)) {
+            HStack {
+                AvatarBadgeView(text: name, size: 34, circle: true, theme: theme)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(name).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
+                        ArcoTagView(text: badge, tone: badgeTone, theme: theme)
+                    }
+                    Text(sub).font(.system(size: 11)).foregroundColor(theme.text3)
+                }
+                Spacer()
+                Text("查看 ›").font(.system(size: 12)).foregroundColor(theme.blue)
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
     private func reloadDashboard() async {
         loading = true
         let s = store.data.settings
         accountCards = await client.loadBoundCards(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accounts: store.data.boundAccounts)
         let friendItems = store.data.relations.filter { $0.type == "FRIEND" }
+        let followItems = store.data.relations.filter { $0.type == "FOLLOW" }
         friends = await client.loadRelationsEnriched(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: friendItems)
+        follows = await client.loadRelationsEnriched(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: followItems)
+        if let pid = store.data.boundAccounts.first(where: { $0.isPrimary })?.accountId ?? store.data.boundAccounts.first?.accountId {
+            peers = (try? await client.loadPeers(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: pid)) ?? []
+        } else {
+            peers = []
+        }
         loading = false
     }
 }

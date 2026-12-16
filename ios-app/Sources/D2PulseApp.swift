@@ -3,7 +3,7 @@ import SwiftUI
 enum AppNavDest: Hashable {
     case player(String)
     case match(String)
-    case friends
+    case social(String) // "FRIEND" | "FOLLOW" | "PEERS"
     case blacklist
     case aiSettings
 }
@@ -12,8 +12,10 @@ enum AppNavDest: Hashable {
 struct D2PulseApp: App {
     @StateObject private var store = LocalStore()
     @State private var selectedTab = 0
+    @State private var pendingRelease: AppReleaseInfo? = nil
     private let client = OpenDotaClient()
     private let aiClient = AiClient()
+    private let updater = UpdateChecker()
 
     var body: some Scene {
         WindowGroup {
@@ -30,7 +32,7 @@ struct D2PulseApp: App {
                     }
                     .tag(1)
 
-                MineView(client: client, aiClient: aiClient)
+                MineView(client: client, aiClient: aiClient, updater: updater)
                     .tabItem {
                         Label("我的", systemImage: "person.fill")
                     }
@@ -39,6 +41,14 @@ struct D2PulseApp: App {
             .tint(store.data.settings.darkMode ? Color(hex: 0x3C7EFF) : Color(hex: 0x165DFF))
             .preferredColorScheme(store.data.settings.darkMode ? .dark : .light)
             .environmentObject(store)
+            .task {
+                if let info = await updater.checkLatest(), info.hasUpdate {
+                    pendingRelease = info
+                }
+            }
+            .sheet(item: $pendingRelease) { rel in
+                UpdateReleaseSheet(release: rel, theme: ArcoTheme(dark: store.data.settings.darkMode))
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package com.d2pulse.app.domain
 
 import com.d2pulse.app.model.MatchSummary
 import com.d2pulse.app.model.RadarData
+import com.d2pulse.app.model.RadarMetrics
 import com.d2pulse.app.model.RecentEvaluation
 import java.math.BigInteger
 import kotlin.math.max
@@ -180,6 +181,52 @@ object DotaMeta {
         603 to "迅疾跳", 604 to "秘奥跳", 609 to "魔晶", 610 to "大风杖", 939 to "鱼叉", 1097 to "圣斧"
     )
 
+    private val HERO_SLUG_MAP: Map<Int, String> = mapOf(
+        1 to "antimage", 2 to "axe", 3 to "bane", 4 to "bloodseeker", 5 to "crystal_maiden",
+        6 to "drow_ranger", 7 to "earthshaker", 8 to "juggernaut", 9 to "mirana", 10 to "morphling",
+        11 to "nevermore", 12 to "phantom_lancer", 13 to "puck", 14 to "pudge", 15 to "razor",
+        16 to "sand_king", 17 to "storm_spirit", 18 to "sven", 19 to "tiny", 20 to "vengefulspirit",
+        21 to "windrunner", 22 to "zuus", 23 to "kunkka", 25 to "lina", 26 to "lion",
+        27 to "shadow_shaman", 28 to "slardar", 29 to "tidehunter", 30 to "witch_doctor", 31 to "lich",
+        32 to "riki", 33 to "enigma", 34 to "tinker", 35 to "sniper", 36 to "necrolyte",
+        37 to "warlock", 38 to "beastmaster", 39 to "queenofpain", 40 to "venomancer", 41 to "faceless_void",
+        42 to "skeleton_king", 43 to "death_prophet", 44 to "phantom_assassin", 45 to "pugna", 46 to "templar_assassin",
+        47 to "viper", 48 to "luna", 49 to "dragon_knight", 50 to "dazzle", 51 to "rattletrap",
+        52 to "leshrac", 53 to "furion", 54 to "life_stealer", 55 to "dark_seer", 56 to "clinkz",
+        57 to "omniknight", 58 to "enchantress", 59 to "huskar", 60 to "night_stalker", 61 to "broodmother",
+        62 to "bounty_hunter", 63 to "weaver", 64 to "jakiro", 65 to "batrider", 66 to "chen",
+        67 to "spectre", 68 to "ancient_apparition", 69 to "doom_bringer", 70 to "ursa", 71 to "spirit_breaker",
+        72 to "gyrocopter", 73 to "alchemist", 74 to "invoker", 75 to "silencer", 76 to "obsidian_destroyer",
+        77 to "lycan", 78 to "brewmaster", 79 to "shadow_demon", 80 to "lone_druid", 81 to "chaos_knight",
+        82 to "meepo", 83 to "treant", 84 to "ogre_magi", 85 to "undying", 86 to "rubick",
+        87 to "disruptor", 88 to "nyx_assassin", 89 to "naga_siren", 90 to "keeper_of_the_light", 91 to "wisp",
+        92 to "visage", 93 to "slark", 94 to "medusa", 95 to "troll_warlord", 96 to "centaur",
+        97 to "magnataur", 98 to "shredder", 99 to "bristleback", 100 to "tusk", 101 to "skywrath_mage",
+        102 to "abaddon", 103 to "elder_titan", 104 to "legion_commander", 105 to "techies", 106 to "ember_spirit",
+        107 to "earth_spirit", 108 to "abyssal_underlord", 109 to "terrorblade", 110 to "phoenix", 111 to "oracle",
+        112 to "winter_wyvern", 113 to "arc_warden", 114 to "monkey_king", 119 to "dark_willow", 120 to "pangolier",
+        121 to "grimstroke", 123 to "hoodwink", 126 to "void_spirit", 128 to "snapfire", 129 to "mars",
+        131 to "ringmaster", 135 to "dawnbreaker", 136 to "marci", 137 to "primal_beast", 138 to "muerta",
+        145 to "kez", 150 to "bex", 155 to "largo"
+    )
+
+    fun heroIconUrl(heroId: Int): String {
+        val slug = HERO_SLUG_MAP[heroId] ?: return ""
+        return "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/$slug.png"
+    }
+
+    fun compareSemVer(remote: String, local: String): Int {
+        val r = remote.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
+        val l = local.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
+        val n = max(r.size, l.size)
+        for (i in 0 until n) {
+            val rv = r.getOrElse(i) { 0 }
+            val lv = l.getOrElse(i) { 0 }
+            if (rv != lv) return rv.compareTo(lv)
+        }
+        return 0
+    }
+
     fun getHero(heroId: Int, fallbackName: String? = null): HeroMeta {
         HERO_MAP[heroId]?.let { return it }
         val clean = (fallbackName ?: "英雄#$heroId").removePrefix("npc_dota_hero_")
@@ -277,7 +324,15 @@ object DotaMeta {
 
         return RadarData(
             labels = listOf("综合", "发育", "KDA", "推进", "生存", "输出"),
-            values = listOf(round1(overall), round1(farm), round1(kda), round1(push), round1(survival), round1(damage))
+            values = listOf(round1(overall), round1(farm), round1(kda), round1(push), round1(survival), round1(damage)),
+            metrics = RadarMetrics(
+                avgGpm = avgGpm.roundToInt(),
+                avgXpm = avgXpm.roundToInt(),
+                avgKda = round1(kdaVal),
+                avgDeaths = round1(avgDeaths),
+                avgHeroDmg = avgHeroDmg.roundToInt(),
+                avgTowerDmg = avgTowerDmg.roundToInt()
+            )
         )
     }
 
