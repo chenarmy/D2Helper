@@ -1,0 +1,31 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view class="a-card">
+    <view class="a-card-head">
+      <view class="a-card-title">
+        <text>版本英雄胜率榜</text>
+        <text class="a-tag a-tag-blue">超凡 / 冠绝</text>
+      </view>
+    </view>
+
+    <view class="a-segmented" style="margin-bottom:20rpx;">
+      <view class="a-seg-item {{role === 'all' ? 'active' : ''}}" data-role="all" bindtap="onRoleTap">全部</view>
+      <view class="a-seg-item {{role === 'core' ? 'active' : ''}}" data-role="core" bindtap="onRoleTap">核心</view>
+      <view class="a-seg-item {{role === 'support' ? 'active' : ''}}" data-role="support" bindtap="onRoleTap">辅助</view>
+    </view>
+
+    <view wx:if="{{loading}}" class="empty-box">正在获取最新高分局统计...</view>
+    <block wx:else>
+      <view class="meta-row" wx:for="{{heroes}}" wx:key="heroId">
+        <view class="row-center">
+          <text class="rank-no {{index < 3 ? 'top' : ''}}">{{index + 1}}</text>
+          <view class="hero-tile" style="background:{{item.bg}}">{{item.short}}</view>
+          <view>
+            <view style="font-weight:600;">{{item.name}}</view>
+            <view class="text-sub">{{item.role}} · 样本 {{item.picks}} 场</view>
+          </view>
+        </view>
+        <text class="{{item.winRate >= 50 ? 'win-text' : 'loss-text'}}" style="font-size:28rpx;font-weight:700;">{{item.winRate}}%</text>
+      </view>
+    </block>
+  </view>
+</view>

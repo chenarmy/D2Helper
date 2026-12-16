@@ -1,0 +1,16 @@
+{
+  "description": "D2Pulse - Arco Design 纯净版 Dota 2 战绩微信小程序",
+  "packOptions": { "ignore": [] },
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true
+  },
+  "compileType": "miniprogram",
+  "libVersion": "3.5.0",
+  "appid": "touristappid",
+  "projectname": "D2Pulse-MiniProgram",
+  "condition": {}
+}

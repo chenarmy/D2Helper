@@ -1,0 +1,49 @@
+.score-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28rpx;
+  margin: 12rpx 0;
+}
+.score-num { font-size: 46rpx; font-weight: 800; }
+.team-bar {
+  display: flex;
+  justify-content: space-between;
+  padding: 12rpx 18rpx;
+  border-radius: 10rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  margin-bottom: 12rpx;
+}
+.team-bar.rad { background: var(--green-1); color: var(--green-6); }
+.team-bar.dire { background: var(--red-1); color: var(--red-6); }
+.dp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid var(--border-1);
+}
+.dp-row:last-child { border-bottom: none; }
+.p-name { font-size: 25rpx; font-weight: 600; color: var(--text-1); }
+.p-anon { font-size: 25rpx; color: var(--text-3); }
+.item-tags { display: flex; flex-wrap: wrap; gap: 6rpx; margin-top: 8rpx; }
+.it-chip {
+  font-size: 18rpx;
+  padding: 2rpx 8rpx;
+  border-radius: 6rpx;
+  background: var(--fill-2);
+  color: var(--text-2);
+}
+.dmg-track {
+  height: 8rpx;
+  background: var(--fill-2);
+  border-radius: 999rpx;
+  overflow: hidden;
+  margin-top: 6rpx;
+}
+.dmg-fill {
+  height: 100%;
+  background: var(--arcoblue-6);
+}

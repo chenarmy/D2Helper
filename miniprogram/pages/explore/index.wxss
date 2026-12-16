@@ -1,0 +1,15 @@
+.meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid var(--border-1);
+}
+.meta-row:last-child { border-bottom: none; }
+.rank-no {
+  width: 36rpx;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--text-3);
+}
+.rank-no.top { color: var(--arcoblue-6); }

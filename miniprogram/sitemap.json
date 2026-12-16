@@ -1,0 +1,4 @@
+{
+  "desc": "D2Pulse sitemap",
+  "rules": [{ "action": "allow", "page": "*" }]
+}

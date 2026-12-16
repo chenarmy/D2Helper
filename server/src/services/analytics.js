@@ -1,0 +1,194 @@
+import { decodeRankTier, formatDuration, formatRelativeTime, getHeroMeta, getItemShortName } from '../constants/dotaMeta.js';
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function round1(v) {
+  return Math.round(v * 10) / 10;
+}
+
+export function isMatchWin(m) {
+  const isRadiant = Number(m.player_slot) < 128;
+  return isRadiant ? Boolean(m.radiant_win) : !Boolean(m.radiant_win);
+}
+
+export function formatMatchSummary(m) {
+  const win = isMatchWin(m);
+  const k = Number(m.kills) || 0;
+  const d = Number(m.deaths) || 0;
+  const a = Number(m.assists) || 0;
+  const kdaNum = (k + a) / Math.max(d, 1);
+  const hero = getHeroMeta(m.hero_id);
+  const avgRank = decodeRankTier(m.average_rank);
+  const partySize = Number(m.party_size) || 1;
+  const party = partySize <= 1 ? '单排' : `${partySize}人开黑`;
+  const mvp = win && kdaNum >= 6.5 && (k + a) >= 16;
+
+  return {
+    matchId: String(m.match_id),
+    win,
+    heroId: hero.heroId,
+    heroName: hero.name,
+    heroShort: hero.short,
+    heroBg: hero.bg,
+    kills: k,
+    deaths: d,
+    assists: a,
+    kda: kdaNum.toFixed(1),
+    kdaNum: round1(kdaNum),
+    duration: formatDuration(m.duration),
+    durationSec: Number(m.duration) || 0,
+    startTime: Number(m.start_time) || 0,
+    ago: formatRelativeTime(m.start_time),
+    party,
+    partySize,
+    avgRankShort: avgRank.rankShort === '未定级' ? '-' : avgRank.rankShort,
+    lobbyType: m.lobby_type,
+    gameMode: m.game_mode,
+    mvp
+  };
+}
+
+/**
+ * Compute 6-axis radar scores (0..100) from OpenDota `/players/{id}/totals`
+ * Axes: [综合, 发育, KDA, 推进, 生存, 输出]
+ */
+export function computeRadarFromTotals(totals = [], winRatePct = 50) {
+  const map = {};
+  for (const row of totals) {
+    if (row && row.field) {
+      map[row.field] = row.n > 0 ? row.sum / row.n : 0;
+    }
+  }
+  const avgGpm = map.gold_per_min || 420;
+  const avgXpm = map.xp_per_min || 500;
+  const avgKills = map.kills || 6;
+  const avgDeaths = map.deaths || 7;
+  const avgAssists = map.assists || 12;
+  const avgHeroDmg = map.hero_damage || 16000;
+  const avgTowerDmg = map.tower_damage || 1600;
+  const avgDurMin = Math.max(15, (map.duration || 2100) / 60);
+
+  const farm = clamp((avgGpm / 680) * 60 + (avgXpm / 760) * 40, 12, 99);
+  const kdaVal = (avgKills + avgAssists) / Math.max(avgDeaths, 1);
+  const kda = clamp((kdaVal / 5.5) * 92, 12, 99);
+  const push = clamp((avgTowerDmg / 4200) * 95, 10, 99);
+  const survival = clamp(100 - avgDeaths * 7.8, 12, 96);
+  const dmgPerMin = avgHeroDmg / avgDurMin;
+  const damage = clamp((dmgPerMin / 760) * 95, 12, 99);
+  const wrBonus = clamp((winRatePct - 50) * 0.7, -12, 14);
+  const overall = clamp((farm + kda + push + survival + damage) / 5 + wrBonus, 12, 99);
+
+  return {
+    labels: ['综合', '发育', 'KDA', '推进', '生存', '输出'],
+    values: [round1(overall), round1(farm), round1(kda), round1(push), round1(survival), round1(damage)],
+    metrics: {
+      avgGpm: Math.round(avgGpm),
+      avgXpm: Math.round(avgXpm),
+      avgKda: round1(kdaVal),
+      avgDeaths: round1(avgDeaths),
+      avgHeroDmg: Math.round(avgHeroDmg),
+      avgTowerDmg: Math.round(avgTowerDmg)
+    }
+  };
+}
+
+/**
+ * Compute recent 20-match rating (1.0 - 5.0) and fun concise Chinese summary
+ */
+export function computeRecentEvaluation(matches = []) {
+  if (!matches.length) {
+    return { rating: 0, stars: 0, kda: '0.0', wins: 0, losses: 0, comment: '暂无近期公开对局' };
+  }
+  let wins = 0;
+  let totalK = 0, totalD = 0, totalA = 0;
+  let streak = 0;
+  const firstWin = matches[0].win;
+  for (let i = 0; i < matches.length; i++) {
+    const m = matches[i];
+    if (m.win) wins++;
+    totalK += m.kills;
+    totalD += m.deaths;
+    totalA += m.assists;
+    if (i === streak && m.win === firstWin) streak++;
+  }
+  const losses = matches.length - wins;
+  const wr = wins / matches.length;
+  const avgKda = (totalK + totalA) / Math.max(totalD, 1);
+  const avgDeaths = totalD / matches.length;
+
+  const rawScore = 1.6 + wr * 2.1 + Math.min(avgKda, 5.5) * 0.28 - Math.max(0, avgDeaths - 7.5) * 0.14;
+  const rating = round1(clamp(rawScore, 1.0, 5.0));
+  const stars = Math.round(rating);
+
+  let comment = '发挥平稳，保持节奏稳步上分';
+  if (firstWin && streak >= 4) comment = `${streak} 连胜火热手感，今天必上大分`;
+  else if (!firstWin && streak >= 4) comment = `遭遇 ${streak} 连败，建议歇一局调整状态`;
+  else if (avgDeaths >= 9.5 && wr < 0.5) comment = '阵亡偏多，注意团战站位与视野';
+  else if (avgKda >= 4.2 && wr >= 0.55) comment = '高效输出与参战，大腿级发挥';
+  else if (wr >= 0.6) comment = '近期胜率亮眼，团队核心节奏点';
+  else if (wr <= 0.35) comment = '近期局势偏逆风，多与队友沟通联动';
+
+  return {
+    rating,
+    stars,
+    kda: avgKda.toFixed(1),
+    wins,
+    losses,
+    streak: { type: firstWin ? 'win' : 'loss', count: streak },
+    comment
+  };
+}
+
+export function formatMatchDetail(raw) {
+  const players = Array.isArray(raw.players) ? raw.players : [];
+  const mapPlayer = (p) => {
+    const hero = getHeroMeta(p.hero_id);
+    const rawItems = [p.item_0, p.item_1, p.item_2, p.item_3, p.item_4, p.item_5]
+      .map(getItemShortName)
+      .filter(Boolean);
+    if (p.aghanims_scepter) rawItems.push('A杖');
+    if (p.aghanims_shard) rawItems.push('魔晶');
+
+    const accountId = p.account_id ? String(p.account_id) : null;
+    return {
+      accountId,
+      isPublic: Boolean(accountId),
+      name: p.personaname || (accountId ? `玩家 ${accountId}` : '匿名玩家'),
+      rankShort: decodeRankTier(p.rank_tier).rankShort,
+      heroId: hero.heroId,
+      heroName: hero.name,
+      heroShort: hero.short,
+      heroBg: hero.bg,
+      level: p.level || 1,
+      kills: p.kills || 0,
+      deaths: p.deaths || 0,
+      assists: p.assists || 0,
+      gpm: p.gold_per_min || 0,
+      xpm: p.xp_per_min || 0,
+      heroDamage: p.hero_damage || 0,
+      towerDamage: p.tower_damage || 0,
+      lastHits: p.last_hits || 0,
+      items: rawItems.slice(0, 6)
+    };
+  };
+
+  const radiant = players.filter(p => Number(p.player_slot) < 128).map(mapPlayer);
+  const dire = players.filter(p => Number(p.player_slot) >= 128).map(mapPlayer);
+  const lobbyLabel = raw.lobby_type === 7 ? '天梯匹配' : (raw.game_mode === 23 ? '加速模式' : '普通对局');
+
+  return {
+    matchId: String(raw.match_id),
+    radiantWin: Boolean(raw.radiant_win),
+    radiantScore: raw.radiant_score ?? radiant.reduce((s, p) => s + p.kills, 0),
+    direScore: raw.dire_score ?? dire.reduce((s, p) => s + p.kills, 0),
+    duration: formatDuration(raw.duration),
+    durationSec: Number(raw.duration) || 0,
+    ago: formatRelativeTime(raw.start_time),
+    startTime: Number(raw.start_time) || 0,
+    mode: lobbyLabel,
+    radiant,
+    dire
+  };
+}

@@ -1,0 +1,17 @@
+.acct-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid var(--border-1);
+}
+.acct-row:last-child { border-bottom: none; }
+.menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid var(--border-1);
+  font-size: 26rpx;
+}
+.menu-row:last-child { border-bottom: none; }

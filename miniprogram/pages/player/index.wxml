@@ -1,0 +1,232 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view wx:if="{{loading && !overview}}" class="a-card empty-box">正在从 OpenDota 获取实时数据...</view>
+
+  <block wx:elif="{{overview}}">
+    <!-- Unexposed Private Data State -->
+    <view wx:if="{{!overview.isPublic}}" class="a-card">
+      <view class="row-between">
+        <view class="row-center">
+          <view class="a-avatar">
+            <image wx:if="{{overview.profile.avatarUrl}}" src="{{overview.profile.avatarUrl}}" mode="aspectFill" />
+            <text wx:else>隐</text>
+          </view>
+          <view>
+            <view style="font-size:30rpx;font-weight:700;">{{overview.profile.personaName}}</view>
+            <view class="text-sub">ID: {{overview.accountId}}</view>
+          </view>
+        </view>
+        <text class="a-tag a-tag-orange">未公开数据</text>
+      </view>
+      <view class="empty-box" style="line-height:1.7;">
+        该玩家暂未在 Dota 2「设置 → 社交」中开启公开比赛数据。
+      </view>
+      <view class="row-center" style="gap:16rpx;">
+        <view class="a-btn a-btn-primary" style="flex:1;" bindtap="onRefresh">↻ 尝试刷新</view>
+        <view class="a-btn a-btn-secondary" style="flex:1;" bindtap="onToggleFriend">
+          {{overview.relation.friend ? '移出好友' : '加为好友'}}
+        </view>
+      </view>
+    </view>
+
+    <!-- Public Player Profile -->
+    <block wx:else>
+      <view class="a-card">
+        <view class="row-between" style="margin-bottom:20rpx;">
+          <view class="row-center" style="flex:1;min-width:0;">
+            <view class="a-avatar" style="width:84rpx;height:84rpx;">
+              <image wx:if="{{overview.profile.avatarUrl}}" src="{{overview.profile.avatarUrl}}" mode="aspectFill" />
+              <text wx:else>D2</text>
+            </view>
+            <view style="min-width:0;">
+              <view class="row-center" style="gap:10rpx;">
+                <text style="font-size:30rpx;font-weight:700;">{{overview.profile.personaName}}</text>
+                <text class="a-tag a-tag-blue">{{overview.profile.rankShort}}</text>
+              </view>
+              <view class="text-sub" bindtap="onCopyId">ID: {{overview.accountId}} · 点击复制</view>
+            </view>
+          </view>
+
+          <view wx:if="{{overview.relation.isBound}}" class="a-btn a-btn-secondary" bindtap="onRefresh">↻ 刷新</view>
+          <view wx:else class="a-btn {{overview.relation.friend ? 'a-btn-blue-soft' : 'a-btn-primary'}}" bindtap="onToggleFriend">
+            {{overview.relation.friend ? '✓ 好友' : '＋ 好友'}}
+          </view>
+        </view>
+
+        <!-- Mode Segmented Control -->
+        <view class="a-segmented" style="margin-bottom:20rpx;">
+          <view class="a-seg-item {{mode === 'ranked' ? 'active' : ''}}" data-mode="ranked" bindtap="onModeTap">天梯</view>
+          <view class="a-seg-item {{mode === 'normal' ? 'active' : ''}}" data-mode="normal" bindtap="onModeTap">匹配</view>
+          <view class="a-seg-item {{mode === 'turbo' ? 'active' : ''}}" data-mode="turbo" bindtap="onModeTap">加速</view>
+          <view class="a-seg-item {{mode === 'league' ? 'active' : ''}}" data-mode="league" bindtap="onModeTap">联赛</view>
+        </view>
+
+        <!-- 4-Stat KPI Strip -->
+        <view class="stat-grid-4">
+          <view bindtap="onEditMmr">
+            <view class="stat-lbl">天梯分 {{overview.relation.isBound ? '✎' : ''}}</view>
+            <view class="stat-val blue-text">{{overview.profile.displayMmr || '--'}}</view>
+          </view>
+          <view>
+            <view class="stat-lbl">场次</view>
+            <view class="stat-val">{{overview.stats.total}}</view>
+          </view>
+          <view>
+            <view class="stat-lbl">胜率</view>
+            <view class="stat-val {{overview.stats.winRate >= 50 ? 'win-text' : 'loss-text'}}">{{overview.stats.winRate}}%</view>
+          </view>
+          <view>
+            <view class="stat-lbl">近20 KDA</view>
+            <view class="stat-val">{{overview.evaluation.kda}}</view>
+          </view>
+        </view>
+
+        <!-- Co-op Peer Alert -->
+        <view wx:if="{{overview.peerWithMe}}" class="peer-alert">
+          <text>与我的主号同队开黑 {{overview.peerWithMe.total}} 场</text>
+          <text style="font-weight:700;">{{overview.peerWithMe.wins}}胜 {{overview.peerWithMe.losses}}负 ({{overview.peerWithMe.winRate}}%)</text>
+        </view>
+
+        <!-- Secondary Actions -->
+        <view class="row-center" style="margin-top:18rpx;gap:14rpx;">
+          <block wx:if="{{overview.relation.isBound}}">
+            <view class="a-btn a-btn-outline" style="flex:1;" bindtap="onEditMmr">手动记录天梯分</view>
+          </block>
+          <block wx:else>
+            <view class="a-btn {{overview.relation.blacklist ? 'a-btn-danger-soft' : 'a-btn-outline'}}" style="flex:1;" bindtap="onToggleBlacklist">
+              {{overview.relation.blacklist ? '已在黑名单' : '加入黑名单'}}
+            </view>
+            <view class="a-btn a-btn-outline" style="flex:1;" bindtap="onBindCurrent">绑定为我的号</view>
+          </block>
+        </view>
+      </view>
+
+      <!-- Recent 20 Matches Matrix -->
+      <view class="a-card">
+        <view class="row-between">
+          <view class="a-card-title">
+            <text>近 20 场走势</text>
+            <text class="a-tag a-tag-green">{{overview.evaluation.wins}}胜</text>
+            <text class="a-tag a-tag-red">{{overview.evaluation.losses}}负</text>
+          </view>
+          <text class="a-tag a-tag-orange">评分 {{overview.evaluation.rating}} / 5</text>
+        </view>
+        <view class="text-sub" style="margin-top:8rpx;">{{overview.evaluation.comment}}</view>
+        <view class="form-matrix">
+          <view
+            wx:for="{{overview.matches}}"
+            wx:key="matchId"
+            class="form-cell {{item.win ? 'w' : 'l'}} {{item.mvp ? 'mvp' : ''}}"
+            data-id="{{item.matchId}}"
+            bindtap="goMatchDetail"
+          >
+            {{item.mvp ? '★' : (item.win ? 'W' : 'L')}}
+          </view>
+        </view>
+      </view>
+
+      <!-- Arco Sub-Tabs: Matches / Radar / Heroes / Peers -->
+      <view class="a-card">
+        <view class="a-tabs">
+          <view class="a-tab {{subTab === 'matches' ? 'active' : ''}}" data-tab="matches" bindtap="onSubTabTap">最近对局</view>
+          <view class="a-tab {{subTab === 'radar' ? 'active' : ''}}" data-tab="radar" bindtap="onSubTabTap">能力模型</view>
+          <view class="a-tab {{subTab === 'heroes' ? 'active' : ''}}" data-tab="heroes" bindtap="onSubTabTap">擅长英雄</view>
+          <view class="a-tab {{subTab === 'peers' ? 'active' : ''}}" data-tab="peers" bindtap="onSubTabTap">开黑战友</view>
+        </view>
+
+        <!-- Tab 1: Matches -->
+        <block wx:if="{{subTab === 'matches'}}">
+          <view
+            wx:for="{{overview.matches}}"
+            wx:key="matchId"
+            class="m-row {{item.win ? 'win' : 'loss'}}"
+            data-id="{{item.matchId}}"
+            bindtap="goMatchDetail"
+          >
+            <view class="row-center">
+              <view class="hero-tile" style="background:{{item.heroBg}}">{{item.heroShort}}</view>
+              <view>
+                <view class="row-center" style="gap:8rpx;">
+                  <text style="font-weight:600;">{{item.heroName}}</text>
+                  <text class="a-tag {{item.win ? 'a-tag-green' : 'a-tag-red'}}">{{item.win ? '胜' : '负'}}</text>
+                </view>
+                <view class="text-sub">{{item.ago}} · {{item.party}} · {{item.avgRankShort}}</view>
+              </view>
+            </view>
+            <view style="text-align:right;">
+              <view style="font-weight:700;">{{item.kills}} / {{item.deaths}} / {{item.assists}}</view>
+              <view class="text-sub">KDA {{item.kda}} · {{item.duration}}</view>
+            </view>
+          </view>
+          <view wx:if="{{overview.matches.length === 0}}" class="empty-box">该模式下暂无近期对局</view>
+        </block>
+
+        <!-- Tab 2: Six-Axis Radar -->
+        <block wx:elif="{{subTab === 'radar'}}">
+          <view class="a-segmented" style="margin-bottom:20rpx;">
+            <view class="a-seg-item {{radarRange === '20' ? 'active' : ''}}" data-range="20" bindtap="onRadarRangeTap">近20场</view>
+            <view class="a-seg-item {{radarRange === '100' ? 'active' : ''}}" data-range="100" bindtap="onRadarRangeTap">近100场</view>
+            <view class="a-seg-item {{radarRange === 'all' ? 'active' : ''}}" data-range="all" bindtap="onRadarRangeTap">生涯</view>
+          </view>
+          <view style="display:flex;justify-content:center;">
+            <canvas type="2d" id="radarCanvas" style="width:300px;height:220px;"></canvas>
+          </view>
+          <view wx:if="{{radar}}" class="radar-bars">
+            <view wx:for="{{radar.items}}" wx:key="label" class="r-bar-item">
+              <view class="row-between" style="font-size:22rpx;">
+                <text class="text-sub">{{item.label}}</text>
+                <text style="font-weight:700;">{{item.val}}</text>
+              </view>
+              <view class="bar-track"><view class="bar-fill" style="width:{{item.val}}%;"></view></view>
+            </view>
+          </view>
+        </block>
+
+        <!-- Tab 3: Heroes -->
+        <block wx:elif="{{subTab === 'heroes'}}">
+          <view wx:if="{{heroesLoading}}" class="empty-box">加载英雄池...</view>
+          <block wx:else>
+            <view class="hero-row" wx:for="{{heroes}}" wx:key="heroId">
+              <view class="hero-tile" style="background:{{item.bg}}">{{item.short}}</view>
+              <view style="flex:1;">
+                <view class="row-between">
+                  <text style="font-weight:600;">{{item.name}}</text>
+                  <text class="text-sub">{{item.win}}胜 / {{item.games}}场</text>
+                </view>
+                <view class="bar-track">
+                  <view class="bar-fill {{item.winRate >= 52 ? 'green' : ''}}" style="width:{{item.barPct}}%;"></view>
+                </view>
+              </view>
+              <text class="{{item.winRate >= 50 ? 'win-text' : 'loss-text'}}" style="width:92rpx;text-align:right;font-weight:700;">{{item.winRate}}%</text>
+            </view>
+          </block>
+        </block>
+
+        <!-- Tab 4: Peers -->
+        <block wx:else>
+          <view wx:if="{{peersLoading}}" class="empty-box">加载开黑战友...</view>
+          <block wx:else>
+            <view
+              class="peer-row"
+              wx:for="{{peers}}"
+              wx:key="accountId"
+              data-id="{{item.accountId}}"
+              bindtap="goOtherPlayer"
+            >
+              <view class="row-center">
+                <view class="a-avatar circle">
+                  <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
+                  <text wx:else>友</text>
+                </view>
+                <view>
+                  <view style="font-weight:600;">{{item.personaName}}</view>
+                  <view class="text-sub">同场 {{item.withGames}} 局 · {{item.withWins}} 胜</view>
+                </view>
+              </view>
+              <text class="a-tag {{item.winRate >= 50 ? 'a-tag-green' : 'a-tag-red'}}">{{item.winRate}}%</text>
+            </view>
+          </block>
+        </block>
+      </view>
+    </block>
+  </block>
+</view>

@@ -1,0 +1,28 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view class="a-card">
+    <view class="a-card-head">
+      <text class="a-card-title">好友列表 ({{list.length}})</text>
+      <view class="a-btn a-btn-primary" bindtap="onAdd">＋ 添加好友 ID</view>
+    </view>
+
+    <block wx:if="{{list.length > 0}}">
+      <view class="f-row" wx:for="{{list}}" wx:key="accountId">
+        <view class="row-center" style="flex:1;" data-id="{{item.accountId}}" bindtap="goPlayer">
+          <view class="a-avatar circle">
+            <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
+            <text wx:else>友</text>
+          </view>
+          <view>
+            <view class="row-center" style="gap:10rpx;">
+              <text style="font-weight:600;">{{item.personaName}}</text>
+              <text class="a-tag a-tag-blue">{{item.rankShort}}</text>
+            </view>
+            <view class="text-sub">{{item.remark || ('ID ' + item.accountId)}}</view>
+          </view>
+        </view>
+        <view class="a-btn a-btn-outline" data-id="{{item.accountId}}" bindtap="onRemove">移除</view>
+      </view>
+    </block>
+    <view wx:else class="empty-box">暂无好友，点击右上角输入对方 Dota 2 ID 即可追踪</view>
+  </view>
+</view>

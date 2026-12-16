@@ -1,0 +1,89 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view wx:if="{{loading || !detail}}" class="a-card empty-box">加载 10 人对局战报...</view>
+
+  <block wx:else>
+    <view class="a-card" style="text-align:center;">
+      <view class="row-center" style="justify-content:center;gap:12rpx;margin-bottom:12rpx;">
+        <text class="a-tag a-tag-gray">{{detail.mode}}</text>
+        <text class="a-tag a-tag-gray">{{detail.ago}}</text>
+      </view>
+      <view class="{{detail.radiantWin ? 'win-text' : 'loss-text'}}" style="font-size:34rpx;font-weight:700;">
+        {{detail.radiantWin ? '天辉胜利' : '夜魇胜利'}}
+      </view>
+      <view class="score-line">
+        <text class="win-text score-num">{{detail.radiantScore}}</text>
+        <text class="text-sub">{{detail.duration}}</text>
+        <text class="loss-text score-num">{{detail.direScore}}</text>
+      </view>
+      <view class="text-sub" bindtap="onCopyMatchId">Match ID: {{detail.matchId}}（点击复制）· 点击公开玩家查档案</view>
+    </view>
+
+    <!-- Radiant -->
+    <view class="a-card">
+      <view class="team-bar rad">
+        <text>天辉方 Radiant</text>
+        <text>{{detail.radiantWin ? '胜利' : '失败'}}</text>
+      </view>
+      <view
+        class="dp-row"
+        wx:for="{{detail.radiant}}"
+        wx:key="index"
+        data-id="{{item.accountId}}"
+        data-pub="{{item.isPublic}}"
+        bindtap="onPlayerTap"
+      >
+        <view class="row-center" style="flex:1;min-width:0;">
+          <view class="hero-tile" style="background:{{item.heroBg}}">{{item.heroShort}}</view>
+          <view style="flex:1;min-width:0;">
+            <view class="row-center" style="gap:8rpx;">
+              <text class="{{item.isPublic ? 'p-name' : 'p-anon'}}">{{item.name}}</text>
+              <text wx:if="{{item.isPublic}}" class="a-tag a-tag-blue">查档案 ›</text>
+            </view>
+            <view class="item-tags">
+              <text wx:for="{{item.items}}" wx:for-item="it" wx:key="*this" class="it-chip">{{it}}</text>
+            </view>
+          </view>
+        </view>
+        <view style="width:150rpx;text-align:right;">
+          <view style="font-weight:700;">{{item.kills}}/{{item.deaths}}/{{item.assists}}</view>
+          <view class="text-sub">GPM {{item.gpm}} · {{item.dmgK}}k</view>
+          <view class="dmg-track"><view class="dmg-fill" style="width:{{item.dmgPct}}%;"></view></view>
+        </view>
+      </view>
+    </view>
+
+    <!-- Dire -->
+    <view class="a-card">
+      <view class="team-bar dire">
+        <text>夜魇方 Dire</text>
+        <text>{{!detail.radiantWin ? '胜利' : '失败'}}</text>
+      </view>
+      <view
+        class="dp-row"
+        wx:for="{{detail.dire}}"
+        wx:key="index"
+        data-id="{{item.accountId}}"
+        data-pub="{{item.isPublic}}"
+        bindtap="onPlayerTap"
+      >
+        <view class="row-center" style="flex:1;min-width:0;">
+          <view class="hero-tile" style="background:{{item.heroBg}}">{{item.heroShort}}</view>
+          <view style="flex:1;min-width:0;">
+            <view class="row-center" style="gap:8rpx;">
+              <text class="{{item.isPublic ? 'p-name' : 'p-anon'}}">{{item.name}}</text>
+              <text wx:if="{{item.isPublic}}" class="a-tag a-tag-blue">查档案 ›</text>
+            </view>
+            <view class="item-tags">
+              <text wx:for="{{item.items}}" wx:for-item="it" wx:key="*this" class="it-chip">{{it}}</text>
+            </view>
+          </view>
+        </view>
+        <view style="width:150rpx;text-align:right;">
+          <view style="font-weight:700;">{{item.kills}}/{{item.deaths}}/{{item.assists}}</view>
+          <view class="text-sub">GPM {{item.gpm}} · {{item.dmgK}}k</view>
+          <view class="dmg-track"><view class="dmg-fill" style="width:{{item.dmgPct}}%;"></view></view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

@@ -1,0 +1,2237 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>D2Pulse · 基于 Arco Design 的 Dota 2 战绩小程序原型</title>
+<style>
+  /* ================= Arco Design System Tokens ================= */
+  :root, [data-theme="light"] {
+    --arcoblue-6: #165DFF;
+    --arcoblue-5: #4080FF;
+    --arcoblue-1: #E8F3FF;
+    --arcoblue-2: #BEDAFF;
+    --green-6: #00B42A;
+    --green-1: #E8FFEA;
+    --red-6: #F53F3F;
+    --red-1: #FFECE8;
+    --orange-6: #FF7D00;
+    --orange-1: #FFF7E8;
+    --purple-6: #722ED1;
+    --purple-1: #F5E8FF;
+
+    --color-bg-canvas: #F2F3F5;
+    --color-bg-card: #FFFFFF;
+    --color-bg-popup: #FFFFFF;
+    --color-fill-1: #F7F8FA;
+    --color-fill-2: #F2F3F5;
+    --color-fill-3: #E5E6EB;
+    --color-border-1: #F2F3F5;
+    --color-border-2: #E5E6EB;
+    --color-border-3: #C9CDD4;
+
+    --color-text-1: #1D2129;
+    --color-text-2: #4E5969;
+    --color-text-3: #86909C;
+    --color-text-4: #C9CDD4;
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03);
+    --shadow-popup: 0 8px 24px rgba(29, 33, 41, 0.12);
+    --radar-grid: #E5E6EB;
+    --radar-fill: rgba(22, 93, 255, 0.18);
+    --radar-stroke: #165DFF;
+  }
+
+  [data-theme="dark"] {
+    --arcoblue-6: #3C7EFF;
+    --arcoblue-5: #5E96FF;
+    --arcoblue-1: rgba(60, 126, 255, 0.16);
+    --arcoblue-2: rgba(60, 126, 255, 0.34);
+    --green-6: #23C343;
+    --green-1: rgba(35, 195, 67, 0.16);
+    --red-6: #F76560;
+    --red-1: rgba(247, 101, 96, 0.16);
+    --orange-6: #FF9A2E;
+    --orange-1: rgba(255, 154, 46, 0.16);
+    --purple-6: #A871E3;
+    --purple-1: rgba(168, 113, 227, 0.16);
+
+    --color-bg-canvas: #17171A;
+    --color-bg-card: #232324;
+    --color-bg-popup: #2A2A2C;
+    --color-fill-1: #2A2A2C;
+    --color-fill-2: #313134;
+    --color-fill-3: #3D3D41;
+    --color-border-1: #2B2B2E;
+    --color-border-2: #333336;
+    --color-border-3: #48484D;
+
+    --color-text-1: rgba(255, 255, 255, 0.92);
+    --color-text-2: rgba(255, 255, 255, 0.70);
+    --color-text-3: rgba(255, 255, 255, 0.48);
+    --color-text-4: rgba(255, 255, 255, 0.28);
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow-popup: 0 10px 28px rgba(0, 0, 0, 0.45);
+    --radar-grid: #3A3A3E;
+    --radar-fill: rgba(60, 126, 255, 0.24);
+    --radar-stroke: #5E96FF;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: #0F1117;
+    color: var(--color-text-1);
+    min-height: 100vh;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Desktop Stage */
+  .stage {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 36px;
+    padding: 24px 20px;
+    background:
+      radial-gradient(circle at 16% 18%, rgba(22, 93, 255, 0.22), transparent 40%),
+      radial-gradient(circle at 86% 84%, rgba(0, 180, 42, 0.12), transparent 36%),
+      #0E1117;
+  }
+
+  /* Desktop Side Spec Panel */
+  .spec-panel {
+    width: 320px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    padding: 22px;
+    color: #E5E6EB;
+    backdrop-filter: blur(12px);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .arco-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    font-size: 12px;
+    font-weight: 600;
+    color: #6AA1FF;
+    background: rgba(22, 93, 255, 0.16);
+    border: 1px solid rgba(22, 93, 255, 0.35);
+    padding: 4px 10px;
+    border-radius: 6px;
+  }
+  .spec-panel h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    color: #FFFFFF;
+    letter-spacing: -0.02em;
+  }
+  .spec-panel p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.65;
+    color: #A9AEB8;
+  }
+  .spec-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #6B7785;
+    margin-bottom: 8px;
+  }
+  .spec-actions { display: flex; flex-direction: column; gap: 7px; }
+  .spec-btn {
+    width: 100%;
+    text-align: left;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    color: #F2F3F5;
+    padding: 9px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: all 0.16s;
+  }
+  .spec-btn:hover {
+    background: rgba(22, 93, 255, 0.18);
+    border-color: rgba(64, 128, 255, 0.55);
+  }
+  .spec-btn small { display: block; font-size: 11px; color: #86909C; margin-top: 2px; }
+  .theme-switch-row {
+    display: flex;
+    gap: 8px;
+  }
+  .theme-chip {
+    flex: 1;
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.04);
+    color: #C9CDD4;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .theme-chip.active {
+    background: #165DFF;
+    border-color: #165DFF;
+    color: #FFFFFF;
+  }
+
+  /* Phone Device Shell */
+  .phone {
+    width: 394px;
+    height: 826px;
+    background: #12141A;
+    border-radius: 42px;
+    padding: 10px;
+    box-shadow: 0 28px 72px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255,255,255,0.12);
+    flex-shrink: 0;
+  }
+  .screen {
+    width: 100%;
+    height: 100%;
+    background: var(--color-bg-canvas);
+    border-radius: 33px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    transition: background 0.2s, color 0.2s;
+  }
+
+  /* Header / WeChat Nav */
+  .wx-top {
+    background: var(--color-bg-card);
+    border-bottom: 1px solid var(--color-border-1);
+    padding: 10px 14px 8px;
+    flex-shrink: 0;
+    z-index: 20;
+  }
+  .status-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-1);
+    padding: 0 4px 8px;
+  }
+  .nav-row {
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+  }
+  .nav-left { display: flex; align-items: center; gap: 8px; z-index: 2; }
+  .nav-title {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-text-1);
+    white-space: nowrap;
+  }
+  .icon-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--color-text-1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+  }
+  .icon-btn:hover { background: var(--color-fill-2); }
+  .wx-capsule {
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border-2);
+    background: var(--color-fill-1);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--color-text-1);
+    z-index: 2;
+  }
+  .wx-capsule .bar { width: 1px; height: 12px; background: var(--color-border-3); }
+
+  /* Viewport */
+  .viewport {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 12px 12px 22px;
+  }
+  .viewport::-webkit-scrollbar { width: 4px; }
+  .viewport::-webkit-scrollbar-thumb { background: var(--color-border-3); border-radius: 4px; }
+
+  /* Bottom TabBar (3 Clean Tabs) */
+  .tabbar {
+    height: 60px;
+    background: var(--color-bg-card);
+    border-top: 1px solid var(--color-border-2);
+    display: flex;
+    align-items: center;
+    padding-bottom: 4px;
+    flex-shrink: 0;
+  }
+  .tabbar.hidden { display: none; }
+  .tab-btn {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--color-text-3);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    padding: 6px 0;
+  }
+  .tab-btn.active { color: var(--arcoblue-6); font-weight: 600; }
+
+  /* ================= Arco Components ================= */
+  .a-card {
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border-2);
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 10px;
+    box-shadow: var(--shadow-card);
+  }
+  .a-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .a-card-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text-1);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .a-link {
+    border: none;
+    background: transparent;
+    color: var(--arcoblue-6);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  /* Arco Button */
+  .a-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 12px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .a-btn-primary { background: var(--arcoblue-6); color: #FFFFFF; }
+  .a-btn-primary:hover { background: var(--arcoblue-5); }
+  .a-btn-secondary { background: var(--color-fill-2); color: var(--color-text-1); }
+  .a-btn-secondary:hover { background: var(--color-fill-3); }
+  .a-btn-outline { background: transparent; border-color: var(--color-border-3); color: var(--color-text-2); }
+  .a-btn-danger-soft { background: var(--red-1); color: var(--red-6); }
+  .a-btn-blue-soft { background: var(--arcoblue-1); color: var(--arcoblue-6); }
+  .a-btn-block { width: 100%; padding: 10px 14px; font-size: 13px; font-weight: 600; }
+
+  /* Arco Tag */
+  .a-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: 4px;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .a-tag-blue   { background: var(--arcoblue-1); color: var(--arcoblue-6); }
+  .a-tag-green  { background: var(--green-1); color: var(--green-6); }
+  .a-tag-red    { background: var(--red-1); color: var(--red-6); }
+  .a-tag-orange { background: var(--orange-1); color: var(--orange-6); }
+  .a-tag-purple { background: var(--purple-1); color: var(--purple-6); }
+  .a-tag-gray   { background: var(--color-fill-2); color: var(--color-text-2); }
+
+  /* Arco InputSearch */
+  .a-search-wrap { position: relative; margin-bottom: 10px; }
+  .a-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border-2);
+    border-radius: 8px;
+    padding: 5px 5px 5px 11px;
+    transition: border-color 0.15s;
+  }
+  .a-search:focus-within { border-color: var(--arcoblue-6); box-shadow: 0 0 0 2px var(--arcoblue-1); }
+  .a-search input {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--color-text-1);
+    font-size: 13px;
+    min-width: 0;
+  }
+  .a-search input::placeholder { color: var(--color-text-3); }
+  .search-pop {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0; right: 0;
+    background: var(--color-bg-popup);
+    border: 1px solid var(--color-border-2);
+    border-radius: 8px;
+    box-shadow: var(--shadow-popup);
+    z-index: 40;
+    display: none;
+    overflow: hidden;
+  }
+  .search-pop.show { display: block; }
+  .search-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--color-border-1);
+    cursor: pointer;
+  }
+  .search-opt:last-child { border-bottom: none; }
+  .search-opt:hover { background: var(--color-fill-1); }
+
+  /* Arco Segmented */
+  .a-segmented {
+    display: flex;
+    background: var(--color-fill-2);
+    padding: 3px;
+    border-radius: 6px;
+    gap: 2px;
+  }
+  .a-seg-item {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--color-text-2);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s;
+  }
+  .a-seg-item.active {
+    background: var(--color-bg-card);
+    color: var(--arcoblue-6);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+
+  /* Arco Tabs (Line style) */
+  .a-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--color-border-2);
+    margin: -4px -14px 12px;
+    padding: 0 14px;
+    gap: 20px;
+  }
+  .a-tab {
+    border: none;
+    background: transparent;
+    color: var(--color-text-2);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 9px 2px;
+    cursor: pointer;
+    position: relative;
+  }
+  .a-tab.active { color: var(--arcoblue-6); font-weight: 600; }
+  .a-tab.active::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: -1px;
+    height: 2px;
+    background: var(--arcoblue-6);
+    border-radius: 2px;
+  }
+
+  /* Arco Alert */
+  .a-alert {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 11px;
+    border-radius: 6px;
+    font-size: 12px;
+    margin-top: 10px;
+  }
+  .a-alert-info { background: var(--arcoblue-1); color: var(--arcoblue-6); }
+  .a-alert-warn { background: var(--orange-1); color: var(--orange-6); }
+
+  /* Arco Avatar */
+  .a-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: #FFFFFF;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .a-avatar.circle { border-radius: 50%; }
+  .dot-online {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--green-6);
+    border: 2px solid var(--color-bg-card);
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+  }
+
+  /* Account Switcher Chips on Home */
+  .acct-switcher {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    margin-bottom: 10px;
+  }
+  .acct-switcher::-webkit-scrollbar { display: none; }
+  .acct-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border-2);
+    background: var(--color-bg-card);
+    color: var(--color-text-2);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .acct-chip.active {
+    border-color: var(--arcoblue-6);
+    background: var(--arcoblue-1);
+    color: var(--arcoblue-6);
+    font-weight: 600;
+  }
+
+  /* Arco Statistic Grid */
+  .stat-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    background: var(--color-fill-1);
+    border-radius: 8px;
+    padding: 10px 6px;
+    text-align: center;
+  }
+  .stat-lbl { font-size: 11px; color: var(--color-text-3); }
+  .stat-val { font-size: 16px; font-weight: 700; color: var(--color-text-1); margin-top: 3px; }
+
+  /* Bound Account Dashboard Row */
+  .bound-card-item {
+    border: 1px solid var(--color-border-2);
+    border-radius: 8px;
+    padding: 11px 12px;
+    margin-bottom: 8px;
+    background: var(--color-fill-1);
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .bound-card-item:last-child { margin-bottom: 0; }
+  .bound-card-item:hover { border-color: var(--arcoblue-6); }
+
+  /* Progress Split Bar */
+  .a-progress-split {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--color-fill-3);
+    overflow: hidden;
+    display: flex;
+    gap: 2px;
+  }
+  .a-progress-split .win-part { background: var(--green-6); height: 100%; border-radius: 999px; }
+  .a-progress-split .loss-part { background: var(--red-6); height: 100%; border-radius: 999px; }
+
+  /* 2x2 Action Grid (Original Layout) */
+  .tool-grid-2x2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .tool-tile {
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border-2);
+    border-radius: 10px;
+    padding: 11px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .tool-tile:hover { border-color: var(--arcoblue-2); }
+  .tool-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* 20-Match Pill Strip (Arco clean style) */
+  .form-matrix {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 5px;
+    margin-top: 10px;
+  }
+  .form-cell {
+    height: 24px;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.12s;
+  }
+  .form-cell:hover { transform: translateY(-2px); }
+  .form-cell.w { background: var(--green-1); color: var(--green-6); border: 1px solid rgba(0,180,42,0.22); }
+  .form-cell.l { background: var(--red-1); color: var(--red-6); border: 1px solid rgba(245,63,63,0.22); }
+  .form-cell.mvp { box-shadow: inset 0 0 0 1.5px var(--orange-6); }
+
+  /* Match List Row (Left Accent Bar) */
+  .m-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 8px 10px 10px;
+    border-bottom: 1px solid var(--color-border-1);
+    border-left: 3px solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    gap: 8px;
+  }
+  .m-row.win { border-left-color: var(--green-6); }
+  .m-row.loss { border-left-color: var(--red-6); }
+  .m-row:last-child { border-bottom: none; }
+  .m-row:hover { background: var(--color-fill-1); }
+
+  .hero-tile {
+    width: 40px;
+    height: 28px;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: #FFFFFF;
+    flex-shrink: 0;
+  }
+
+  /* Hero Winrate Bar Row (Replaces cluttered word cloud as primary view!) */
+  .hero-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--color-border-1);
+  }
+  .hero-bar-row:last-child { border-bottom: none; }
+  .a-bar-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--color-fill-2);
+    overflow: hidden;
+    margin-top: 5px;
+  }
+  .a-bar-fill { height: 100%; border-radius: 999px; }
+
+  /* 10-Player Match Detail */
+  .team-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .team-bar.rad { background: var(--green-1); color: var(--green-6); }
+  .team-bar.dire { background: var(--red-1); color: var(--red-6); }
+  .dp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 6px;
+    border-bottom: 1px solid var(--color-border-1);
+  }
+  .dp-row:last-child { border-bottom: none; }
+  .dp-row.can-click { cursor: pointer; border-radius: 6px; }
+  .dp-row.can-click:hover { background: var(--color-fill-1); }
+  .item-list { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+  .item-pill {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--color-fill-2);
+    color: var(--color-text-2);
+    border: 1px solid var(--color-border-2);
+  }
+
+  /* Arco Drawer / Modal */
+  .drawer-mask {
+    position: absolute;
+    inset: 0;
+    background: rgba(29, 33, 41, 0.52);
+    display: none;
+    align-items: flex-end;
+    z-index: 60;
+  }
+  .drawer-mask.show { display: flex; }
+  .drawer-body {
+    width: 100%;
+    background: var(--color-bg-popup);
+    border-radius: 14px 14px 0 0;
+    padding: 16px 16px 22px;
+    max-height: 82%;
+    overflow-y: auto;
+    border-top: 1px solid var(--color-border-2);
+    animation: up 0.18s ease-out;
+  }
+  @keyframes up { from { transform: translateY(32px); opacity: 0.4; } to { transform: translateY(0); opacity: 1; } }
+  .f-lbl { display: block; font-size: 12px; font-weight: 500; color: var(--color-text-2); margin: 12px 0 5px; }
+  .a-input {
+    width: 100%;
+    padding: 8px 11px;
+    border-radius: 6px;
+    border: 1px solid var(--color-border-3);
+    background: var(--color-bg-card);
+    color: var(--color-text-1);
+    font-size: 13px;
+    outline: none;
+  }
+  .a-input:focus { border-color: var(--arcoblue-6); box-shadow: 0 0 0 2px var(--arcoblue-1); }
+
+  /* Arco Message Toast */
+  .a-message {
+    position: absolute;
+    top: 86px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    background: var(--color-bg-popup);
+    color: var(--color-text-1);
+    border: 1px solid var(--color-border-2);
+    box-shadow: var(--shadow-popup);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 8px 14px;
+    border-radius: 6px;
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.18s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .a-message.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 820px) {
+    .spec-panel { display: none; }
+    .stage { padding: 0; background: var(--color-bg-canvas); }
+    .phone { width: 100vw; height: 100vh; border-radius: 0; padding: 0; box-shadow: none; }
+    .screen { border-radius: 0; }
+    .status-row { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <!-- Desktop Design Guide -->
+  <aside class="spec-panel">
+    <div class="arco-pill">Arco Design · 原创重构版</div>
+    <h1>D2Pulse 战绩小程序</h1>
+    <p>完全摆脱竞品的深绿底+卡通鸭子+广告流布局，采用 <strong>Arco Design</strong> 规范重新构建信息架构：3 Tab 分层、顶部多账号切换器、Arco 统计卡/分段器/标签页、以及支持<strong>浅色/暗黑模式一键切换</strong>。</p>
+
+    <div>
+      <div class="spec-label">Arco 主题切换</div>
+      <div class="theme-switch-row">
+        <button class="theme-chip active" id="chipLight" onclick="setTheme('light')">☀ 浅色模式</button>
+        <button class="theme-chip" id="chipDark" onclick="setTheme('dark')">☾ 暗黑模式</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="spec-label">核心场景直达</div>
+      <div class="spec-actions">
+        <button class="spec-btn" onclick="switchTab('home')">
+          <div><strong>1. 战绩仪表盘（多账号切换）</strong><small>顶部账号胶囊 + 本周总览 + 好友动态</small></div>
+          <span>→</span>
+        </button>
+        <button class="spec-btn" onclick="openPlayer('109283741')">
+          <div><strong>2. 玩家档案（Arco Tabs 分栏）</strong><small>Segmented 模式切换 · 20场胶囊 · 雷达/英雄池</small></div>
+          <span>→</span>
+        </button>
+        <button class="spec-btn" onclick="openMatchDetail('8241905312')">
+          <div><strong>3. 10人战报穿透查陌生人</strong><small>点击对局内公开玩家直接跳主页</small></div>
+          <span>→</span>
+        </button>
+        <button class="spec-btn" onclick="openPlayer('99999999')">
+          <div><strong>4. 未公开数据 Empty 隐私态</strong><small>Arco Result 风格引导开启公开设置</small></div>
+          <span>→</span>
+        </button>
+        <button class="spec-btn" onclick="switchTab('explore')">
+          <div><strong>5. 独立「发现」页（版本答案）</strong><small>7.42a 胜率榜 + 段位对照 + 高分公开玩家</small></div>
+          <span>→</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Mobile Prototype Frame -->
+  <main class="phone">
+    <div class="screen">
+      <!-- Top Bar -->
+      <header class="wx-top">
+        <div class="status-row">
+          <span>10:18</span>
+          <span>5G · 96%</span>
+        </div>
+        <div class="nav-row">
+          <div class="nav-left" id="navLeft"></div>
+          <div class="nav-title" id="navTitle">D2Pulse</div>
+          <div class="wx-capsule">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.6"/><circle cx="19" cy="12" r="2.2"/></svg>
+            <div class="bar"></div>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.8" fill="currentColor"/></svg>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Scroll Container -->
+      <section class="viewport" id="viewport"></section>
+
+      <!-- Bottom 3-Tab Navigation -->
+      <nav class="tabbar" id="tabbar">
+        <button class="tab-btn active" data-tab="home" onclick="switchTab('home')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>战绩</span>
+        </button>
+        <button class="tab-btn" data-tab="explore" onclick="switchTab('explore')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg>
+          <span>发现</span>
+        </button>
+        <button class="tab-btn" data-tab="mine" onclick="switchTab('mine')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0114 0" stroke-linecap="round"/></svg>
+          <span>我的</span>
+        </button>
+      </nav>
+
+      <!-- Arco Drawer -->
+      <div class="drawer-mask" id="drawerMask" onclick="closeDrawer()">
+        <div class="drawer-body" id="drawerBody" onclick="event.stopPropagation()"></div>
+      </div>
+
+      <!-- Arco Message -->
+      <div class="a-message" id="aMessage"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+// ==================== DATA ====================
+const HEROES = {
+  shaman:  { name: '暗影萨满', short: '萨满', bg: '#8C5B1A' },
+  pudge:   { name: '帕吉',     short: '屠夫', bg: '#586E2A' },
+  wd:      { name: '巫医',     short: '巫医', bg: '#5B3F8A' },
+  silencer:{ name: '沉默术士', short: '沉默', bg: '#843866' },
+  aa:      { name: '远古冰魄', short: '冰魂', bg: '#2272A8' },
+  lion:    { name: '莱恩',     short: '莱恩', bg: '#8C2836' },
+  clock:   { name: '发条技师', short: '发条', bg: '#A65224' },
+  centaur: { name: '半人马',   short: '人马', bg: '#914127' },
+  jugg:    { name: '主宰',     short: '剑圣', bg: '#B55E22' },
+  sf:      { name: '影魔',     short: '影魔', bg: '#7E1F1F' },
+  zeus:    { name: '宙斯',     short: '宙斯', bg: '#2B6CB0' },
+  cm:      { name: '水晶室女', short: '冰女', bg: '#3B82B6' },
+  axe:     { name: '斧王',     short: '斧王', bg: '#A12727' },
+  qop:     { name: '痛苦女王', short: '女王', bg: '#732D5E' },
+  am:      { name: '敌法师',   short: '敌法', bg: '#4E3E94' },
+  tiny:    { name: '小小',     short: '小小', bg: '#5C6962' },
+  storm:   { name: '风暴之灵', short: '蓝猫', bg: '#2563EB' }
+};
+
+const MODES = [
+  { key: 'ranked', label: '天梯' },
+  { key: 'normal', label: '匹配' },
+  { key: 'turbo',  label: '加速' },
+  { key: 'league', label: '联赛' }
+];
+
+const PLAYERS = {
+  '109283741': {
+    id: '109283741', name: 'Mr.BD', avatarBg: '#165DFF', avatarText: 'BD',
+    online: true, isPublic: true, rankName: '超凡入圣 IV', rankShort: '超凡IV',
+    mmr: 5325, total: 1811, wins: 918, weekW: 2, weekL: 1, kda20: 2.9, w20: 11, l20: 9,
+    rating: 2.5, tagText: '近期偏激进 · 注意站位',
+    radar: {
+      '20':  [36.6, 38.2, 26.2, 39.4, 42.1, 42.3],
+      '100': [54.2, 48.6, 51.0, 52.8, 56.4, 58.1],
+      'all': [61.5, 55.2, 58.9, 60.4, 62.0, 64.3]
+    },
+    heroes: [
+      { key: 'lion',     games: 186, wr: 54.8, kda: 3.2 },
+      { key: 'aa',       games: 152, wr: 56.5, kda: 3.8 },
+      { key: 'silencer', games: 141, wr: 52.1, kda: 3.4 },
+      { key: 'clock',    games: 128, wr: 55.0, kda: 3.1 },
+      { key: 'pudge',    games: 119, wr: 48.7, kda: 2.6 },
+      { key: 'centaur',  games: 96,  wr: 57.3, kda: 3.5 },
+      { key: 'zeus',     games: 84,  wr: 53.6, kda: 4.1 },
+      { key: 'shaman',   games: 79,  wr: 51.9, kda: 2.8 }
+    ],
+    matches20: [
+      { id:'8241905312', win:true,  hero:'shaman',   k:10, d:7,  a:24, kda:'4.9', ago:'10小时前', party:'单排', avg:'超凡IV', dur:'31:48', mvp:false },
+      { id:'8241842108', win:false, hero:'shaman',   k:0,  d:11, a:7,  kda:'0.6', ago:'10小时前', party:'单排', avg:'超凡III',dur:'33:06', mvp:false },
+      { id:'8240918441', win:true,  hero:'pudge',    k:6,  d:17, a:25, kda:'1.8', ago:'1天前',    party:'单排', avg:'超凡IV', dur:'74:17', mvp:false },
+      { id:'8239841220', win:false, hero:'wd',       k:7,  d:7,  a:8,  kda:'2.1', ago:'2天前',    party:'单排', avg:'超凡III',dur:'34:18', mvp:false },
+      { id:'8239200419', win:false, hero:'silencer', k:7,  d:5,  a:7,  kda:'2.8', ago:'2天前',    party:'单排', avg:'超凡IV', dur:'30:16', mvp:false },
+      { id:'8238440192', win:true,  hero:'silencer', k:6,  d:12, a:38, kda:'3.7', ago:'3天前',    party:'单排', avg:'超凡III',dur:'43:55', mvp:false },
+      { id:'8237991021', win:false, hero:'silencer', k:7,  d:8,  a:23, kda:'3.8', ago:'3天前',    party:'单排', avg:'超凡IV', dur:'39:45', mvp:false },
+      { id:'8237120411', win:true,  hero:'silencer', k:10, d:9,  a:32, kda:'4.7', ago:'4天前',    party:'单排', avg:'超凡IV', dur:'45:41', mvp:false },
+      { id:'8236881034', win:false, hero:'aa',       k:3,  d:15, a:11, kda:'0.9', ago:'4天前',    party:'单排', avg:'超凡IV', dur:'37:27', mvp:false },
+      { id:'8236102944', win:false, hero:'lion',     k:4,  d:10, a:14, kda:'1.8', ago:'5天前',    party:'单排', avg:'超凡IV', dur:'36:12', mvp:false },
+      { id:'8235501920', win:true,  hero:'clock',    k:8,  d:5,  a:26, kda:'6.8', ago:'5天前',    party:'双排', avg:'超凡IV', dur:'38:04', mvp:false },
+      { id:'8234918273', win:true,  hero:'lion',     k:12, d:3,  a:29, kda:'13.7',ago:'6天前',    party:'双排', avg:'超凡IV', dur:'34:50', mvp:true },
+      { id:'8234210099', win:true,  hero:'centaur',  k:7,  d:4,  a:21, kda:'7.0', ago:'6天前',    party:'单排', avg:'超凡III',dur:'32:10', mvp:false },
+      { id:'8233901122', win:true,  hero:'aa',       k:9,  d:6,  a:22, kda:'5.2', ago:'7天前',    party:'单排', avg:'超凡III',dur:'40:15', mvp:false },
+      { id:'8233102911', win:false, hero:'zeus',     k:8,  d:9,  a:15, kda:'2.6', ago:'7天前',    party:'三排', avg:'超凡III',dur:'41:28', mvp:false },
+      { id:'8232891100', win:false, hero:'pudge',    k:4,  d:12, a:13, kda:'1.4', ago:'8天前',    party:'单排', avg:'超凡III',dur:'35:55', mvp:false },
+      { id:'8232100422', win:true,  hero:'shaman',   k:5,  d:6,  a:24, kda:'4.8', ago:'8天前',    party:'单排', avg:'超凡III',dur:'29:41', mvp:false },
+      { id:'8231920044', win:false, hero:'cm',       k:2,  d:9,  a:16, kda:'2.0', ago:'9天前',    party:'单排', avg:'超凡III',dur:'33:22', mvp:false },
+      { id:'8231102833', win:true,  hero:'clock',    k:9,  d:6,  a:27, kda:'6.0', ago:'9天前',    party:'双排', avg:'超凡III',dur:'37:19', mvp:false },
+      { id:'8230829104', win:true,  hero:'lion',     k:8,  d:4,  a:21, kda:'7.3', ago:'10天前',   party:'单排', avg:'超凡III',dur:'31:05', mvp:false }
+    ]
+  },
+  '204819203': {
+    id: '204819203', name: 'BD_小号练英雄', avatarBg: '#722ED1', avatarText: '小号',
+    online: false, isPublic: true, rankName: '万古流芳 II', rankShort: '万古II',
+    mmr: 4080, total: 426, wins: 241, weekW: 5, weekL: 2, kda20: 4.6, w20: 14, l20: 6,
+    rating: 4.3, tagText: '状态火热 · 输出拉满',
+    radar: {
+      '20':  [76.4, 79.1, 82.0, 71.5, 68.4, 81.2],
+      '100': [72.1, 74.8, 76.5, 68.0, 66.2, 77.9],
+      'all': [70.0, 72.0, 74.2, 66.5, 64.8, 75.0]
+    },
+    heroes: [
+      { key: 'sf',    games: 88, wr: 62.5, kda: 4.8 },
+      { key: 'storm', games: 74, wr: 59.5, kda: 5.1 },
+      { key: 'jugg',  games: 69, wr: 58.0, kda: 4.3 },
+      { key: 'qop',   games: 54, wr: 55.6, kda: 4.5 },
+      { key: 'am',    games: 47, wr: 53.2, kda: 3.9 }
+    ]
+  },
+  '154829102': {
+    id: '154829102', name: '老王别送了', avatarBg: '#FF7D00', avatarText: '老王',
+    online: true, isPublic: true, rankName: '超凡入圣 II', rankShort: '超凡II',
+    mmr: 4980, total: 2640, wins: 1358, weekW: 4, weekL: 3, kda20: 3.4, w20: 12, l20: 8,
+    rating: 3.8, tagText: '稳健三号位 · 先手果断',
+    peerWithMe: { w: 14, l: 8 },
+    radar: {
+      '20':  [64.5, 58.2, 61.0, 67.8, 70.4, 62.1],
+      '100': [62.1, 56.8, 59.4, 64.2, 68.0, 60.5],
+      'all': [60.8, 55.0, 58.2, 62.5, 66.1, 59.0]
+    },
+    heroes: [
+      { key: 'centaur', games: 240, wr: 56.2, kda: 3.7 },
+      { key: 'axe',     games: 210, wr: 54.8, kda: 3.3 },
+      { key: 'clock',   games: 155, wr: 52.9, kda: 3.2 },
+      { key: 'tiny',    games: 130, wr: 55.4, kda: 3.6 }
+    ]
+  },
+  '198273645': {
+    id: '198273645', name: 'LENGYE', avatarBg: '#F53F3F', avatarText: '冷夜',
+    online: true, isPublic: true, rankName: '冠绝一世 #412', rankShort: '冠绝',
+    mmr: 8920, total: 5210, wins: 2840, weekW: 8, weekL: 3, kda20: 5.1, w20: 15, l20: 5,
+    rating: 4.8, tagText: '冠绝大腿 · 对线压制',
+    peerWithMe: { w: 3, l: 1 },
+    radar: {
+      '20':  [88.4, 91.2, 86.5, 84.0, 82.6, 92.1],
+      '100': [86.0, 88.5, 84.2, 82.1, 80.5, 89.4],
+      'all': [84.2, 86.1, 82.9, 80.0, 79.2, 87.3]
+    },
+    heroes: [
+      { key: 'storm', games: 412, wr: 61.4, kda: 5.6 },
+      { key: 'sf',    games: 356, wr: 59.8, kda: 5.1 },
+      { key: 'qop',   games: 289, wr: 58.1, kda: 4.9 },
+      { key: 'tiny',  games: 221, wr: 57.5, kda: 4.4 }
+    ]
+  },
+  '166220194': {
+    id: '166220194', name: '打一切', avatarBg: '#00B42A', avatarText: '一切',
+    online: false, isPublic: true, rankName: '冠绝一世 #880', rankShort: '冠绝',
+    mmr: 8210, total: 4120, wins: 2201, weekW: 6, weekL: 4, kda20: 4.2, w20: 13, l20: 7,
+    rating: 4.4, tagText: '高参战率 · 节奏核心',
+    peerWithMe: { w: 5, l: 4 },
+    radar: {
+      '20':  [81.2, 78.4, 79.5, 76.2, 80.1, 83.4],
+      '100': [79.0, 76.2, 77.8, 74.0, 78.5, 80.9],
+      'all': [77.5, 74.9, 76.0, 72.8, 77.1, 79.2]
+    },
+    heroes: [
+      { key: 'jugg', games: 310, wr: 58.4, kda: 4.5 },
+      { key: 'am',   games: 260, wr: 56.2, kda: 4.1 },
+      { key: 'sf',   games: 195, wr: 55.0, kda: 4.3 }
+    ]
+  },
+  '177829101': {
+    id: '177829101', name: '个人能力', avatarBg: '#3491FA', avatarText: '能力',
+    online: true, isPublic: true, rankName: '超凡入圣 V', rankShort: '超凡V',
+    mmr: 5540, total: 3190, wins: 1660, weekW: 3, weekL: 5, kda20: 3.1, w20: 9, l20: 11,
+    rating: 3.1, tagText: '波动较大 · 顺风极强',
+    peerWithMe: { w: 7, l: 9 },
+    radar: {
+      '20':  [58.4, 65.2, 54.0, 52.1, 48.8, 69.5],
+      '100': [61.2, 67.0, 58.2, 55.4, 52.0, 71.2],
+      'all': [62.0, 66.5, 59.1, 56.0, 53.5, 70.4]
+    },
+    heroes: [
+      { key: 'zeus',  games: 204, wr: 55.4, kda: 4.2 },
+      { key: 'qop',   games: 185, wr: 52.4, kda: 3.5 },
+      { key: 'storm', games: 148, wr: 51.4, kda: 3.4 }
+    ]
+  },
+  '99999999': {
+    id: '99999999', name: '神秘路人甲', avatarBg: '#86909C', avatarText: '隐',
+    online: false, isPublic: false, rankName: '未公开', rankShort: '隐藏',
+    mmr: null, total: 312, wins: 158, weekW: 0, weekL: 0, lastPublicAgo: '2025-11-18'
+  }
+};
+
+const MATCH_DETAILS = {
+  '8241905312': {
+    id: '8241905312', radiantWin: true, radiantScore: 44, direScore: 29,
+    duration: '31:48', avgRank: '超凡IV', mode: '天梯 · 全阵营选择', ago: '10小时前',
+    radiant: [
+      { id:'109283741', name:'Mr.BD',    public:true,  hero:'shaman',  k:10, d:7,  a:24, gpm:462, dmg:21400, items:['秘法','跳刀','微光','A杖'] },
+      { id:'154829102', name:'老王别送了', public:true,  hero:'centaur', k:8,  d:4,  a:22, gpm:545, dmg:26800, items:['相位','跳刀','刃甲','笛子'] },
+      { id:'198273645', name:'LENGYE',   public:true,  hero:'storm',   k:15, d:4,  a:14, gpm:682, dmg:34200, items:['假腿','紫苑','BKB','林肯'] },
+      { id:'204819203', name:'BD_小号',   public:true,  hero:'jugg',    k:9,  d:5,  a:11, gpm:654, dmg:28900, items:['狂战','分身','蝴蝶','晕锤'] },
+      { id:null,        name:'匿名玩家',   public:false, hero:'cm',      k:2,  d:9,  a:21, gpm:341, dmg:12100, items:['绿鞋','推推','风杖'] }
+    ],
+    dire: [
+      { id:'177829101', name:'个人能力',   public:true,  hero:'zeus',    k:9,  d:8,  a:14, gpm:495, dmg:31500, items:['秘法','魔晶','以太','分身'] },
+      { id:'166220194', name:'打一切',     public:true,  hero:'am',      k:7,  d:6,  a:8,  gpm:610, dmg:19800, items:['狂战','分身','大晕'] },
+      { id:'99999999',  name:'神秘路人甲', public:true,  hero:'axe',     k:6,  d:11, a:11, gpm:430, dmg:17600, items:['相位','跳刀','刃甲'] },
+      { id:null,        name:'匿名玩家',   public:false, hero:'wd',      k:4,  d:10, a:15, gpm:335, dmg:16200, items:['秘法','微光','绿杖'] },
+      { id:null,        name:'匿名玩家',   public:false, hero:'pudge',   k:3,  d:9,  a:12, gpm:320, dmg:13400, items:['绿鞋','以太'] }
+    ]
+  }
+};
+
+const META_LIST = [
+  { key:'centaur',  role:'核心', wr:55.8, pick:18.4, delta:'+2.1%' },
+  { key:'aa',       role:'辅助', wr:55.2, pick:14.2, delta:'+1.8%' },
+  { key:'clock',    role:'辅助', wr:54.6, pick:16.9, delta:'+1.3%' },
+  { key:'storm',    role:'核心', wr:54.1, pick:19.5, delta:'+0.9%' },
+  { key:'silencer', role:'辅助', wr:53.7, pick:12.8, delta:'+2.4%' },
+  { key:'jugg',     role:'核心', wr:53.2, pick:22.1, delta:'+0.6%' },
+  { key:'shaman',   role:'辅助', wr:52.8, pick:15.6, delta:'+1.1%' },
+  { key:'tiny',     role:'核心', wr:52.4, pick:17.3, delta:'-0.3%' }
+];
+
+const RANKS = [
+  { name:'先锋 Herald',     mmr:'0 ~ 770',     tag:'a-tag-gray' },
+  { name:'卫士 Guardian',   mmr:'770 ~ 1540',  tag:'a-tag-green' },
+  { name:'中军 Crusader',   mmr:'1540 ~ 2310', tag:'a-tag-blue' },
+  { name:'统帅 Archon',     mmr:'2310 ~ 3080', tag:'a-tag-blue' },
+  { name:'传奇 Legend',     mmr:'3080 ~ 3850', tag:'a-tag-purple' },
+  { name:'万古流芳 Ancient', mmr:'3850 ~ 4620', tag:'a-tag-orange' },
+  { name:'超凡入圣 Divine',  mmr:'4620 ~ 5620', tag:'a-tag-blue' },
+  { name:'冠绝一世 Immortal',mmr:'5620+',       tag:'a-tag-red' }
+];
+
+// ==================== APP STATE ====================
+const state = {
+  theme: 'light',
+  tab: 'home',
+  stack: [{ page: 'home' }],
+  homeAccountFilter: 'all', // 'all' or specific account id
+  boundAccounts: [
+    { id: '109283741', alias: '主号', isPrimary: true },
+    { id: '204819203', alias: '练英雄小号', isPrimary: false }
+  ],
+  friends: [
+    { id: '154829102', remark: '老王 · 三号位' },
+    { id: '198273645', remark: '冷夜 · 冠绝中单' },
+    { id: '177829101', remark: '阿凯 · 个人能力' }
+  ],
+  blacklist: [
+    { id: '99999999', reason: '中单送一血挂机', tag: '消极比赛' }
+  ],
+  searchQuery: '',
+  profileMode: 'ranked',
+  profileSubTab: 'matches', // 'matches' | 'radar' | 'heroes'
+  radarRange: '20',
+  heroViewMode: 'bars', // 'bars' | 'tags'
+  matchFilterResult: 'all', // 'all' | 'win' | 'loss'
+  exploreRole: '全部'
+};
+
+function getPlayer(rawId) {
+  let id = String(rawId).trim();
+  if (/^\d{17}$/.test(id)) {
+    try { id = (BigInt(id) - 76561197960265728n).toString(); } catch(e) {}
+  }
+  if (!PLAYERS[id]) {
+    const s = id.split('').reduce((a,c)=>a+c.charCodeAt(0), 0);
+    const ranks = ['统帅 IV','传奇 III','万古流芳 IV','超凡入圣 I','超凡入圣 III'];
+    const r = ranks[s % ranks.length];
+    const w20 = 8 + (s % 8);
+    const total = 460 + (s % 1600);
+    const colors = ['#165DFF','#722ED1','#00B42A','#FF7D00','#3491FA'];
+    PLAYERS[id] = {
+      id, name: `D2Player_${id.slice(-4)}`, avatarBg: colors[s % colors.length], avatarText: id.slice(-2),
+      online: s % 2 === 0, isPublic: true, rankName: r, rankShort: r.replace(/入圣|流芳/,'').replace(' ',''),
+      mmr: 2900 + (s % 28) * 100, total, wins: Math.round(total * (0.48 + (s % 7) * 0.01)),
+      weekW: 2 + (s % 5), weekL: 1 + (s % 4), kda20: +(2.6 + (s % 22) * 0.1).toFixed(1),
+      w20, l20: 20 - w20, rating: +(2.8 + (s % 18) * 0.1).toFixed(1),
+      tagText: w20 >= 12 ? '近期势头不错 · 稳健上分' : '表现平稳 · 团战可更主动',
+      radar: {
+        '20':  [52+(s%32), 50+(s%35), 48+(s%34), 49+(s%30), 51+(s%28), 54+(s%32)],
+        '100': [56+(s%24), 54+(s%26), 53+(s%24), 52+(s%22), 55+(s%22), 57+(s%24)],
+        'all': [58+(s%20), 56+(s%22), 55+(s%20), 54+(s%20), 56+(s%20), 58+(s%20)]
+      },
+      heroes: [
+        { key: 'jugg', games: 92, wr: 54.3, kda: 3.9 },
+        { key: 'lion', games: 84, wr: 52.4, kda: 3.1 },
+        { key: 'sf',   games: 71, wr: 50.7, kda: 3.6 },
+        { key: 'axe',  games: 63, wr: 55.6, kda: 3.3 }
+      ]
+    };
+  }
+  const p = PLAYERS[id];
+  if (p.isPublic && !p.matches20) {
+    const hk = (p.heroes || []).map(x=>x.key);
+    p.matches20 = Array.from({length: 20}, (_, i) => {
+      const win = i < p.w20 ? (i % 3 !== 1) : (i % 4 === 0);
+      const k = win ? 7 + (i*3)%9 : 2 + (i*2)%6;
+      const d = win ? 3 + i%4 : 7 + i%6;
+      const a = 10 + (i*5)%16;
+      return {
+        id: '8241905312', win, hero: hk[i % hk.length] || 'jugg',
+        k, d, a, kda: ((k+a)/Math.max(d,1)).toFixed(1),
+        ago: i === 0 ? '3小时前' : `${i}天前`, party: i%3===0 ? '双排':'单排',
+        avg: p.rankShort, dur: `${29+(i*3)%20}:${String(12+(i*7)%46).padStart(2,'0')}`, mvp: win && i === 1
+      };
+    });
+  }
+  return p;
+}
+
+const isBound = id => state.boundAccounts.some(a => a.id === id);
+const getFriend = id => state.friends.find(f => f.id === id);
+const getBlocked = id => state.blacklist.find(b => b.id === id);
+
+// ==================== NAVIGATION & THEME ====================
+function setTheme(theme) {
+  state.theme = theme;
+  document.documentElement.setAttribute('data-theme', theme);
+  document.getElementById('chipLight')?.classList.toggle('active', theme === 'light');
+  document.getElementById('chipDark')?.classList.toggle('active', theme === 'dark');
+  const route = state.stack[state.stack.length - 1];
+  if (route.page === 'player' && state.profileSubTab === 'radar') {
+    requestAnimationFrame(() => drawRadar(getPlayer(route.id)));
+  }
+}
+
+function toggleTheme() {
+  setTheme(state.theme === 'light' ? 'dark' : 'light');
+  showMessage(`已切换至 Arco ${state.theme === 'dark' ? '暗黑' : '浅色'}模式`);
+}
+
+function navigate(route) {
+  state.stack.push(route);
+  render();
+  document.getElementById('viewport').scrollTop = 0;
+}
+
+function goBack() {
+  if (state.stack.length > 1) { state.stack.pop(); render(); }
+}
+
+function switchTab(tab) {
+  state.tab = tab;
+  state.stack = [{ page: tab }];
+  render();
+  document.getElementById('viewport').scrollTop = 0;
+}
+
+function openPlayer(id) {
+  const p = getPlayer(id);
+  state.profileMode = 'ranked';
+  state.profileSubTab = 'matches';
+  state.radarRange = '20';
+  state.matchFilterResult = 'all';
+  navigate({ page: 'player', id: p.id });
+}
+
+function openMatchDetail(matchId) {
+  navigate({ page: 'matchDetail', matchId: matchId || '8241905312' });
+}
+
+function showMessage(text) {
+  const el = document.getElementById('aMessage');
+  el.innerHTML = `<span style="color:var(--arcoblue-6);">●</span> ${text}`;
+  el.classList.add('show');
+  clearTimeout(window._msgT);
+  window._msgT = setTimeout(() => el.classList.remove('show'), 2100);
+}
+
+// ==================== RENDER ====================
+function render() {
+  const route = state.stack[state.stack.length - 1];
+  const isRoot = state.stack.length === 1 && ['home','explore','mine'].includes(route.page);
+  const navLeft = document.getElementById('navLeft');
+  const navTitle = document.getElementById('navTitle');
+  const tabbar = document.getElementById('tabbar');
+
+  if (isRoot) {
+    navLeft.innerHTML = `<button class="icon-btn" onclick="toggleTheme()" title="切换浅色/暗黑模式">
+      ${state.theme === 'light'
+        ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>'
+        : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'}
+    </button>`;
+    navTitle.textContent = { home: 'D2Pulse · 战绩', explore: '发现与版本', mine: '账号与设置' }[route.page];
+    tabbar.classList.remove('hidden');
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === route.page));
+  } else {
+    navLeft.innerHTML = `<button class="icon-btn" onclick="goBack()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>`;
+    tabbar.classList.add('hidden');
+  }
+
+  const vp = document.getElementById('viewport');
+  if (route.page === 'home') vp.innerHTML = renderHome();
+  else if (route.page === 'explore') vp.innerHTML = renderExplore();
+  else if (route.page === 'mine') vp.innerHTML = renderMine();
+  else if (route.page === 'player') {
+    const p = getPlayer(route.id);
+    navTitle.textContent = isBound(p.id) ? '我的档案' : '玩家公开数据';
+    vp.innerHTML = renderPlayer(p);
+    if (p.isPublic && state.profileSubTab === 'radar') {
+      requestAnimationFrame(() => drawRadar(p));
+    }
+  } else if (route.page === 'matchDetail') {
+    navTitle.textContent = '对局战报';
+    vp.innerHTML = renderMatchDetail(route.matchId);
+  } else if (route.page === 'friends') {
+    navTitle.textContent = '好友通讯录';
+    vp.innerHTML = renderFriends();
+  } else if (route.page === 'blacklist') {
+    navTitle.textContent = '避坑黑名单';
+    vp.innerHTML = renderBlacklist();
+  }
+}
+
+// ---------- HOME (Original Arco Dashboard Layout) ----------
+function renderHome() {
+  const filteredAccounts = state.homeAccountFilter === 'all'
+    ? state.boundAccounts
+    : state.boundAccounts.filter(a => a.id === state.homeAccountFilter);
+
+  const sumW = filteredAccounts.reduce((s, a) => s + getPlayer(a.id).weekW, 0);
+  const sumL = filteredAccounts.reduce((s, a) => s + getPlayer(a.id).weekL, 0);
+  const sumTotal = sumW + sumL;
+  const sumWr = sumTotal ? Math.round((sumW / sumTotal) * 100) : 0;
+
+  const switcherHtml = `
+    <div class="acct-switcher">
+      <button class="acct-chip ${state.homeAccountFilter==='all'?'active':''}" onclick="state.homeAccountFilter='all';render();">
+        全部账号 (${state.boundAccounts.length})
+      </button>
+      ${state.boundAccounts.map(a => {
+        const p = getPlayer(a.id);
+        return `<button class="acct-chip ${state.homeAccountFilter===a.id?'active':''}" onclick="state.homeAccountFilter='${a.id}';render();">
+          <span style="width:7px;height:7px;border-radius:50%;background:${p.online?'var(--green-6)':'var(--color-text-4)'};"></span>
+          ${p.name}
+        </button>`;
+      }).join('')}
+      <button class="acct-chip" style="border-style:dashed;" onclick="openBindDrawer()">＋ 绑定新号</button>
+    </div>`;
+
+  const acctCards = filteredAccounts.map(a => {
+    const p = getPlayer(a.id);
+    const t = p.weekW + p.weekL;
+    const pct = t ? Math.round((p.weekW / t) * 100) : 50;
+    const recent8 = p.matches20.slice(0, 8).map(m =>
+      `<span style="width:6px;height:6px;border-radius:2px;background:${m.win?'var(--green-6)':'var(--red-6)'};"></span>`
+    ).join('');
+    return `
+      <div class="bound-card-item" onclick="openPlayer('${p.id}')">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <div class="a-avatar" style="background:${p.avatarBg}">
+              ${p.avatarText}
+              ${p.online ? '<span class="dot-online"></span>' : ''}
+            </div>
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <strong style="font-size:14px;">${p.name}</strong>
+                <span class="a-tag ${a.isPrimary?'a-tag-blue':'a-tag-gray'}">${a.alias}</span>
+              </div>
+              <div style="font-size:11px;color:var(--color-text-3);margin-top:2px;">
+                ${p.rankShort} · ${p.mmr || '--'} 分 · ID ${p.id}
+              </div>
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:13px;font-weight:700;">
+              <span style="color:var(--green-6);">${p.weekW}胜</span>
+              <span style="color:var(--color-text-4);margin:0 2px;">/</span>
+              <span style="color:var(--red-6);">${p.weekL}负</span>
+            </div>
+            <div style="display:flex;gap:3px;justify-content:flex-end;margin-top:5px;">${recent8}</div>
+          </div>
+        </div>
+        <div class="a-progress-split" style="margin-top:9px;">
+          <div class="win-part" style="width:${pct}%"></div>
+          <div class="loss-part" style="width:${100-pct}%"></div>
+        </div>
+      </div>`;
+  }).join('');
+
+  const friendsHtml = state.friends.map(f => {
+    const p = getPlayer(f.id);
+    const peerText = p.peerWithMe ? `同队 ${Math.round(p.peerWithMe.w/(p.peerWithMe.w+p.peerWithMe.l)*100)}%` : p.rankShort;
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--color-border-1);cursor:pointer;" onclick="openPlayer('${p.id}')">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <div class="a-avatar circle" style="background:${p.avatarBg};width:34px;height:34px;font-size:12px;">
+            ${p.avatarText}
+            ${p.online ? '<span class="dot-online"></span>' : ''}
+          </div>
+          <div style="min-width:0;">
+            <div style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;">
+              <span>${p.name}</span>
+              <span class="a-tag a-tag-gray">${p.rankShort}</span>
+            </div>
+            <div style="font-size:11px;color:var(--color-text-3);margin-top:2px;">${f.remark}</div>
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <span class="a-tag a-tag-blue">${peerText}</span>
+        </div>
+      </div>`;
+  }).join('');
+
+  return `
+    <!-- Arco Global Search -->
+    <div class="a-search-wrap">
+      <div class="a-search">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--color-text-3)" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5" stroke-linecap="round"/></svg>
+        <input id="searchInput" placeholder="输入昵称、32位ID 或 17位SteamID 查公开战绩" value="${state.searchQuery}" oninput="onSearchInput(this.value)" onkeydown="if(event.key==='Enter') runSearch()"/>
+        <button class="a-btn a-btn-primary" style="padding:5px 11px;" onclick="runSearch()">查询</button>
+      </div>
+      <div class="search-pop" id="searchPop"></div>
+    </div>
+
+    <!-- Account Switcher Pills (Original UX) -->
+    ${switcherHtml}
+
+    <!-- Multi-Account Weekly Dashboard Card -->
+    <div class="a-card">
+      <div class="a-card-head">
+        <div class="a-card-title">
+          本周天梯概览
+          <span class="a-tag ${sumWr>=50?'a-tag-green':'a-tag-red'}">胜率 ${sumWr}%</span>
+        </div>
+        <span style="font-size:12px;color:var(--color-text-3);">${sumW} 胜 ${sumL} 负 · 共 ${sumTotal} 场</span>
+      </div>
+      ${acctCards || '<div style="text-align:center;padding:18px;font-size:13px;color:var(--color-text-3);">暂无绑定账号，点击上方「绑定新号」开始</div>'}
+    </div>
+
+    <!-- 2x2 Arco Tool Tiles (Replaces 4 cartoon icons) -->
+    <div class="tool-grid-2x2">
+      <button class="tool-tile" onclick="switchTab('explore')">
+        <div class="tool-ico" style="background:var(--arcoblue-1);color:var(--arcoblue-6);">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+        </div>
+        <div>
+          <div style="font-size:13px;font-weight:600;color:var(--color-text-1);">版本答案</div>
+          <div style="font-size:11px;color:var(--color-text-3);margin-top:1px;">7.42a 胜率榜</div>
+        </div>
+      </button>
+      <button class="tool-tile" onclick="openRankDrawer()">
+        <div class="tool-ico" style="background:var(--orange-1);color:var(--orange-6);">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.6 5.8 21 7 14 2 9.3 9 8.5 12 2"/></svg>
+        </div>
+        <div>
+          <div style="font-size:13px;font-weight:600;color:var(--color-text-1);">段位分数表</div>
+          <div style="font-size:11px;color:var(--color-text-3);margin-top:1px;">先锋至冠绝</div>
+        </div>
+      </button>
+      <button class="tool-tile" onclick="navigate({page:'friends'})">
+        <div class="tool-ico" style="background:var(--green-1);color:var(--green-6);">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M3 19a6 6 0 0112 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14a4.5 4.5 0 014.5 4.5"/></svg>
+        </div>
+        <div>
+          <div style="font-size:13px;font-weight:600;color:var(--color-text-1);">好友通讯录</div>
+          <div style="font-size:11px;color:var(--color-text-3);margin-top:1px;">${state.friends.length} 位开黑战友</div>
+        </div>
+      </button>
+      <button class="tool-tile" onclick="navigate({page:'blacklist'})">
+        <div class="tool-ico" style="background:var(--red-1);color:var(--red-6);">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z"/><path d="M9 9l6 6M15 9l-6 6"/></svg>
+        </div>
+        <div>
+          <div style="font-size:13px;font-weight:600;color:var(--color-text-1);">避坑黑名单</div>
+          <div style="font-size:11px;color:var(--color-text-3);margin-top:1px;">已记录 ${state.blacklist.length} 人</div>
+        </div>
+      </button>
+    </div>
+
+    <!-- Friends Quick List -->
+    <div class="a-card" style="padding-bottom:6px;">
+      <div class="a-card-head" style="margin-bottom:4px;">
+        <div class="a-card-title">好友战绩速查</div>
+        <button class="a-link" onclick="openAddFriendDrawer()">＋ 添加好友 ID</button>
+      </div>
+      ${friendsHtml}
+    </div>
+  `;
+}
+
+// ---------- PLAYER PROFILE (Arco Data Dashboard + Tabs) ----------
+function renderPlayer(p) {
+  const mine = isBound(p.id);
+  const friendObj = getFriend(p.id);
+  const blockObj = getBlocked(p.id);
+
+  // Private / Unexposed Empty State (Arco Result)
+  if (!p.isPublic) {
+    return `
+      <div class="a-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="a-avatar" style="background:${p.avatarBg};width:44px;height:44px;">${p.avatarText}</div>
+            <div>
+              <div style="font-size:16px;font-weight:700;">${p.name}</div>
+              <div style="font-size:12px;color:var(--color-text-3);margin-top:2px;">ID: ${p.id}</div>
+            </div>
+          </div>
+          <span class="a-tag a-tag-orange">未公开数据</span>
+        </div>
+        <div style="text-align:center;padding:24px 12px 14px;">
+          <div style="width:48px;height:48px;border-radius:50%;background:var(--color-fill-2);margin:0 auto 10px;display:flex;align-items:center;justify-content:center;color:var(--color-text-3);">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+          </div>
+          <div style="font-size:14px;font-weight:600;margin-bottom:6px;">该玩家未开启「公开比赛数据」</div>
+          <div style="font-size:12px;color:var(--color-text-3);line-height:1.6;">
+            OpenDota 仅能查询玩家在 Dota 2 设置中允许公开的历史对局。<br>最后公开记录时间：${p.lastPublicAgo || '无'}
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:6px;">
+          <button class="a-btn ${friendObj?'a-btn-blue-soft':'a-btn-secondary'}" style="flex:1;" onclick="toggleFriend('${p.id}')">${friendObj?'已加好友':'加为好友'}</button>
+          <button class="a-btn ${blockObj?'a-btn-danger-soft':'a-btn-secondary'}" style="flex:1;" onclick="toggleBlacklist('${p.id}')">${blockObj?'已在黑名单':'加入黑名单'}</button>
+        </div>
+      </div>`;
+  }
+
+  const factor = { ranked: 1, normal: 0.42, turbo: 0.25, league: 0.06 }[state.profileMode] || 1;
+  const shownTotal = Math.max(12, Math.round(p.total * factor));
+  const shownWins = Math.round(shownTotal * (p.wins / p.total));
+  const shownWr = ((shownWins / shownTotal) * 100).toFixed(1);
+
+  const formCells = p.matches20.map(m => `
+    <div class="form-cell ${m.win?'w':'l'} ${m.mvp?'mvp':''}" onclick="openMatchDetail('${m.id}')" title="${HEROES[m.hero].name} ${m.k}/${m.d}/${m.a}">
+      ${m.mvp ? '★' : (m.win ? 'W' : 'L')}
+    </div>`).join('');
+
+  // Sub-tab Content
+  let subContent = '';
+  if (state.profileSubTab === 'matches') {
+    const list = p.matches20.filter(m =>
+      state.matchFilterResult === 'all' || (state.matchFilterResult === 'win' ? m.win : !m.win)
+    );
+    subContent = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <span style="font-size:12px;color:var(--color-text-3);">点击任意对局查看 10 人明细并穿透查人</span>
+        <div class="a-segmented" style="width:142px;">
+          <button class="a-seg-item ${state.matchFilterResult==='all'?'active':''}" style="padding:3px 5px;font-size:11px;" onclick="state.matchFilterResult='all';render();">全部</button>
+          <button class="a-seg-item ${state.matchFilterResult==='win'?'active':''}" style="padding:3px 5px;font-size:11px;" onclick="state.matchFilterResult='win';render();">胜场</button>
+          <button class="a-seg-item ${state.matchFilterResult==='loss'?'active':''}" style="padding:3px 5px;font-size:11px;" onclick="state.matchFilterResult='loss';render();">败场</button>
+        </div>
+      </div>
+      ${list.map(m => renderMatchRow(m)).join('')}
+    `;
+  } else if (state.profileSubTab === 'radar') {
+    const vals = p.radar[state.radarRange] || [50,50,50,50,50,50];
+    const dims = ['综合','发育','KDA','推进','生存','输出'];
+    subContent = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <span style="font-size:12px;color:var(--color-text-2);font-weight:500;">统计周期</span>
+        <div class="a-segmented" style="width:180px;">
+          <button class="a-seg-item ${state.radarRange==='20'?'active':''}" onclick="state.radarRange='20';render();">近20场</button>
+          <button class="a-seg-item ${state.radarRange==='100'?'active':''}" onclick="state.radarRange='100';render();">近100场</button>
+          <button class="a-seg-item ${state.radarRange==='all'?'active':''}" onclick="state.radarRange='all';render();">生涯</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:center;">
+        <canvas id="radarCanvas" width="320" height="240" style="width:320px;height:240px;"></canvas>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin-top:8px;">
+        ${dims.map((d, i) => `
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;">
+              <span style="color:var(--color-text-2);">${d}</span>
+              <strong>${vals[i].toFixed(1)}</strong>
+            </div>
+            <div class="a-bar-track">
+              <div class="a-bar-fill" style="width:${Math.min(100, vals[i])}%;background:var(--arcoblue-6);"></div>
+            </div>
+          </div>`).join('')}
+      </div>
+    `;
+  } else {
+    const maxG = Math.max(...p.heroes.map(h => h.games));
+    const barsHtml = p.heroes.map(item => {
+      const h = HEROES[item.key] || { name: item.key, short: '英', bg: '#4E5969' };
+      return `
+        <div class="hero-bar-row">
+          <div class="hero-tile" style="background:${h.bg}">${h.short}</div>
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;">
+              <strong style="font-size:13px;">${h.name}</strong>
+              <span style="font-size:11px;color:var(--color-text-3);">KDA ${item.kda}</span>
+            </div>
+            <div class="a-bar-track">
+              <div class="a-bar-fill" style="width:${Math.round((item.games/maxG)*100)}%;background:${item.wr>=52?'var(--green-6)':'var(--arcoblue-6)'};"></div>
+            </div>
+          </div>
+          <div style="text-align:right;width:62px;flex-shrink:0;">
+            <div style="font-size:13px;font-weight:700;color:${item.wr>=50?'var(--green-6)':'var(--red-6)'};">${item.wr}%</div>
+            <div style="font-size:11px;color:var(--color-text-3);">${item.games} 场</div>
+          </div>
+        </div>`;
+    }).join('');
+
+    const tagsHtml = `<div style="display:flex;flex-wrap:wrap;gap:8px;padding:6px 0;">
+      ${p.heroes.map(item => {
+        const h = HEROES[item.key];
+        return `<span class="a-tag ${item.wr>=55?'a-tag-green':item.wr>=50?'a-tag-blue':'a-tag-red'}" style="padding:5px 10px;font-size:12px;cursor:pointer;" onclick="showMessage('${h.name}：${item.games}场 · 胜率 ${item.wr}%')">
+          ${h.name} · ${item.games}场 (${item.wr}%)
+        </span>`;
+      }).join('')}
+    </div>`;
+
+    subContent = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <span style="font-size:12px;color:var(--color-text-3);">按生涯场次排序</span>
+        <div class="a-segmented" style="width:124px;">
+          <button class="a-seg-item ${state.heroViewMode==='bars'?'active':''}" style="padding:3px 6px;font-size:11px;" onclick="state.heroViewMode='bars';render();">条形榜</button>
+          <button class="a-seg-item ${state.heroViewMode==='tags'?'active':''}" style="padding:3px 6px;font-size:11px;" onclick="state.heroViewMode='tags';render();">标签云</button>
+        </div>
+      </div>
+      ${state.heroViewMode === 'bars' ? barsHtml : tagsHtml}
+    `;
+  }
+
+  return `
+    <!-- Clean Arco Profile Header Card -->
+    <div class="a-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <div class="a-avatar" style="background:${p.avatarBg};width:44px;height:44px;font-size:15px;">
+            ${p.avatarText}
+            ${p.online ? '<span class="dot-online"></span>' : ''}
+          </div>
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <strong style="font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.name}</strong>
+              <span class="a-tag a-tag-blue" onclick="openRankDrawer()" style="cursor:pointer;">${p.rankShort}</span>
+            </div>
+            <div style="font-size:11px;color:var(--color-text-3);margin-top:3px;cursor:pointer;" onclick="copyText('${p.id}')">
+              ID: ${p.id} · 点击复制
+            </div>
+          </div>
+        </div>
+        ${mine
+          ? `<button class="a-btn a-btn-secondary" onclick="showMessage('已触发 OpenDota 刷新队列 ✓')">↻ 刷新</button>`
+          : `<button class="a-btn ${friendObj?'a-btn-blue-soft':'a-btn-primary'}" onclick="toggleFriend('${p.id}')">${friendObj?'✓ 好友':'＋ 加好友'}</button>`
+        }
+      </div>
+
+      <!-- Arco Segmented Mode Switch (Always Visible, Clear Hierarchy) -->
+      <div class="a-segmented" style="margin-bottom:12px;">
+        ${MODES.map(m => `<button class="a-seg-item ${state.profileMode===m.key?'active':''}" onclick="state.profileMode='${m.key}';render();">${m.label}</button>`).join('')}
+      </div>
+
+      <!-- 4-Stat KPI Strip -->
+      <div class="stat-grid-4">
+        <div onclick="${mine ? `openMmrDrawer('${p.id}')` : ''}" style="${mine ? 'cursor:pointer;' : ''}">
+          <div class="stat-lbl">天梯分 ${mine?'✎':''}</div>
+          <div class="stat-val" style="color:var(--arcoblue-6);">${p.mmr || '--'}</div>
+        </div>
+        <div>
+          <div class="stat-lbl">总场次</div>
+          <div class="stat-val">${shownTotal}</div>
+        </div>
+        <div>
+          <div class="stat-lbl">胜率</div>
+          <div class="stat-val" style="color:${Number(shownWr)>=50?'var(--green-6)':'var(--red-6)'};">${shownWr}%</div>
+        </div>
+        <div>
+          <div class="stat-lbl">近20 KDA</div>
+          <div class="stat-val">${p.kda20}</div>
+        </div>
+      </div>
+
+      ${!mine && p.peerWithMe ? `
+        <div class="a-alert a-alert-info">
+          <span>与我的主号同队开黑 ${p.peerWithMe.w + p.peerWithMe.l} 场</span>
+          <strong>${p.peerWithMe.w} 胜 ${p.peerWithMe.l} 负 (${Math.round(p.peerWithMe.w/(p.peerWithMe.w+p.peerWithMe.l)*100)}%)</strong>
+        </div>` : ''}
+
+      ${!mine ? `
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <button class="a-btn ${blockObj?'a-btn-danger-soft':'a-btn-outline'}" style="flex:1;" onclick="toggleBlacklist('${p.id}')">${blockObj?'已在黑名单':'加入黑名单'}</button>
+          <button class="a-btn a-btn-outline" style="flex:1;" onclick="bindQuick('${p.id}')">绑定为我的号</button>
+          <button class="a-btn a-btn-outline" onclick="openShareDrawer('${p.id}')">分享</button>
+        </div>` : `
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <button class="a-btn a-btn-outline" style="flex:1;" onclick="openMmrDrawer('${p.id}')">更新手动天梯分</button>
+          <button class="a-btn a-btn-outline" style="flex:1;" onclick="openShareDrawer('${p.id}')">生成无广告战报</button>
+        </div>`}
+    </div>
+
+    <!-- 20-Match Form Card -->
+    <div class="a-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div class="a-card-title">
+          近 20 场走势
+          <span class="a-tag a-tag-green">${p.w20} 胜</span>
+          <span class="a-tag a-tag-red">${p.l20} 负</span>
+        </div>
+        <span class="a-tag a-tag-orange">评分 ${p.rating} / 5</span>
+      </div>
+      <div style="font-size:12px;color:var(--color-text-3);margin-top:5px;">
+        ${p.tagText} · 点击下方任意一格查看当场 10 人详情
+      </div>
+      <div class="form-matrix">${formCells}</div>
+    </div>
+
+    <!-- Arco Tabs Detail Card (Matches / Radar / Hero Pool) -->
+    <div class="a-card">
+      <div class="a-tabs">
+        <button class="a-tab ${state.profileSubTab==='matches'?'active':''}" onclick="state.profileSubTab='matches';render();">最近对局</button>
+        <button class="a-tab ${state.profileSubTab==='radar'?'active':''}" onclick="state.profileSubTab='radar';render();">能力模型</button>
+        <button class="a-tab ${state.profileSubTab==='heroes'?'active':''}" onclick="state.profileSubTab='heroes';render();">擅长英雄</button>
+      </div>
+      ${subContent}
+    </div>
+  `;
+}
+
+function renderMatchRow(m) {
+  const h = HEROES[m.hero] || { name: '英雄', short: '英', bg: '#4E5969' };
+  return `
+    <div class="m-row ${m.win?'win':'loss'}" onclick="openMatchDetail('${m.id}')">
+      <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+        <div class="hero-tile" style="background:${h.bg}">${h.short}</div>
+        <div>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <strong style="font-size:13px;">${h.name}</strong>
+            <span class="a-tag ${m.win?'a-tag-green':'a-tag-red'}" style="padding:0 5px;font-size:10px;">${m.win?'胜':'负'}</span>
+            ${m.mvp ? '<span class="a-tag a-tag-orange" style="padding:0 5px;font-size:10px;">MVP</span>' : ''}
+          </div>
+          <div style="font-size:11px;color:var(--color-text-3);margin-top:2px;">${m.ago} · ${m.party} · ${m.avg}</div>
+        </div>
+      </div>
+      <div style="text-align:right;flex-shrink:0;">
+        <div style="font-size:13px;font-weight:700;">${m.k} / ${m.d} / ${m.a}</div>
+        <div style="font-size:11px;color:var(--color-text-3);margin-top:2px;">KDA ${m.kda} · ${m.dur}</div>
+      </div>
+    </div>`;
+}
+
+// ---------- MATCH DETAIL (10-Player Drill-Down) ----------
+function renderMatchDetail(matchId) {
+  const d = MATCH_DETAILS[matchId] || MATCH_DETAILS['8241905312'];
+  const maxDmg = Math.max(...[...d.radiant, ...d.dire].map(x => x.dmg));
+
+  const renderSide = (list) => list.map(pl => {
+    const h = HEROES[pl.hero] || { short:'英', bg:'#4E5969' };
+    const clickable = pl.public && pl.id;
+    return `
+      <div class="dp-row ${clickable?'can-click':''}" ${clickable ? `onclick="openPlayer('${pl.id}')"` : `onclick="showMessage('该玩家未公开比赛数据')"`}>
+        <div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0;">
+          <div class="hero-tile" style="background:${h.bg}">${h.short}</div>
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;gap:5px;">
+              <strong style="font-size:13px;color:${clickable?'var(--color-text-1)':'var(--color-text-3)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${pl.name}</strong>
+              ${clickable ? '<span class="a-tag a-tag-blue" style="font-size:10px;padding:0 5px;">查档案 ›</span>' : ''}
+            </div>
+            <div class="item-list">${pl.items.map(it=>`<span class="item-pill">${it}</span>`).join('')}</div>
+          </div>
+        </div>
+        <div style="width:86px;text-align:right;flex-shrink:0;">
+          <div style="font-size:13px;font-weight:700;">${pl.k}/${pl.d}/${pl.a}</div>
+          <div style="font-size:10px;color:var(--color-text-3);margin-top:2px;">GPM ${pl.gpm} · ${(pl.dmg/1000).toFixed(1)}k</div>
+          <div class="a-bar-track" style="height:4px;margin-top:3px;">
+            <div class="a-bar-fill" style="width:${Math.round((pl.dmg/maxDmg)*100)}%;background:var(--arcoblue-6);"></div>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="a-card" style="text-align:center;">
+      <div style="display:flex;justify-content:center;gap:6px;margin-bottom:8px;">
+        <span class="a-tag a-tag-gray">${d.mode}</span>
+        <span class="a-tag a-tag-blue">${d.avgRank}</span>
+        <span class="a-tag a-tag-gray">${d.ago}</span>
+      </div>
+      <div style="font-size:18px;font-weight:700;color:${d.radiantWin?'var(--green-6)':'var(--red-6)'};">
+        ${d.radiantWin ? '天辉胜利' : '夜魇胜利'}
+      </div>
+      <div style="display:flex;align-items:center;justify-content:center;gap:16px;margin:6px 0;">
+        <span style="font-size:26px;font-weight:800;color:var(--green-6);">${d.radiantScore}</span>
+        <span style="font-size:13px;color:var(--color-text-3);">${d.duration}</span>
+        <span style="font-size:26px;font-weight:800;color:var(--red-6);">${d.direScore}</span>
+      </div>
+      <div style="font-size:11px;color:var(--color-text-3);cursor:pointer;" onclick="copyText('${d.id}')">
+        Match ID: ${d.id}（点击复制） · 点击公开玩家直达其主页
+      </div>
+    </div>
+
+    <div class="a-card">
+      <div class="team-bar rad"><span>天辉方 Radiant</span><span>${d.radiantWin?'胜利':'失败'}</span></div>
+      ${renderSide(d.radiant)}
+    </div>
+
+    <div class="a-card">
+      <div class="team-bar dire"><span>夜魇方 Dire</span><span>${!d.radiantWin?'胜利':'失败'}</span></div>
+      ${renderSide(d.dire)}
+    </div>
+  `;
+}
+
+// ---------- EXPLORE TAB (Meta + Public Top Players + Ranks) ----------
+function renderExplore() {
+  const list = META_LIST.filter(x => state.exploreRole === '全部' || x.role === state.exploreRole);
+  const metaRows = list.map((item, idx) => {
+    const h = HEROES[item.key];
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--color-border-1);">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="width:18px;font-size:12px;font-weight:700;color:${idx<3?'var(--arcoblue-6)':'var(--color-text-3)'};">${idx+1}</span>
+          <div class="hero-tile" style="background:${h.bg}">${h.short}</div>
+          <div>
+            <div style="font-size:13px;font-weight:600;">${h.name}</div>
+            <span class="a-tag a-tag-gray" style="margin-top:2px;">${item.role} · 选取 ${item.pick}%</span>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:14px;font-weight:700;color:var(--green-6);">${item.wr}%</div>
+          <div style="font-size:11px;color:${item.delta.startsWith('+')?'var(--green-6)':'var(--red-6)'};">${item.delta}</div>
+        </div>
+      </div>`;
+  }).join('');
+
+  const topIds = ['198273645','166220194','177829101','154829102'];
+  const topHtml = topIds.map(id => {
+    const p = getPlayer(id);
+    return `
+      <div style="display:flex;flex-direction:column;align-items:center;gap:5px;min-width:68px;cursor:pointer;" onclick="openPlayer('${p.id}')">
+        <div class="a-avatar circle" style="background:${p.avatarBg};width:42px;height:42px;">${p.avatarText}</div>
+        <span style="font-size:12px;font-weight:600;">${p.name}</span>
+        <span class="a-tag a-tag-blue" style="font-size:10px;padding:0 5px;">${p.rankShort}</span>
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="a-card">
+      <div class="a-card-head">
+        <div class="a-card-title">高分公开玩家</div>
+        <span style="font-size:11px;color:var(--color-text-3);">点击直达档案</span>
+      </div>
+      <div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:2px;">${topHtml}</div>
+    </div>
+
+    <div class="a-card">
+      <div class="a-card-head">
+        <div class="a-card-title">7.42a 版本英雄榜 <span class="a-tag a-tag-blue">超凡/冠绝</span></div>
+        <div class="a-segmented" style="width:140px;">
+          ${['全部','核心','辅助'].map(r => `<button class="a-seg-item ${state.exploreRole===r?'active':''}" style="padding:3px 6px;font-size:11px;" onclick="state.exploreRole='${r}';render();">${r}</button>`).join('')}
+        </div>
+      </div>
+      ${metaRows}
+    </div>
+  `;
+}
+
+// ---------- MINE TAB ----------
+function renderMine() {
+  const acctRows = state.boundAccounts.map(a => {
+    const p = getPlayer(a.id);
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--color-border-1);">
+        <div style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;" onclick="openPlayer('${p.id}')">
+          <div class="a-avatar" style="background:${p.avatarBg}">${p.avatarText}</div>
+          <div>
+            <div style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:5px;">
+              ${p.name} <span class="a-tag ${a.isPrimary?'a-tag-blue':'a-tag-gray'}">${a.alias}</span>
+            </div>
+            <div style="font-size:11px;color:var(--color-text-3);margin-top:2px;">ID: ${p.id} · ${p.rankShort} · ${p.mmr || '--'}分</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          ${!a.isPrimary ? `<button class="a-btn a-btn-secondary" style="padding:4px 8px;font-size:11px;" onclick="setPrimary('${a.id}')">设主号</button>` : ''}
+          <button class="a-btn a-btn-danger-soft" style="padding:4px 8px;font-size:11px;" onclick="unbindAccount('${a.id}')">解绑</button>
+        </div>
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="a-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div class="a-avatar circle" style="background:var(--arcoblue-6);width:44px;height:44px;font-size:16px;">我</div>
+          <div>
+            <div style="font-size:15px;font-weight:700;">微信玩家</div>
+            <div style="font-size:12px;color:var(--color-text-3);margin-top:2px;">D2Pulse · 纯净无广告自用版</div>
+          </div>
+        </div>
+        <button class="a-btn a-btn-secondary" onclick="toggleTheme()">${state.theme==='light'?'☾ 暗黑':'☀ 浅色'}</button>
+      </div>
+      <div class="stat-grid-4" style="grid-template-columns:repeat(3,1fr);">
+        <div><div class="stat-lbl">绑定账号</div><div class="stat-val">${state.boundAccounts.length}</div></div>
+        <div onclick="navigate({page:'friends'})" style="cursor:pointer;"><div class="stat-lbl">我的好友</div><div class="stat-val">${state.friends.length}</div></div>
+        <div onclick="navigate({page:'blacklist'})" style="cursor:pointer;"><div class="stat-lbl">避坑名单</div><div class="stat-val">${state.blacklist.length}</div></div>
+      </div>
+    </div>
+
+    <div class="a-card">
+      <div class="a-card-head">
+        <div class="a-card-title">已绑定 Dota 2 账号</div>
+        <button class="a-link" onclick="openBindDrawer()">＋ 绑定新号</button>
+      </div>
+      ${acctRows || '<div style="text-align:center;padding:16px;font-size:12px;color:var(--color-text-3);">暂无绑定账号</div>'}
+    </div>
+
+    <div class="a-card" style="padding:4px 14px;">
+      <div style="display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--color-border-1);cursor:pointer;font-size:13px;" onclick="navigate({page:'friends'})">
+        <span>好友通讯录管理</span><span style="color:var(--color-text-3);">${state.friends.length} 人 ›</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--color-border-1);cursor:pointer;font-size:13px;" onclick="navigate({page:'blacklist'})">
+        <span>避坑黑名单管理</span><span style="color:var(--color-text-3);">${state.blacklist.length} 人 ›</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:12px 0;cursor:pointer;font-size:13px;" onclick="openRankDrawer()">
+        <span>段位分数对照表</span><span style="color:var(--color-text-3);">查看 ›</span>
+      </div>
+    </div>
+  `;
+}
+
+function renderFriends() {
+  return `
+    <div class="a-card">
+      <div class="a-card-head">
+        <div class="a-card-title">好友列表 (${state.friends.length})</div>
+        <button class="a-btn a-btn-primary" onclick="openAddFriendDrawer()">＋ 添加好友 ID</button>
+      </div>
+      ${state.friends.map(f => {
+        const p = getPlayer(f.id);
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--color-border-1);">
+            <div style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;" onclick="openPlayer('${p.id}')">
+              <div class="a-avatar circle" style="background:${p.avatarBg}">${p.avatarText}</div>
+              <div>
+                <div style="font-size:13px;font-weight:600;">${p.name} <span class="a-tag a-tag-blue">${p.rankShort}</span></div>
+                <div style="font-size:11px;color:var(--color-text-3);margin-top:2px;">${f.remark} · ID ${p.id}</div>
+              </div>
+            </div>
+            <button class="a-btn a-btn-secondary" onclick="openPlayer('${p.id}')">查看</button>
+          </div>`;
+      }).join('')}
+    </div>`;
+}
+
+function renderBlacklist() {
+  return `
+    <div class="a-card">
+      <div class="a-card-head">
+        <div class="a-card-title">避坑黑名单 (${state.blacklist.length})</div>
+        <button class="a-btn a-btn-danger-soft" onclick="openAddBlDrawer()">＋ 记一笔</button>
+      </div>
+      ${state.blacklist.length ? state.blacklist.map(b => {
+        const p = getPlayer(b.id);
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--color-border-1);">
+            <div style="cursor:pointer;flex:1;" onclick="openPlayer('${p.id}')">
+              <div style="font-size:13px;font-weight:600;">${p.name} <span class="a-tag a-tag-red">${b.tag || '避坑'}</span></div>
+              <div style="font-size:12px;color:var(--color-text-2);margin-top:3px;">${b.reason}</div>
+            </div>
+            <button class="a-btn a-btn-outline" onclick="removeBl('${b.id}')">移除</button>
+          </div>`;
+      }).join('') : '<div style="text-align:center;padding:24px;font-size:12px;color:var(--color-text-3);">暂无记录，天梯环境一片祥和</div>'}
+    </div>`;
+}
+
+// ==================== SEARCH & DRAWERS ====================
+function onSearchInput(val) {
+  state.searchQuery = val;
+  const pop = document.getElementById('searchPop');
+  const q = val.trim().toLowerCase();
+  if (!q) { pop.classList.remove('show'); return; }
+  const found = Object.values(PLAYERS).filter(p => p.name.toLowerCase().includes(q) || p.id.includes(q)).slice(0, 5);
+  let html = found.map(p => `
+    <div class="search-opt" onclick="state.searchQuery='';openPlayer('${p.id}')">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div class="a-avatar circle" style="background:${p.avatarBg};width:28px;height:28px;font-size:11px;">${p.avatarText}</div>
+        <div>
+          <div style="font-size:13px;font-weight:600;">${p.name}</div>
+          <div style="font-size:11px;color:var(--color-text-3);">ID ${p.id} · ${p.rankShort}</div>
+        </div>
+      </div>
+      <span class="a-tag a-tag-blue">查看</span>
+    </div>`).join('');
+  if (/^\d{6,17}$/.test(q) && !PLAYERS[q]) {
+    html += `<div class="search-opt" onclick="state.searchQuery='';openPlayer('${q}')">
+      <div><strong style="font-size:13px;color:var(--arcoblue-6);">直接查询 ID：${q}</strong>
+      <div style="font-size:11px;color:var(--color-text-3);">自动识别 32位 / 64位 SteamID</div></div>
+      <span class="a-tag a-tag-blue">进入 ›</span>
+    </div>`;
+  }
+  pop.innerHTML = html || `<div style="padding:12px;text-align:center;font-size:12px;color:var(--color-text-3);">可输入任意 8~10 位数字 ID 查询</div>`;
+  pop.classList.add('show');
+}
+
+function runSearch() {
+  const q = state.searchQuery.trim();
+  if (!q) return showMessage('请输入昵称或数字 ID');
+  const hit = Object.values(PLAYERS).find(p => p.id === q || p.name.toLowerCase().includes(q.toLowerCase()));
+  if (hit) { state.searchQuery = ''; openPlayer(hit.id); return; }
+  if (/^\d{6,17}$/.test(q)) { state.searchQuery = ''; openPlayer(q); return; }
+  showMessage('试试输入任意数字 ID，如 188888888');
+}
+
+function openDrawer(html) {
+  document.getElementById('drawerBody').innerHTML = html;
+  document.getElementById('drawerMask').classList.add('show');
+}
+function closeDrawer() { document.getElementById('drawerMask').classList.remove('show'); }
+
+function openBindDrawer() {
+  openDrawer(`
+    <h3 style="margin:0 0 4px;font-size:15px;">绑定新的 Dota 2 账号</h3>
+    <div style="font-size:12px;color:var(--color-text-3);">支持多账号绑定，在首页顶部一键切换或汇总</div>
+    <label class="f-lbl">Dota 2 数字 ID（或 17 位 Steam64ID）</label>
+    <input id="dBindId" class="a-input" value="188665544" placeholder="请输入数字 ID"/>
+    <label class="f-lbl">账号标签</label>
+    <input id="dBindAlias" class="a-input" value="开黑小号" placeholder="如：主号 / 小号"/>
+    <button class="a-btn a-btn-primary a-btn-block" style="margin-top:14px;" onclick="confirmBind()">确认绑定</button>
+  `);
+}
+function confirmBind() {
+  const id = document.getElementById('dBindId').value.trim();
+  const alias = document.getElementById('dBindAlias').value.trim() || '小号';
+  if (!/^\d{6,17}$/.test(id)) return showMessage('请输入有效数字 ID');
+  const p = getPlayer(id);
+  if (isBound(p.id)) return showMessage('该账号已经绑定过了');
+  state.boundAccounts.push({ id: p.id, alias, isPrimary: state.boundAccounts.length === 0 });
+  closeDrawer(); render(); showMessage(`已绑定 ${p.name}`);
+}
+function bindQuick(id) {
+  if (isBound(id)) return showMessage('已在绑定列表中');
+  state.boundAccounts.push({ id, alias: '绑定账号', isPrimary: false });
+  render(); showMessage('已绑定到我的账号');
+}
+function setPrimary(id) {
+  state.boundAccounts.forEach(a => a.isPrimary = (a.id === id));
+  state.boundAccounts.sort((a,b) => (b.isPrimary?1:0) - (a.isPrimary?1:0));
+  render(); showMessage('已设为主账号');
+}
+function unbindAccount(id) {
+  state.boundAccounts = state.boundAccounts.filter(a => a.id !== id);
+  if (state.homeAccountFilter === id) state.homeAccountFilter = 'all';
+  render(); showMessage('已解绑');
+}
+
+function toggleFriend(id) {
+  const idx = state.friends.findIndex(f => f.id === id);
+  if (idx >= 0) { state.friends.splice(idx, 1); render(); return showMessage('已移出好友'); }
+  const p = getPlayer(id);
+  openDrawer(`
+    <h3 style="margin:0 0 4px;font-size:15px;">添加好友</h3>
+    <div style="font-size:12px;color:var(--color-text-3);">${p.name} (ID: ${p.id})</div>
+    <label class="f-lbl">好友备注</label>
+    <input id="dFrRemark" class="a-input" value="${p.name} · 战友"/>
+    <button class="a-btn a-btn-primary a-btn-block" style="margin-top:14px;" onclick="saveFriend('${p.id}')">确认添加</button>
+  `);
+}
+function saveFriend(id) {
+  const remark = document.getElementById('dFrRemark').value.trim() || getPlayer(id).name;
+  state.friends.unshift({ id, remark });
+  closeDrawer(); render(); showMessage('已加入好友通讯录');
+}
+function openAddFriendDrawer() {
+  openDrawer(`
+    <h3 style="margin:0 0 4px;font-size:15px;">通过 ID 添加好友</h3>
+    <label class="f-lbl">好友 Dota 2 ID</label>
+    <input id="dNewFId" class="a-input" value="166220194"/>
+    <label class="f-lbl">备注</label>
+    <input id="dNewFRem" class="a-input" value="大刘 · 一号位"/>
+    <button class="a-btn a-btn-primary a-btn-block" style="margin-top:14px;" onclick="confirmNewFriend()">添加</button>
+  `);
+}
+function confirmNewFriend() {
+  const id = document.getElementById('dNewFId').value.trim();
+  if (!/^\d{6,17}$/.test(id)) return showMessage('请输入有效 ID');
+  const p = getPlayer(id);
+  if (!getFriend(p.id)) state.friends.unshift({ id: p.id, remark: document.getElementById('dNewFRem').value.trim() || p.name });
+  closeDrawer(); render(); showMessage(`已添加 ${p.name}`);
+}
+
+function toggleBlacklist(id) {
+  const idx = state.blacklist.findIndex(b => b.id === id);
+  if (idx >= 0) { state.blacklist.splice(idx, 1); render(); return showMessage('已移出黑名单'); }
+  const p = getPlayer(id);
+  openDrawer(`
+    <h3 style="margin:0 0 4px;font-size:15px;">加入避坑黑名单</h3>
+    <div style="font-size:12px;color:var(--color-text-3);">${p.name} (ID: ${p.id})</div>
+    <label class="f-lbl">避坑说明</label>
+    <input id="dBlReason" class="a-input" value="消极比赛，团战不参团"/>
+    <button class="a-btn a-btn-danger-soft a-btn-block" style="margin-top:14px;" onclick="saveBl('${p.id}')">确认加入</button>
+  `);
+}
+function saveBl(id) {
+  state.blacklist.unshift({ id, reason: document.getElementById('dBlReason').value.trim() || '避坑玩家', tag: '避坑' });
+  closeDrawer(); render(); showMessage('已记录到黑名单');
+}
+function openAddBlDrawer() {
+  openDrawer(`
+    <h3 style="margin:0 0 4px;font-size:15px;">手动记录避坑玩家</h3>
+    <label class="f-lbl">对方 Dota 2 ID</label>
+    <input id="dNewBlId" class="a-input" placeholder="输入数字 ID"/>
+    <label class="f-lbl">理由</label>
+    <input id="dNewBlR" class="a-input" placeholder="如：抢位置 / 挂机"/>
+    <button class="a-btn a-btn-danger-soft a-btn-block" style="margin-top:14px;" onclick="confirmNewBl()">确认记录</button>
+  `);
+}
+function confirmNewBl() {
+  const id = document.getElementById('dNewBlId').value.trim();
+  if (!/^\d{6,17}$/.test(id)) return showMessage('请输入有效 ID');
+  const p = getPlayer(id);
+  if (!getBlocked(p.id)) state.blacklist.unshift({ id: p.id, reason: document.getElementById('dNewBlR').value.trim() || '避坑', tag: '避坑' });
+  closeDrawer(); render(); showMessage('已记录');
+}
+function removeBl(id) {
+  state.blacklist = state.blacklist.filter(b => b.id !== id);
+  render(); showMessage('已移除');
+}
+
+function openMmrDrawer(id) {
+  const p = getPlayer(id);
+  openDrawer(`
+    <h3 style="margin:0 0 4px;font-size:15px;">更新天梯分（手动记录）</h3>
+    <label class="f-lbl">当前 MMR</label>
+    <input id="dMmr" type="number" class="a-input" value="${p.mmr || 5000}"/>
+    <button class="a-btn a-btn-primary a-btn-block" style="margin-top:14px;" onclick="saveMmr('${p.id}')">保存</button>
+  `);
+}
+function saveMmr(id) {
+  const v = parseInt(document.getElementById('dMmr').value, 10);
+  if (!v) return showMessage('请输入有效数字');
+  getPlayer(id).mmr = v;
+  closeDrawer(); render(); showMessage(`天梯分已更新为 ${v}`);
+}
+
+function openRankDrawer() {
+  openDrawer(`
+    <h3 style="margin:0 0 10px;font-size:15px;">Dota 2 段位与参考分对照</h3>
+    ${RANKS.map(r => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--color-border-1);">
+        <span class="a-tag ${r.tag}">${r.name}</span>
+        <strong style="font-size:13px;">${r.mmr}</strong>
+      </div>`).join('')}
+  `);
+}
+
+function openShareDrawer(id) {
+  const p = getPlayer(id);
+  openDrawer(`
+    <h3 style="margin:0 0 10px;font-size:15px;">纯净战绩卡片预览</h3>
+    <div style="border:1px solid var(--color-border-2);border-radius:10px;padding:14px;background:var(--color-fill-1);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:9px;">
+          <div class="a-avatar" style="background:${p.avatarBg}">${p.avatarText}</div>
+          <div>
+            <strong style="font-size:15px;">${p.name}</strong>
+            <div style="font-size:11px;color:var(--color-text-3);">${p.rankName} · ID ${p.id}</div>
+          </div>
+        </div>
+        <span class="a-tag a-tag-blue" style="font-size:13px;font-weight:700;">${p.rating} / 5</span>
+      </div>
+      <div class="stat-grid-4" style="grid-template-columns:repeat(3,1fr);background:var(--color-bg-card);">
+        <div><div class="stat-lbl">近20场</div><div class="stat-val">${p.w20}胜${p.l20}负</div></div>
+        <div><div class="stat-lbl">KDA</div><div class="stat-val">${p.kda20}</div></div>
+        <div><div class="stat-lbl">总胜率</div><div class="stat-val" style="color:var(--green-6);">${((p.wins/p.total)*100).toFixed(1)}%</div></div>
+      </div>
+      <div style="margin-top:10px;font-size:11px;color:var(--color-text-3);display:flex;justify-content:space-between;">
+        <span>D2Pulse · Arco 纯净战绩</span>
+        <span>${p.tagText}</span>
+      </div>
+    </div>
+    <button class="a-btn a-btn-primary a-btn-block" style="margin-top:12px;" onclick="closeDrawer();showMessage('已模拟保存战报图片到相册')">保存图片 / 分享到微信</button>
+  `);
+}
+
+function copyText(txt) {
+  if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(()=>{});
+  showMessage(`已复制 ${txt}`);
+}
+
+// ==================== ARCO RADAR CHART ====================
+function drawRadar(player) {
+  const canvas = document.getElementById('radarCanvas');
+  if (!canvas) return;
+  const styles = getComputedStyle(document.documentElement);
+  const gridColor = styles.getPropertyValue('--radar-grid').trim();
+  const fillColor = styles.getPropertyValue('--radar-fill').trim();
+  const strokeColor = styles.getPropertyValue('--radar-stroke').trim();
+  const textSub = styles.getPropertyValue('--color-text-3').trim();
+  const textMain = styles.getPropertyValue('--color-text-1').trim();
+
+  const dpr = window.devicePixelRatio || 1;
+  const W = 320, H = 240;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+
+  const labels = ['综合', '发育', 'KDA', '推进', '生存', '输出'];
+  const values = (player.radar && player.radar[state.radarRange]) || [50,50,50,50,50,50];
+  const cx = W / 2, cy = H / 2 + 2, R = 70;
+
+  for (let ring = 1; ring <= 4; ring++) {
+    const r = (R / 4) * ring;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 6;
+      const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = gridColor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  for (let i = 0; i < 6; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI * 2) / 6;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + R * Math.cos(a), cy + R * Math.sin(a));
+    ctx.strokeStyle = gridColor;
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  values.forEach((v, i) => {
+    const ratio = Math.max(0.1, Math.min(1, v / 100));
+    const a = -Math.PI / 2 + (i * Math.PI * 2) / 6;
+    const x = cx + R * ratio * Math.cos(a), y = cy + R * ratio * Math.sin(a);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.closePath();
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  values.forEach((v, i) => {
+    const ratio = Math.max(0.1, Math.min(1, v / 100));
+    const a = -Math.PI / 2 + (i * Math.PI * 2) / 6;
+    ctx.beginPath();
+    ctx.arc(cx + R * ratio * Math.cos(a), cy + R * ratio * Math.sin(a), 3, 0, Math.PI * 2);
+    ctx.fillStyle = strokeColor;
+    ctx.fill();
+
+    const lx = cx + (R + 28) * Math.cos(a), ly = cy + (R + 23) * Math.sin(a);
+    ctx.font = '500 11px Inter, -apple-system, sans-serif';
+    ctx.fillStyle = textSub;
+    ctx.fillText(labels[i], lx, ly - 7);
+    ctx.font = '700 12px Inter, -apple-system, sans-serif';
+    ctx.fillStyle = textMain;
+    ctx.fillText(v.toFixed(1), lx, ly + 8);
+  });
+}
+
+render();
+</script>
+</body>
+</html>

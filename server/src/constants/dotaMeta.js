@@ -1,0 +1,262 @@
+// Complete Dota 2 Hero Chinese Metadata (hero_id -> { name, short, bg })
+export const HERO_CN_MAP = {
+  1: { name: '敌法师', short: '敌法', bg: '#4E3E94' },
+  2: { name: '斧王', short: '斧王', bg: '#A12727' },
+  3: { name: '祸乱之源', short: '痛苦', bg: '#4A336E' },
+  4: { name: '血魔', short: '血魔', bg: '#8E1E24' },
+  5: { name: '水晶室女', short: '冰女', bg: '#3B82B6' },
+  6: { name: '卓尔游侠', short: '小黑', bg: '#2B5B84' },
+  7: { name: '撼地者', short: '牛头', bg: '#8C5E2A' },
+  8: { name: '主宰', short: '剑圣', bg: '#B55E22' },
+  9: { name: '米拉娜', short: '白虎', bg: '#3E6E9E' },
+  10: { name: '变体精灵', short: '水人', bg: '#1D7EA8' },
+  11: { name: '影魔', short: '影魔', bg: '#7E1F1F' },
+  12: { name: '幻影长矛手', short: '猴子', bg: '#2F7D8A' },
+  13: { name: '帕克', short: '帕克', bg: '#3D78B8' },
+  14: { name: '帕吉', short: '屠夫', bg: '#586E2A' },
+  15: { name: '雷泽', short: '电棍', bg: '#2C649E' },
+  16: { name: '沙王', short: '沙王', bg: '#A67C2E' },
+  17: { name: '风暴之灵', short: '蓝猫', bg: '#2563EB' },
+  18: { name: '斯温', short: '斯温', bg: '#3A6B9C' },
+  19: { name: '小小', short: '小小', bg: '#5C6962' },
+  20: { name: '复仇之魂', short: 'VS', bg: '#4B4C8C' },
+  21: { name: '风行者', short: '风行', bg: '#3E8A47' },
+  22: { name: '宙斯', short: '宙斯', bg: '#2B6CB0' },
+  23: { name: '昆卡', short: '船长', bg: '#2E6985' },
+  25: { name: '莉娜', short: '火女', bg: '#C24124' },
+  26: { name: '莱恩', short: '莱恩', bg: '#8C2836' },
+  27: { name: '暗影萨满', short: '萨满', bg: '#8C5B1A' },
+  28: { name: '斯拉达', short: '大鱼', bg: '#2F5C8F' },
+  29: { name: '潮汐猎人', short: '潮汐', bg: '#2C7A68' },
+  30: { name: '巫医', short: '巫医', bg: '#5B3F8A' },
+  31: { name: '巫妖', short: '巫妖', bg: '#2B6E9E' },
+  32: { name: '力丸', short: '隐刺', bg: '#4B528C' },
+  33: { name: '谜团', short: '谜团', bg: '#3C3678' },
+  34: { name: '修补匠', short: 'TK', bg: '#6E5A3A' },
+  35: { name: '狙击手', short: '火枪', bg: '#7A543E' },
+  36: { name: '瘟疫法师', short: '死灵', bg: '#3C7A47' },
+  37: { name: '术士', short: '术士', bg: '#8F3624' },
+  38: { name: '兽王', short: '兽王', bg: '#855A32' },
+  39: { name: '痛苦女王', short: '女王', bg: '#732D5E' },
+  40: { name: '剧毒术士', short: '剧毒', bg: '#5C8228' },
+  41: { name: '虚空假面', short: '虚空', bg: '#563D85' },
+  42: { name: '冥魂大帝', short: '骷髅', bg: '#2E7D5E' },
+  43: { name: '死亡先知', short: 'DP', bg: '#4D6B5E' },
+  44: { name: '幻影刺客', short: 'PA', bg: '#355E7A' },
+  45: { name: '帕格纳', short: '骨法', bg: '#55802B' },
+  46: { name: '圣堂刺客', short: 'TA', bg: '#7A3E7A' },
+  47: { name: '冥界亚龙', short: '毒龙', bg: '#2E7D4A' },
+  48: { name: '露娜', short: '露娜', bg: '#3B5C9E' },
+  49: { name: '龙骑士', short: '龙骑', bg: '#993326' },
+  50: { name: '戴泽', short: '暗牧', bg: '#7D3B6E' },
+  51: { name: '发条技师', short: '发条', bg: '#A65224' },
+  52: { name: '拉席克', short: '老鹿', bg: '#3A74A8' },
+  53: { name: '先知', short: '先知', bg: '#3D7A3B' },
+  54: { name: '噬魂鬼', short: '小狗', bg: '#7A3030' },
+  55: { name: '黑暗贤者', short: '黑贤', bg: '#543C80' },
+  56: { name: '克林克兹', short: '骨弓', bg: '#A84B1E' },
+  57: { name: '全能骑士', short: '全能', bg: '#A88228' },
+  58: { name: '魅惑魔女', short: '小鹿', bg: '#4E8A42' },
+  59: { name: '哈斯卡', short: '神灵', bg: '#9E3828' },
+  60: { name: '暗夜魔王', short: '夜魔', bg: '#2E3C75' },
+  61: { name: '育母蜘蛛', short: '蜘蛛', bg: '#52404A' },
+  62: { name: '赏金猎人', short: '赏金', bg: '#9E6A26' },
+  63: { name: '编织者', short: '蚂蚁', bg: '#2B6E8C' },
+  64: { name: '杰奇洛', short: '双头', bg: '#3A6E8C' },
+  65: { name: '蝙蝠骑士', short: '蝙蝠', bg: '#A64622' },
+  66: { name: '陈', short: '陈', bg: '#8C7438' },
+  67: { name: '幽鬼', short: '幽鬼', bg: '#523B78' },
+  68: { name: '远古冰魄', short: '冰魂', bg: '#2272A8' },
+  69: { name: '末日使者', short: '末日', bg: '#992822' },
+  70: { name: '熊战士', short: '拍拍', bg: '#7A4C32' },
+  71: { name: '裂魂人', short: '白牛', bg: '#2E6B85' },
+  72: { name: '矮人直升机', short: '飞机', bg: '#8F6A34' },
+  73: { name: '炼金术士', short: '炼金', bg: '#9E7828' },
+  74: { name: '祈求者', short: '卡尔', bg: '#6E4A8F' },
+  75: { name: '沉默术士', short: '沉默', bg: '#843866' },
+  76: { name: '殁境神蚀者', short: '黑鸟', bg: '#266E68' },
+  77: { name: '狼人', short: '狼人', bg: '#7A322E' },
+  78: { name: '酒仙', short: '熊猫', bg: '#8C6232' },
+  79: { name: '暗影恶魔', short: '毒狗', bg: '#7A2836' },
+  80: { name: '德鲁伊', short: '熊德', bg: '#785832' },
+  81: { name: '混沌骑士', short: '混沌', bg: '#8C2424' },
+  82: { name: '米波', short: '米波', bg: '#3E6E85' },
+  83: { name: '树精卫士', short: '大树', bg: '#3A7842' },
+  84: { name: '食人魔魔法师', short: '蓝胖', bg: '#356E9E' },
+  85: { name: '不朽尸王', short: '尸王', bg: '#4E7A48' },
+  86: { name: '拉比克', short: '拉比', bg: '#2F8254' },
+  87: { name: '干扰者', short: '萨尔', bg: '#2C72A6' },
+  88: { name: '司夜刺客', short: '小强', bg: '#6A4E85' },
+  89: { name: '娜迦海妖', short: '小娜', bg: '#2E7D8C' },
+  90: { name: '光之守卫', short: '光法', bg: '#9C8A3A' },
+  91: { name: '艾欧', short: '小精', bg: '#3B82C4' },
+  92: { name: '维萨吉', short: '死灵龙', bg: '#346E80' },
+  93: { name: '斯拉克', short: '小鱼', bg: '#2D6E7A' },
+  94: { name: '美杜莎', short: '一姐', bg: '#3C7D56' },
+  95: { name: '巨魔战将', short: '巨魔', bg: '#963A2E' },
+  96: { name: '半人马战行者', short: '人马', bg: '#914127' },
+  97: { name: '马格纳斯', short: '猛犸', bg: '#426B7A' },
+  98: { name: '伐木机', short: '伐木', bg: '#7A5E42' },
+  99: { name: '钢背兽', short: '钢背', bg: '#8C6834' },
+  100: { name: '巨牙海民', short: '海民', bg: '#3C729E' },
+  101: { name: '天怒法师', short: '天怒', bg: '#4A72A6' },
+  102: { name: '亚巴顿', short: 'LOA', bg: '#2E6A7E' },
+  103: { name: '上古巨神', short: '大牛', bg: '#6E5C42' },
+  104: { name: '军团指挥官', short: '军团', bg: '#9E3228' },
+  105: { name: '工程师', short: '炸弹', bg: '#946C2E' },
+  106: { name: '灰烬之灵', short: '火猫', bg: '#C2461E' },
+  107: { name: '大地之灵', short: '土猫', bg: '#2F7D5A' },
+  108: { name: '孽主', short: '大屁', bg: '#3A7048' },
+  109: { name: '恐怖利刃', short: 'TB', bg: '#2C5C85' },
+  110: { name: '凤凰', short: '凤凰', bg: '#C7581E' },
+  111: { name: '神谕者', short: '神谕', bg: '#3E6EA6' },
+  112: { name: '寒冬飞龙', short: '冰龙', bg: '#3A82B6' },
+  113: { name: '天穹守望者', short: '电狗', bg: '#325E9E' },
+  114: { name: '齐天大圣', short: '大圣', bg: '#B06A22' },
+  119: { name: '邪影芳灵', short: '花仙', bg: '#7A3E82' },
+  120: { name: '石鳞剑士', short: '滚滚', bg: '#8F3E34' },
+  121: { name: '天涯墨客', short: '墨客', bg: '#6E323A' },
+  123: { name: '森海飞霞', short: '松鼠', bg: '#4E8544' },
+  126: { name: '虚无之灵', short: '紫猫', bg: '#6B3E9E' },
+  128: { name: '电炎绝手', short: '老奶', bg: '#B55228' },
+  129: { name: '玛尔斯', short: '马尔', bg: '#A63A24' },
+  131: { name: '百戏大王', short: '大王', bg: '#8C3E6B' },
+  135: { name: '破晓辰星', short: '大锤', bg: '#B58028' },
+  136: { name: '玛西', short: '玛西', bg: '#5A6894' },
+  137: { name: '獸', short: '獸', bg: '#8C4E32' },
+  138: { name: '琼英碧灵', short: '奶绿', bg: '#2E826E' },
+  145: { name: '凯', short: '凯', bg: '#356E8C' }
+};
+
+export function getHeroMeta(heroId, fallbackName) {
+  const id = Number(heroId);
+  if (HERO_CN_MAP[id]) return { heroId: id, ...HERO_CN_MAP[id] };
+  const clean = (fallbackName || `英雄#${id}`).replace(/^npc_dota_hero_/, '');
+  return {
+    heroId: id,
+    name: clean,
+    short: clean.slice(0, 2).toUpperCase(),
+    bg: '#4E5969'
+  };
+}
+
+// Common Dota 2 Item ID -> Short Chinese Name
+export const ITEM_CN_MAP = {
+  1: '跳刀', 29: '草鞋', 36: '魔棒', 48: '飞鞋', 50: '相位', 63: '假腿',
+  65: '点金', 79: '梅肯', 81: '祭品', 90: '笛子', 96: '羊刀', 98: '紫苑',
+  100: '风杖', 102: '推推', 104: '大晕', 108: 'A杖', 110: '刷新', 112: '强袭',
+  114: '龙心', 116: 'BKB', 119: '西瓦', 121: '血精', 123: '林肯', 125: '先锋',
+  127: '刃甲', 131: '赤红', 135: '金箍棒', 137: '辉耀', 139: '蝴蝶', 141: '大炮',
+  143: '晕锤', 145: '狂战', 147: '分身', 149: '水晶剑', 151: '臂章', 152: '隐刀',
+  154: '散夜', 156: '撒旦', 158: '大雷锤', 160: '冰眼', 166: '雷锤', 168: '暗灭',
+  170: '夜叉', 176: '虚灵', 180: '秘法', 181: '毒球', 185: '战鼓', 190: '纷争',
+  206: '阿托斯', 208: '大晕锤', 214: '绿鞋', 220: '大飞鞋', 223: '陨星锤',
+  225: '否决', 226: '莲花', 229: '炎阳', 231: '大鞋', 232: '以太', 235: '玲珑心',
+  236: '魔龙枪', 242: '赤红甲', 247: '银月', 249: '大隐刀', 250: '血棘',
+  252: '连击刀', 254: '微光', 256: '盘子', 259: '慧光', 263: '大推推',
+  267: '大骨灰', 269: '圣洁吊坠', 273: '散慧', 277: '慧夜', 534: '巫师之刃',
+  596: '猎鹰', 598: '法衣', 600: '大跳', 603: '迅疾跳', 604: '秘奥跳',
+  609: '魔晶', 610: '大风杖', 635: '大鞋', 939: '鱼叉', 1097: '圣斧', 1107: '大雷托斯'
+};
+
+export function getItemShortName(itemId) {
+  const id = Number(itemId);
+  if (!id) return null;
+  return ITEM_CN_MAP[id] || `#${id}`;
+}
+
+// Rank tier decoding: e.g. 74 -> Divine IV (超凡入圣 IV)
+const TIER_NAMES = {
+  1: { name: '先锋', short: '先锋', en: 'Herald', tag: 'gray', baseMmr: 0 },
+  2: { name: '卫士', short: '卫士', en: 'Guardian', tag: 'green', baseMmr: 770 },
+  3: { name: '中军', short: '中军', en: 'Crusader', tag: 'blue', baseMmr: 1540 },
+  4: { name: '统帅', short: '统帅', en: 'Archon', tag: 'blue', baseMmr: 2310 },
+  5: { name: '传奇', short: '传奇', en: 'Legend', tag: 'purple', baseMmr: 3080 },
+  6: { name: '万古流芳', short: '万古', en: 'Ancient', tag: 'orange', baseMmr: 3850 },
+  7: { name: '超凡入圣', short: '超凡', en: 'Divine', tag: 'blue', baseMmr: 4620 },
+  8: { name: '冠绝一世', short: '冠绝', en: 'Immortal', tag: 'red', baseMmr: 5620 }
+};
+
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+
+export function decodeRankTier(rankTier, leaderboardRank = null) {
+  const tierNum = Number(rankTier);
+  if (!tierNum || tierNum < 10) {
+    return { rankName: '未定级', rankShort: '未定级', tag: 'gray', estimatedMmr: null };
+  }
+  const major = Math.floor(tierNum / 10);
+  const star = tierNum % 10;
+  const info = TIER_NAMES[major];
+  if (!info) {
+    return { rankName: '未定级', rankShort: '未定级', tag: 'gray', estimatedMmr: null };
+  }
+  if (major === 8) {
+    const rankStr = leaderboardRank ? ` #${leaderboardRank}` : '';
+    return {
+      rankName: `${info.name}${rankStr}`,
+      rankShort: leaderboardRank ? `冠绝#${leaderboardRank}` : '冠绝',
+      tag: info.tag,
+      estimatedMmr: leaderboardRank ? Math.max(6000, 10000 - Math.min(3500, leaderboardRank * 2)) : 5800
+    };
+  }
+  const roman = ROMAN[star] || '';
+  return {
+    rankName: `${info.name} ${roman}`.trim(),
+    rankShort: `${info.short}${roman}`,
+    tag: info.tag,
+    estimatedMmr: info.baseMmr + Math.max(0, star - 1) * 154 + 75
+  };
+}
+
+export const RANK_TABLE = [
+  { name: '先锋 Herald', mmr: '0 ~ 770', tag: 'gray' },
+  { name: '卫士 Guardian', mmr: '770 ~ 1540', tag: 'green' },
+  { name: '中军 Crusader', mmr: '1540 ~ 2310', tag: 'blue' },
+  { name: '统帅 Archon', mmr: '2310 ~ 3080', tag: 'blue' },
+  { name: '传奇 Legend', mmr: '3080 ~ 3850', tag: 'purple' },
+  { name: '万古流芳 Ancient', mmr: '3850 ~ 4620', tag: 'orange' },
+  { name: '超凡入圣 Divine', mmr: '4620 ~ 5620', tag: 'blue' },
+  { name: '冠绝一世 Immortal', mmr: '5620+', tag: 'red' }
+];
+
+export const MODE_QUERY_MAP = {
+  ranked: { label: '天梯', params: { lobby_type: 7 } },
+  normal: { label: '匹配', params: { lobby_type: 0 } },
+  turbo:  { label: '加速', params: { game_mode: 23, significant: 0 } },
+  league: { label: '联赛', params: { lobby_type: 1 } }
+};
+
+export function formatRelativeTime(unixSec) {
+  if (!unixSec) return '-';
+  const diff = Math.max(0, Math.floor(Date.now() / 1000) - Number(unixSec));
+  if (diff < 3600) return `${Math.max(1, Math.floor(diff / 60))}分钟前`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}小时前`;
+  const days = Math.floor(diff / 86400);
+  if (days < 30) return `${days}天前`;
+  return `${Math.floor(days / 30)}月前`;
+}
+
+export function formatDuration(seconds) {
+  const s = Math.max(0, Number(seconds) || 0);
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
+
+export function normalizeAccountId(raw) {
+  const cleaned = String(raw || '').trim();
+  if (!/^\d+$/.test(cleaned)) return null;
+  try {
+    const big = BigInt(cleaned);
+    const STEAM64_BASE = 76561197960265728n;
+    if (big > STEAM64_BASE) {
+      const id32 = big - STEAM64_BASE;
+      if (id32 > 0n && id32 < 4294967295n) return id32.toString();
+      return null;
+    }
+    if (big > 0n && big < 4294967295n) return big.toString();
+    return null;
+  } catch {
+    return null;
+  }
+}

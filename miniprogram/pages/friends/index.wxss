@@ -1,0 +1,8 @@
+.f-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid var(--border-1);
+}
+.f-row:last-child { border-bottom: none; }

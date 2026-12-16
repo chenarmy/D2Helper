@@ -1,0 +1,71 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view class="a-card">
+    <view class="row-between" style="margin-bottom:20rpx;">
+      <view class="row-center">
+        <view class="a-avatar circle">我</view>
+        <view>
+          <view style="font-size:30rpx;font-weight:700;">D2Pulse 玩家</view>
+          <view class="text-sub">Arco 纯净无广告自用版</view>
+        </view>
+      </view>
+      <view class="a-btn a-btn-secondary" bindtap="onToggleTheme">
+        {{theme === 'light' ? '☾ 暗黑' : '☀ 浅色'}}
+      </view>
+    </view>
+
+    <view class="stat-grid-4" style="grid-template-columns:repeat(3,1fr);">
+      <view>
+        <view class="stat-lbl">已绑账号</view>
+        <view class="stat-val">{{accounts.length}}</view>
+      </view>
+      <view bindtap="goFriends">
+        <view class="stat-lbl">我的好友</view>
+        <view class="stat-val">{{friendsCount}}</view>
+      </view>
+      <view bindtap="goBlacklist">
+        <view class="stat-lbl">避坑名单</view>
+        <view class="stat-val">{{blacklistCount}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="a-card">
+    <view class="a-card-head">
+      <text class="a-card-title">已绑定 Dota 2 账号</text>
+      <text class="a-link" bindtap="onBindTap">＋ 绑定新号</text>
+    </view>
+    <block wx:if="{{accounts.length > 0}}">
+      <view class="acct-row" wx:for="{{accounts}}" wx:key="accountId">
+        <view class="row-center" style="flex:1;" data-id="{{item.accountId}}" bindtap="goPlayer">
+          <view class="a-avatar">
+            <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
+            <text wx:else>ID</text>
+          </view>
+          <view>
+            <view class="row-center" style="gap:10rpx;">
+              <text style="font-weight:600;">{{item.personaName}}</text>
+              <text class="a-tag {{item.isPrimary ? 'a-tag-blue' : 'a-tag-gray'}}">{{item.alias}}</text>
+            </view>
+            <view class="text-sub">ID {{item.accountId}} · {{item.rankShort}}</view>
+          </view>
+        </view>
+        <view class="row-center" style="gap:10rpx;">
+          <view wx:if="{{!item.isPrimary}}" class="a-btn a-btn-secondary" style="padding:8rpx 14rpx;" data-id="{{item.accountId}}" bindtap="onSetPrimary">设主号</view>
+          <view class="a-btn a-btn-danger-soft" style="padding:8rpx 14rpx;" data-id="{{item.accountId}}" bindtap="onUnbind">解绑</view>
+        </view>
+      </view>
+    </block>
+    <view wx:else class="empty-box">暂无绑定账号</view>
+  </view>
+
+  <view class="a-card">
+    <view class="menu-row" bindtap="goFriends">
+      <text>好友通讯录管理</text>
+      <text class="text-sub">{{friendsCount}} 人 ›</text>
+    </view>
+    <view class="menu-row" bindtap="goBlacklist">
+      <text>避坑黑名单管理</text>
+      <text class="text-sub">{{blacklistCount}} 人 ›</text>
+    </view>
+  </view>
+</view>

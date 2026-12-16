@@ -1,0 +1,40 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/explore/index",
+    "pages/mine/index",
+    "pages/player/index",
+    "pages/match-detail/index",
+    "pages/friends/index",
+    "pages/blacklist/index"
+  ],
+  "window": {
+    "backgroundTextStyle": "dark",
+    "navigationBarBackgroundColor": "#FFFFFF",
+    "navigationBarTitleText": "D2Pulse · 战绩",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F2F3F5"
+  },
+  "tabBar": {
+    "color": "#86909C",
+    "selectedColor": "#165DFF",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "战绩"
+      },
+      {
+        "pagePath": "pages/explore/index",
+        "text": "发现"
+      },
+      {
+        "pagePath": "pages/mine/index",
+        "text": "我的"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}
