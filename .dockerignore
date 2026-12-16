@@ -1,0 +1,10 @@
+.git
+.gitignore
+node_modules
+server/node_modules
+server/data
+miniprogram
+prototype
+README.md
+*.log
+.env

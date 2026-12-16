@@ -1,0 +1,18 @@
+services:
+  d2pulse:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: d2pulse
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3100}:3100"
+    environment:
+      - TZ=Asia/Shanghai
+      - PORT=3100
+      - HOST=0.0.0.0
+      - WX_APPID=${WX_APPID:-}
+      - WX_SECRET=${WX_SECRET:-}
+      - OPENDOTA_API_KEY=${OPENDOTA_API_KEY:-}
+    volumes:
+      - ./data:/app/server/data
