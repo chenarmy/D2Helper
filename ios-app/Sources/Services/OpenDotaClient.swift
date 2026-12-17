@@ -205,7 +205,7 @@ actor OpenDotaClient {
 
     // MARK: - 公开接口（本地缓存 + 后台刷新）
 
-    func loadBoundCards(base: String, apiKey: String, accounts: [BoundAccount], onRefreshed: ([BoundAccountCard]) -> Void)? = nil) async -> [BoundAccountCard] {
+    func loadBoundCards(base: String, apiKey: String, accounts: [BoundAccount], onRefreshed: (([BoundAccountCard]) -> Void)? = nil) async -> [BoundAccountCard] {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = await fetchBoundCards(base: base, apiKey: apiKey, accounts: accounts, scope: scope)
         if let onRefreshed = onRefreshed, scope.usedStale {
@@ -216,7 +216,7 @@ actor OpenDotaClient {
         return result
     }
 
-    func loadRelationsEnriched(base: String, apiKey: String, items: [RelationItem], onRefreshed: ([EnrichedRelation]) -> Void)? = nil) async -> [EnrichedRelation] {
+    func loadRelationsEnriched(base: String, apiKey: String, items: [RelationItem], onRefreshed: (([EnrichedRelation]) -> Void)? = nil) async -> [EnrichedRelation] {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = await fetchRelationsEnriched(base: base, apiKey: apiKey, items: items, scope: scope)
         if let onRefreshed = onRefreshed, scope.usedStale {
@@ -227,7 +227,7 @@ actor OpenDotaClient {
         return result
     }
 
-    func loadPlayerOverview(base: String, apiKey: String, accountId: String, mode: GameModeFilter, boundAccount: BoundAccount?, primaryId: String?, onRefreshed: (PlayerOverview) -> Void)? = nil) async throws -> PlayerOverview {
+    func loadPlayerOverview(base: String, apiKey: String, accountId: String, mode: GameModeFilter, boundAccount: BoundAccount?, primaryId: String?, onRefreshed: ((PlayerOverview) -> Void)? = nil) async throws -> PlayerOverview {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = try await fetchPlayerOverview(base: base, apiKey: apiKey, accountId: accountId, mode: mode, boundAccount: boundAccount, primaryId: primaryId, scope: scope)
         if let onRefreshed = onRefreshed, scope.usedStale {
@@ -238,7 +238,7 @@ actor OpenDotaClient {
         return result
     }
 
-    func loadRadar(base: String, apiKey: String, accountId: String, mode: GameModeFilter, range: String, onRefreshed: (RadarData) -> Void)? = nil) async -> RadarData {
+    func loadRadar(base: String, apiKey: String, accountId: String, mode: GameModeFilter, range: String, onRefreshed: ((RadarData) -> Void)? = nil) async -> RadarData {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = await fetchRadar(base: base, apiKey: apiKey, accountId: accountId, mode: mode, range: range, scope: scope)
         if let onRefreshed = onRefreshed, scope.usedStale {
@@ -249,7 +249,7 @@ actor OpenDotaClient {
         return result
     }
 
-    func loadHeroes(base: String, apiKey: String, accountId: String, mode: GameModeFilter, onRefreshed: ([HeroStatItem]) -> Void)? = nil) async throws -> [HeroStatItem] {
+    func loadHeroes(base: String, apiKey: String, accountId: String, mode: GameModeFilter, onRefreshed: (([HeroStatItem]) -> Void)? = nil) async throws -> [HeroStatItem] {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = try await fetchHeroes(base: base, apiKey: apiKey, accountId: accountId, mode: mode, scope: scope)
         if let onRefreshed = onRefreshed, scope.usedStale {
@@ -260,7 +260,7 @@ actor OpenDotaClient {
         return result
     }
 
-    func loadPeers(base: String, apiKey: String, accountId: String, onRefreshed: ([PeerStatItem]) -> Void)? = nil) async throws -> [PeerStatItem] {
+    func loadPeers(base: String, apiKey: String, accountId: String, onRefreshed: (([PeerStatItem]) -> Void)? = nil) async throws -> [PeerStatItem] {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = try await fetchPeers(base: base, apiKey: apiKey, accountId: accountId, scope: scope)
         if let onRefreshed = onRefreshed, scope.usedStale {
@@ -271,7 +271,7 @@ actor OpenDotaClient {
         return result
     }
 
-    func loadMatchDetail(base: String, apiKey: String, matchId: String, onRefreshed: (MatchDetail) -> Void)? = nil) async throws -> MatchDetail {
+    func loadMatchDetail(base: String, apiKey: String, matchId: String, onRefreshed: ((MatchDetail) -> Void)? = nil) async throws -> MatchDetail {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = try await fetchMatchDetail(base: base, apiKey: apiKey, matchId: matchId, scope: scope)
         if let onRefreshed = onRefreshed, scope.usedStale {
@@ -282,7 +282,7 @@ actor OpenDotaClient {
         return result
     }
 
-    func loadMetaHeroes(base: String, apiKey: String, roleFilter: String, onRefreshed: ([MetaHeroItem]) -> Void)? = nil) async throws -> [MetaHeroItem] {
+    func loadMetaHeroes(base: String, apiKey: String, roleFilter: String, onRefreshed: (([MetaHeroItem]) -> Void)? = nil) async throws -> [MetaHeroItem] {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = try await fetchMetaHeroes(base: base, apiKey: apiKey, roleFilter: roleFilter, scope: scope)
         if let onRefreshed = onRefreshed, scope.usedStale {

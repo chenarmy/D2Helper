@@ -4,7 +4,6 @@ import com.d2pulse.app.model.GameModeFilter
 import com.d2pulse.app.model.MatchDetail
 import com.d2pulse.app.model.PlayerOverview
 import com.d2pulse.app.network.OpenDotaClient
-import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -21,13 +20,18 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
+import java.io.BufferedReader
 import java.io.File
-import java.net.InetSocketAddress
-import java.nio.file.Files
+import java.io.IOException
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 /**
  * OpenDotaClient 的本地缓存行为（纯 JVM，不依赖 Android）。
@@ -37,8 +41,9 @@ class OpenDotaClientCacheTest {
     @get:Rule
     val timeout: Timeout = Timeout(90, TimeUnit.SECONDS)
 
-    private lateinit var server: HttpServer
+    private lateinit var server: FakeServer
     private lateinit var cacheDir: File
+    private val totalRequests = AtomicInteger()
     private val hits = ConcurrentHashMap<String, AtomicInteger>()
     private val parsedMatches = ConcurrentHashMap.newKeySet<Long>()
 
@@ -51,9 +56,7 @@ class OpenDotaClientCacheTest {
     @Volatile
     private var delayMs = 0L
 
-    private fun totalHits(): Int = hits.values.sumOf { it.get() }
-
-    private fun newClient() = OpenDotaClient({ "http://127.0.0.1:${server.address.port}/api" }, { "" }, cacheDir)
+    private fun newClient() = OpenDotaClient({ "http://127.0.0.1:${server.port}/api" }, { "" }, cacheDir)
 
     private fun matchJson(id: Long): String {
         val parsed = id in parsedMatches
@@ -66,42 +69,35 @@ class OpenDotaClientCacheTest {
             ]}"""
     }
 
+    /** 假的 OpenDota 接口：按路径返回预设 JSON；failAll 时全部返回 500（模拟断网/服务不可用） */
+    private fun handle(method: String, path: String): Pair<Int, String> {
+        totalRequests.incrementAndGet()
+        hits.getOrPut(path) { AtomicInteger() }.incrementAndGet()
+        if (delayMs > 0) Thread.sleep(delayMs)
+        if (failAll) return 500 to "{}"
+        val body = when {
+            method == "POST" -> "{}"
+            Regex("^/api/players/\\d+$").matches(path) ->
+                """{"profile":{"account_id":100,"personaname":"P"},"rank_tier":40}"""
+            path.endsWith("/wl") -> """{"win":${version * 10},"lose":3}"""
+            path.endsWith("/matches") ->
+                """[{"match_id":1,"player_slot":0,"radiant_win":true,"kills":1,"deaths":2,"assists":3,"hero_id":1,"duration":600,"start_time":1700000000}]"""
+            path.endsWith("/totals") -> "[]"
+            Regex("^/api/matches/\\d+$").matches(path) -> matchJson(path.substringAfterLast('/').toLong())
+            else -> "{}"
+        }
+        return 200 to body
+    }
+
     @Before
     fun setUp() {
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.executor = Executors.newCachedThreadPool()
-        server.createContext("/") { exchange ->
-            val path = exchange.requestURI.path.orEmpty()
-            hits.getOrPut(path) { AtomicInteger() }.incrementAndGet()
-            if (delayMs > 0) Thread.sleep(delayMs)
-            if (failAll) {
-                exchange.sendResponseHeaders(500, -1)
-                exchange.close()
-                return@createContext
-            }
-            val body = when {
-                path.endsWith("/refresh") -> "{}"
-                Regex("^/api/players/\\d+$").matches(path) ->
-                    """{"profile":{"account_id":100,"personaname":"P"},"rank_tier":40}"""
-                path.endsWith("/wl") -> """{"win":${version * 10},"lose":3}"""
-                path.endsWith("/matches") ->
-                    """[{"match_id":1,"player_slot":0,"radiant_win":true,"kills":1,"deaths":2,"assists":3,"hero_id":1,"duration":600,"start_time":1700000000}]"""
-                path.endsWith("/totals") -> "[]"
-                Regex("^/api/matches/\\d+$").matches(path) -> matchJson(path.substringAfterLast('/').toLong())
-                else -> "{}"
-            }
-            val bytes = body.toByteArray()
-            exchange.responseHeaders.add("Content-Type", "application/json")
-            exchange.sendResponseHeaders(200, bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
-        }
-        server.start()
-        cacheDir = Files.createTempDirectory("d2pulse-cache-test").toFile()
+        server = FakeServer { method, path -> handle(method, path) }
+        cacheDir = createTempDir("d2pulse-cache-test")
     }
 
     @After
     fun tearDown() {
-        server.stop(0)
+        server.close()
         cacheDir.deleteRecursively()
     }
 
@@ -123,7 +119,7 @@ class OpenDotaClientCacheTest {
     fun coldLoad_hitsNetworkAndWritesToDisk() = runBlocking<Unit> {
         val overview = newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null, null)
 
-        assertEquals("概览需要 4 个接口", 4, totalHits())
+        assertEquals("概览需要 4 个接口", 4, totalRequests.get())
         assertEquals(10, overview.wins)
         assertEquals("P", overview.personaName)
         val cachedFiles = cacheDir.listFiles { f -> f.name.endsWith(".json") }?.size ?: 0
@@ -134,7 +130,7 @@ class OpenDotaClientCacheTest {
     fun freshCache_skipsNetworkAndDoesNotRefresh() = runBlocking<Unit> {
         val client = newClient()
         client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null)
-        val before = totalHits()
+        val before = totalRequests.get()
         version = 2
         var refreshed: PlayerOverview? = null
 
@@ -142,7 +138,7 @@ class OpenDotaClientCacheTest {
 
         assertEquals("新鲜缓存应直接返回", 10, overview.wins)
         delay(500)
-        assertEquals("新鲜缓存不应再请求网络", before, totalHits())
+        assertEquals("新鲜缓存不应再请求网络", before, totalRequests.get())
         assertNull("新鲜缓存不应触发后台刷新", refreshed)
     }
 
@@ -229,7 +225,86 @@ class OpenDotaClientCacheTest {
         }.awaitAll()
         delayMs = 0
 
-        assertEquals("8 个并发加载同一玩家，每个接口只应请求一次", 4, totalHits())
+        assertEquals("8 个并发加载同一玩家，每个接口只应请求一次", 4, totalRequests.get())
         assertTrue(results.all { it.wins == version * 10 })
+    }
+
+    private fun createTempDir(prefix: String): File {
+        val dir = File.createTempFile(prefix, "").let { file ->
+            file.delete()
+            file.mkdir()
+            file
+        }
+        return dir
+    }
+
+    /**
+     * 极简 HTTP/1.1 假服务。只用 JDK / Android 都有的 java.net（Android 单元测试是针对 android.jar 编译的，
+     * 没有 com.sun.net.httpserver 之类 JDK 内部模块）。每个连接处理一个请求后关闭。
+     */
+    private class FakeServer(private val handle: (method: String, path: String) -> Pair<Int, String>) {
+        private val serverSocket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+
+        init {
+            thread(isDaemon = true, name = "fake-opendota") {
+                while (!serverSocket.isClosed) {
+                    val socket = try {
+                        serverSocket.accept()
+                    } catch (_: SocketException) {
+                        break
+                    }
+                    thread(isDaemon = true) { serve(socket) }
+                }
+            }
+        }
+
+        val port: Int
+            get() = serverSocket.localPort
+
+        private fun serve(socket: Socket) {
+            try {
+                socket.soTimeout = 15_000
+                val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.US_ASCII))
+                val output = socket.getOutputStream()
+                val requestLine = reader.readLine() ?: return
+                val parts = requestLine.split(' ')
+                val method = parts.getOrNull(0) ?: "GET"
+                val path = (parts.getOrNull(1) ?: "/").substringBefore('?')
+                var contentLength = 0
+                while (true) {
+                    val line = reader.readLine() ?: return
+                    if (line.isEmpty()) break
+                    if (line.substringBefore(':').trim().equals("Content-Length", ignoreCase = true)) {
+                        contentLength = line.substringAfter(':').trim().toIntOrNull() ?: 0
+                    }
+                }
+                repeat(contentLength) { if (reader.read() == -1) return }
+
+                val (code, body) = handle(method, path)
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                val head = "HTTP/1.1 $code ${if (code == 200) "OK" else "Error"}\r\n" +
+                    "Content-Type: application/json\r\n" +
+                    "Content-Length: ${bytes.size}\r\n" +
+                    "Connection: close\r\n" +
+                    "\r\n"
+                output.write(head.toByteArray(Charsets.US_ASCII))
+                output.write(bytes)
+                output.flush()
+            } catch (_: IOException) {
+                // 客户端提前断开等情况，直接忽略
+            } finally {
+                try {
+                    socket.close()
+                } catch (_: IOException) {
+                }
+            }
+        }
+
+        fun close() {
+            try {
+                serverSocket.close()
+            } catch (_: IOException) {
+            }
+        }
     }
 }
