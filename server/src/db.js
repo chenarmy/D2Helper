@@ -52,6 +52,13 @@ db.exec(`
     payload_json TEXT NOT NULL,
     cached_at INTEGER NOT NULL
   );
+
+  -- OpenDota 接口响应的磁盘缓存：进程重启后仍可先返回旧数据，再后台刷新
+  CREATE TABLE IF NOT EXISTS api_cache (
+    cache_key TEXT PRIMARY KEY,
+    payload_json TEXT NOT NULL,
+    saved_at INTEGER NOT NULL
+  );
 `);
 
 // ---- Bound Accounts ----
@@ -182,20 +189,62 @@ export function listViewHistory(userId, limit = 10) {
 }
 
 // ---- Match Detail Persistent Cache ----
+// 对局结果不会变，缓存永久有效；parsed=false 表示 OpenDota 还没解析完（缺承伤/团战数据），由路由决定是否后台补拉
 export function getCachedMatch(matchId) {
-  const row = db.prepare(`SELECT payload_json FROM match_cache WHERE match_id = ?`).get(String(matchId));
+  const row = db.prepare(`SELECT payload_json, cached_at FROM match_cache WHERE match_id = ?`).get(String(matchId));
   if (!row) return null;
   try {
-    return JSON.parse(row.payload_json);
+    return { payload: JSON.parse(row.payload_json), cachedAt: Number(row.cached_at) || 0 };
   } catch {
     return null;
   }
 }
 
-export function saveCachedMatch(matchId, formatted) {
+export function saveCachedMatch(matchId, formatted, parsed = true) {
   db.prepare(`
     INSERT INTO match_cache (match_id, payload_json, cached_at)
     VALUES (?, ?, ?)
     ON CONFLICT(match_id) DO UPDATE SET payload_json = excluded.payload_json, cached_at = excluded.cached_at
-  `).run(String(matchId), JSON.stringify(formatted), Date.now());
+  `).run(String(matchId), JSON.stringify({ ...formatted, parsed: Boolean(parsed) }), Date.now());
+}
+
+// ---- OpenDota Response Persistent Cache ----
+const apiCacheGetStmt = db.prepare(`SELECT payload_json, saved_at FROM api_cache WHERE cache_key = ?`);
+const apiCacheSetStmt = db.prepare(`
+  INSERT INTO api_cache (cache_key, payload_json, saved_at)
+  VALUES (?, ?, ?)
+  ON CONFLICT(cache_key) DO UPDATE SET payload_json = excluded.payload_json, saved_at = excluded.saved_at
+`);
+let apiCacheWrites = 0;
+const API_CACHE_MAX_ROWS = 3000;
+
+export function getApiCache(cacheKey) {
+  try {
+    const row = apiCacheGetStmt.get(cacheKey);
+    if (!row) return null;
+    return { value: JSON.parse(row.payload_json), savedAt: Number(row.saved_at) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+export function setApiCache(cacheKey, value) {
+  try {
+    apiCacheSetStmt.run(cacheKey, JSON.stringify(value), Date.now());
+    // 每隔若干次写入清理一次，只保留最近写入的 N 条
+    if (++apiCacheWrites % 50 === 0) pruneApiCache();
+  } catch {
+    // 单条写入失败（例如内容过大）不影响接口返回
+  }
+}
+
+export function deleteApiCacheByPrefix(prefix) {
+  const escaped = String(prefix).replace(/[\\%_]/g, ch => `\\${ch}`);
+  db.prepare(`DELETE FROM api_cache WHERE cache_key LIKE ? ESCAPE '\\'`).run(`${escaped}%`);
+}
+
+export function pruneApiCache(maxRows = API_CACHE_MAX_ROWS) {
+  db.exec(
+    `DELETE FROM api_cache WHERE cache_key IN (SELECT cache_key FROM api_cache ORDER BY saved_at DESC LIMIT -1 OFFSET ${Number(maxRows) | 0})`
+  );
 }

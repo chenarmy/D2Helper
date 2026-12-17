@@ -559,24 +559,133 @@ const state = {
   metaRole: 'all',
   metaHeroes: [],
   metaLoading: false,
-  ranks: []
+  ranks: [],
+
+  // 请求令牌：快速切换页面/模式时只让最后一次请求的结果生效，避免旧响应覆盖新数据
+  homeReq: 0,
+  playerReq: 0,
+  radarReq: 0,
+  heroesReq: 0,
+  peersReq: 0,
+  matchReq: 0,
+  metaReq: 0
 };
 
 async function api(path, opts = {}) {
+  const { meta, ...init } = opts;
   const headers = {
     'x-user-id': USER_ID,
-    ...(opts.headers || {})
+    ...(init.headers || {})
   };
-  if (opts.body !== undefined) {
+  if (init.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
   const res = await fetch(`${API_BASE}${path}`, {
-    ...opts,
+    ...init,
     headers
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `请求失败 (${res.status})`);
+  // 服务端命中"过期但可用"的缓存时会后台刷新并带此响应头，客户端稍后再取一次
+  if (meta) meta.stale = res.headers.get('x-cache') === 'stale';
+  // 写操作成功后本地缓存一律作废，避免刷新时先闪出变动前的旧状态（AI 对话不涉及数据，除外）
+  if (String(init.method || 'GET').toUpperCase() !== 'GET' && !path.startsWith('/api/ai/')) cacheClear();
   return data;
+}
+
+// ==================== 本地接口缓存（localStorage，stale-while-revalidate） ====================
+// 命中时先把缓存画出来（秒开），再后台向服务端校验最新数据；断网时至少还能看缓存。
+const API_CACHE_PREFIX = `d2pulse_cache:${USER_ID}:`;
+const API_CACHE_MAX_ENTRIES = 240;
+let apiCacheWrites = 0;
+let renderScheduled = false;
+
+function cacheRead(path) {
+  try {
+    const entry = JSON.parse(localStorage.getItem(API_CACHE_PREFIX + path) || 'null');
+    return entry && entry.d !== undefined ? entry : null;
+  } catch {
+    return null;
+  }
+}
+
+// 淘汰最旧的缓存：keepRatio 为比例（空间不足时用），否则按条数上限
+function cacheTrim(keepRatio) {
+  const entries = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key || !key.startsWith(API_CACHE_PREFIX)) continue;
+    let savedAt = 0;
+    try { savedAt = Number(JSON.parse(localStorage.getItem(key))?.t) || 0; } catch {}
+    entries.push([key, savedAt]);
+  }
+  entries.sort((a, b) => a[1] - b[1]);
+  const removeCount = typeof keepRatio === 'number'
+    ? Math.ceil(entries.length * (1 - keepRatio))
+    : Math.max(0, entries.length - API_CACHE_MAX_ENTRIES);
+  entries.slice(0, removeCount).forEach(([key]) => localStorage.removeItem(key));
+  return removeCount > 0;
+}
+
+function cacheWrite(path, data) {
+  const key = API_CACHE_PREFIX + path;
+  const value = JSON.stringify({ t: Date.now(), d: data });
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // 存储空间不足：淘汰最旧的一半后重试一次，仍失败就放弃（不影响正常使用）
+    cacheTrim(0.5);
+    try { localStorage.setItem(key, value); } catch {}
+    return;
+  }
+  if (++apiCacheWrites % 25 === 0) cacheTrim();
+}
+
+function cacheClear() {
+  const keys = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith(API_CACHE_PREFIX)) keys.push(key);
+  }
+  keys.forEach((key) => localStorage.removeItem(key));
+}
+
+// 同一帧内的多次数据更新合并成一次重绘，避免闪烁
+function scheduleRender() {
+  if (renderScheduled) return;
+  renderScheduled = true;
+  requestAnimationFrame(() => {
+    renderScheduled = false;
+    render();
+  });
+}
+
+// 用本地缓存同步应用一次；返回是否命中
+function applyFromCache(path, apply) {
+  const entry = cacheRead(path);
+  if (!entry) return false;
+  apply(entry.d);
+  return true;
+}
+
+// 向服务端校验最新数据：有变化才回写缓存并回调；服务端若在后台刷新（x-cache: stale），稍后再取一次
+async function revalidate(path, apply) {
+  // fromCache 只是服务端标记，不参与"数据是否变化"的比较
+  const stable = (obj) => JSON.stringify(obj, (k, v) => (k === 'fromCache' ? undefined : v));
+  const hit = cacheRead(path);
+  let raw = hit ? stable(hit.d) : null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const meta = {};
+    const data = await api(path, { meta });
+    const next = stable(data);
+    if (next !== raw) {
+      raw = next;
+      cacheWrite(path, data);
+      apply(data);
+    }
+    if (!meta.stale || attempt === 2) return;
+    await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+  }
 }
 
 function setTheme(theme) {
@@ -672,41 +781,72 @@ function switchTab(tab) {
   render();
   window.scrollTo(0, 0);
   if (tab === 'home' || tab === 'mine') loadDashboardData();
-  if (tab === 'explore' && !state.metaHeroes.length) loadMetaHeroes();
+  if (tab === 'explore') loadMetaHeroes();
 }
 
 // ==================== DATA LOADERS ====================
-async function loadDashboardData() {
-  state.loadingHome = true;
-  render();
-  try {
-    const [accRes, frRes, flRes, blRes, histRes] = await Promise.all([
-      api('/api/accounts'),
-      api('/api/relations?type=FRIEND'),
-      api('/api/relations?type=FOLLOW'),
-      api('/api/relations?type=BLACKLIST'),
-      api('/api/history')
-    ]);
-    state.accounts = accRes.accounts || [];
-    state.friends = frRes.list || [];
-    state.follows = flRes.list || [];
-    state.blacklist = blRes.list || [];
-    state.history = histRes.history || [];
+// 统一策略：本地缓存命中就先画出来（不等网络），再后台向服务端校验；只有没缓存时才显示加载态。
+function nextToken(name) {
+  state[name] = (state[name] || 0) + 1;
+  return state[name];
+}
 
-    const primary = state.accounts.find(a => a.isPrimary) || state.accounts[0];
-    if (primary) {
-      api(`/api/players/${encodeURIComponent(primary.accountId)}/peers`)
-        .then(res => { state.primaryPeers = res.peers || []; render(); })
-        .catch(() => {});
-    } else {
+async function loadDashboardData() {
+  const token = nextToken('homeReq');
+  const apply = (set) => (data) => {
+    if (token !== state.homeReq) return;
+    set(data);
+  };
+  const jobs = [
+    // loadingHome 只用于"还没有账号数据时"的转圈，所以账号数据一到就可以清掉
+    ['/api/accounts', apply((d) => { state.accounts = d.accounts || []; state.loadingHome = false; })],
+    ['/api/relations?type=FRIEND', apply((d) => { state.friends = d.list || []; })],
+    ['/api/relations?type=FOLLOW', apply((d) => { state.follows = d.list || []; })],
+    ['/api/relations?type=BLACKLIST', apply((d) => { state.blacklist = d.list || []; })],
+    ['/api/history', apply((d) => { state.history = d.history || []; })]
+  ];
+  const pickPrimary = () => state.accounts.find(a => a.isPrimary) || state.accounts[0];
+  const loadPeers = (primary) => {
+    if (!primary) {
       state.primaryPeers = [];
+      return;
     }
-  } catch (e) {
-    showMessage(e.message);
-  } finally {
-    state.loadingHome = false;
-    render();
+    const path = `/api/players/${encodeURIComponent(primary.accountId)}/peers`;
+    applyFromCache(path, apply((d) => { state.primaryPeers = d.peers || []; }));
+    revalidate(path, (d) => {
+      if (token !== state.homeReq) return;
+      state.primaryPeers = d.peers || [];
+      scheduleRender();
+    }).catch(() => {});
+  };
+
+  // 1) 先用本地缓存秒开
+  jobs.forEach(([path, set]) => applyFromCache(path, set));
+  const hadAccounts = state.accounts.length > 0;
+  let peersFor = pickPrimary();
+  if (peersFor) loadPeers(peersFor);
+  else state.primaryPeers = [];
+  state.loadingHome = !hadAccounts;
+  render();
+
+  // 2) 再向服务端校验（服务端自己也有磁盘缓存，通常很快）
+  const results = await Promise.allSettled(jobs.map(([path, set]) =>
+    revalidate(path, (data) => { set(data); scheduleRender(); })
+  ));
+  if (token !== state.homeReq) return;
+  if (!peersFor) {
+    peersFor = pickPrimary();
+    if (peersFor) loadPeers(peersFor);
+    else state.primaryPeers = [];
   }
+  const failed = results.filter((r) => r.status === 'rejected');
+  if (failed.length === jobs.length) {
+    showMessage(hadAccounts ? '网络异常，当前显示本地缓存数据' : (failed[0].reason?.message || '加载失败'));
+  } else if (failed.length) {
+    showMessage('部分数据刷新失败，请检查网络');
+  }
+  state.loadingHome = false;
+  if (!hadAccounts) render();
 }
 
 async function openPlayer(accountId) {
@@ -723,15 +863,25 @@ async function openPlayer(accountId) {
 }
 
 async function loadPlayerOverview(accountId, mode) {
-  state.playerLoading = true;
+  const token = nextToken('playerReq');
+  const path = `/api/players/${encodeURIComponent(accountId)}/overview?mode=${mode}`;
+  const set = (data) => {
+    if (token !== state.playerReq) return;
+    state.playerCache = data;
+  };
+  const fromCache = applyFromCache(path, set);
+  state.playerLoading = !fromCache;
   render();
   try {
-    state.playerCache = await api(`/api/players/${encodeURIComponent(accountId)}/overview?mode=${mode}`);
+    // 数据一到就清掉加载态，不必等服务端的后台刷新轮询结束
+    await revalidate(path, (data) => { set(data); state.playerLoading = false; scheduleRender(); });
   } catch (e) {
-    showMessage(e.message);
+    if (token === state.playerReq) showMessage(fromCache ? '网络异常，当前显示本地缓存数据' : e.message);
   } finally {
-    state.playerLoading = false;
-    render();
+    if (token === state.playerReq && !fromCache) {
+      state.playerLoading = false;
+      scheduleRender();
+    }
   }
 }
 
@@ -762,41 +912,77 @@ async function switchPlayerSubTab(subTab) {
 }
 
 async function loadPlayerRadar(accountId) {
-  try {
-    state.radarData = await api(`/api/players/${encodeURIComponent(accountId)}/radar?mode=${state.playerMode}&range=${state.radarRange}`);
+  const token = nextToken('radarReq');
+  const path = `/api/players/${encodeURIComponent(accountId)}/radar?mode=${state.playerMode}&range=${state.radarRange}`;
+  const apply = (data) => {
+    if (token !== state.radarReq) return;
+    state.radarData = data;
     render();
     requestAnimationFrame(() => drawRadar(state.radarData));
-  } catch (e) { showMessage(e.message); }
+  };
+  applyFromCache(path, apply);
+  try {
+    await revalidate(path, apply);
+  } catch (e) {
+    if (token === state.radarReq) showMessage(e.message);
+  }
 }
 
 async function loadPlayerHeroes(accountId) {
-  try {
-    const res = await api(`/api/players/${encodeURIComponent(accountId)}/heroes?mode=${state.playerMode}`);
+  const token = nextToken('heroesReq');
+  const path = `/api/players/${encodeURIComponent(accountId)}/heroes?mode=${state.playerMode}`;
+  const apply = (res) => {
+    if (token !== state.heroesReq) return;
     state.heroesData = res.heroes || [];
-    render();
-  } catch (e) { showMessage(e.message); }
+    scheduleRender();
+  };
+  applyFromCache(path, apply);
+  try {
+    await revalidate(path, apply);
+  } catch (e) {
+    if (token === state.heroesReq) showMessage(e.message);
+  }
 }
 
 async function loadPlayerPeers(accountId) {
-  try {
-    const res = await api(`/api/players/${encodeURIComponent(accountId)}/peers`);
+  const token = nextToken('peersReq');
+  const path = `/api/players/${encodeURIComponent(accountId)}/peers`;
+  const apply = (res) => {
+    if (token !== state.peersReq) return;
     state.peersData = res.peers || [];
-    render();
-  } catch (e) { showMessage(e.message); }
+    scheduleRender();
+  };
+  applyFromCache(path, apply);
+  try {
+    await revalidate(path, apply);
+  } catch (e) {
+    if (token === state.peersReq) showMessage(e.message);
+  }
 }
 
 async function openMatchDetail(matchId) {
+  const token = nextToken('matchReq');
   state.matchDetail = null;
   state.matchViewTab = 'overview';
-  state.matchLoading = true;
   navigate({ page: 'matchDetail', matchId: String(matchId) });
+  const path = `/api/matches/${encodeURIComponent(matchId)}`;
+  const set = (data) => {
+    if (token !== state.matchReq) return;
+    state.matchDetail = data;
+  };
+  const fromCache = applyFromCache(path, set);
+  state.matchLoading = !fromCache;
+  render();
   try {
-    state.matchDetail = await api(`/api/matches/${encodeURIComponent(matchId)}`);
+    // 数据一到就清掉加载态，不必等服务端的后台刷新轮询结束
+    await revalidate(path, (data) => { set(data); state.matchLoading = false; scheduleRender(); });
   } catch (e) {
-    showMessage(e.message);
+    if (token === state.matchReq) showMessage(fromCache ? '网络异常，当前显示本地缓存数据' : e.message);
   } finally {
-    state.matchLoading = false;
-    render();
+    if (token === state.matchReq && !fromCache) {
+      state.matchLoading = false;
+      scheduleRender();
+    }
   }
 }
 
@@ -806,16 +992,25 @@ function openSocialCenter(tab = 'FRIEND') {
 }
 
 async function loadMetaHeroes() {
-  state.metaLoading = true;
+  const token = nextToken('metaReq');
+  const path = `/api/meta/heroes?role=${state.metaRole}`;
+  const set = (res) => {
+    if (token !== state.metaReq) return;
+    state.metaHeroes = res.list || [];
+  };
+  const fromCache = applyFromCache(path, set);
+  state.metaLoading = !fromCache;
   render();
   try {
-    const res = await api(`/api/meta/heroes?role=${state.metaRole}`);
-    state.metaHeroes = res.list || [];
+    // 数据一到就清掉加载态，不必等服务端的后台刷新轮询结束
+    await revalidate(path, (res) => { set(res); state.metaLoading = false; scheduleRender(); });
   } catch (e) {
-    showMessage(e.message);
+    if (token === state.metaReq) showMessage(fromCache ? '网络异常，当前显示本地缓存数据' : e.message);
   } finally {
-    state.metaLoading = false;
-    render();
+    if (token === state.metaReq && !fromCache) {
+      state.metaLoading = false;
+      scheduleRender();
+    }
   }
 }
 

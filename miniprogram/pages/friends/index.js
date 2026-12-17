@@ -9,11 +9,15 @@ Page({
   },
 
   async loadList() {
+    const path = '/api/relations?type=FRIEND';
+    const apply = (res) => this.setData({ list: res.list || [] });
+    // 本地有缓存就先秒开，再后台校验最新数据
+    const cached = api.peekCache(path);
+    if (cached) apply(cached);
     try {
-      const res = await api.get('/api/relations?type=FRIEND');
-      this.setData({ list: res.list || [] });
+      await api.revalidate(path, apply);
     } catch (e) {
-      wx.showToast({ title: e.message, icon: 'none' });
+      if (!cached) wx.showToast({ title: e.message, icon: 'none' });
     }
   },
 

@@ -25,17 +25,24 @@ Page({
   },
 
   async loadOverview() {
-    this.setData({ loading: true });
-    try {
-      const overview = await api.get(`/api/players/${this.data.accountId}/overview?mode=${this.data.mode}`);
+    // 请求令牌：快速切换模式时只让最后一次请求的结果生效
+    const token = this._overviewReq = (this._overviewReq || 0) + 1;
+    const path = `/api/players/${this.data.accountId}/overview?mode=${this.data.mode}`;
+    const apply = (data) => {
+      if (token !== this._overviewReq) return;
       wx.setNavigationBarTitle({
-        title: overview.relation.isBound ? '我的档案' : (overview.profile.personaName || '玩家档案')
+        title: data.relation.isBound ? '我的档案' : (data.profile.personaName || '玩家档案')
       });
-      this.setData({ overview });
+      this.setData({ overview: data, loading: false });
+    };
+    // 本地有缓存就先秒开，再后台校验最新数据
+    const cached = api.peekCache(path);
+    if (cached) apply(cached);
+    this.setData({ loading: !cached });
+    try {
+      await api.revalidate(path, apply);
     } catch (e) {
-      wx.showToast({ title: e.message, icon: 'none' });
-    } finally {
-      this.setData({ loading: false });
+      wx.showToast({ title: cached ? '网络异常，当前显示本地缓存数据' : e.message, icon: 'none' });
     }
   },
 
@@ -65,13 +72,20 @@ Page({
   },
 
   async loadRadar() {
-    try {
-      const res = await api.get(`/api/players/${this.data.accountId}/radar?mode=${this.data.mode}&range=${this.data.radarRange}`);
+    const token = this._radarReq = (this._radarReq || 0) + 1;
+    const path = `/api/players/${this.data.accountId}/radar?mode=${this.data.mode}&range=${this.data.radarRange}`;
+    const apply = (res) => {
+      if (token !== this._radarReq) return;
       const items = res.labels.map((label, i) => ({ label, val: res.values[i] }));
       const radar = { ...res, items };
       this.setData({ radar }, () => this.drawRadarCanvas(radar));
+    };
+    const cached = api.peekCache(path);
+    if (cached) apply(cached);
+    try {
+      await api.revalidate(path, apply);
     } catch (e) {
-      wx.showToast({ title: e.message, icon: 'none' });
+      if (!cached) wx.showToast({ title: e.message, icon: 'none' });
     }
   },
 
@@ -147,25 +161,42 @@ Page({
   },
 
   async loadHeroes() {
-    this.setData({ heroesLoading: true });
-    try {
-      const res = await api.get(`/api/players/${this.data.accountId}/heroes?mode=${this.data.mode}`);
+    const token = this._heroesReq = (this._heroesReq || 0) + 1;
+    const path = `/api/players/${this.data.accountId}/heroes?mode=${this.data.mode}`;
+    const apply = (res) => {
+      if (token !== this._heroesReq) return;
       const list = res.heroes || [];
       const maxG = Math.max(1, ...list.map(h => h.games));
       this.setData({
-        heroes: list.map(h => ({ ...h, barPct: Math.round((h.games / maxG) * 100) }))
+        heroes: list.map(h => ({ ...h, barPct: Math.round((h.games / maxG) * 100) })),
+        heroesLoading: false
       });
-    } finally {
+    };
+    const cached = api.peekCache(path);
+    if (cached) apply(cached);
+    this.setData({ heroesLoading: !cached });
+    try {
+      await api.revalidate(path, apply);
+    } catch (e) {
+      if (!cached) wx.showToast({ title: e.message, icon: 'none' });
       this.setData({ heroesLoading: false });
     }
   },
 
   async loadPeers() {
-    this.setData({ peersLoading: true });
+    const token = this._peersReq = (this._peersReq || 0) + 1;
+    const path = `/api/players/${this.data.accountId}/peers`;
+    const apply = (res) => {
+      if (token !== this._peersReq) return;
+      this.setData({ peers: res.peers || [], peersLoading: false });
+    };
+    const cached = api.peekCache(path);
+    if (cached) apply(cached);
+    this.setData({ peersLoading: !cached });
     try {
-      const res = await api.get(`/api/players/${this.data.accountId}/peers`);
-      this.setData({ peers: res.peers || [] });
-    } finally {
+      await api.revalidate(path, apply);
+    } catch (e) {
+      if (!cached) wx.showToast({ title: e.message, icon: 'none' });
       this.setData({ peersLoading: false });
     }
   },

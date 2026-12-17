@@ -12,6 +12,7 @@ import {
   RANK_TABLE
 } from './constants/dotaMeta.js';
 import {
+  cacheTrace,
   clearPlayerCache,
   fetchHeroStats,
   fetchMatchDetail,
@@ -39,6 +40,7 @@ import {
   listBoundAccounts,
   listRelations,
   listViewHistory,
+  pruneApiCache,
   recordViewHistory,
   saveCachedMatch,
   updateBoundAccount,
@@ -62,7 +64,7 @@ app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, 
   }
 });
 
-await app.register(cors, { origin: true });
+await app.register(cors, { origin: true, exposedHeaders: ['x-cache'] });
 await app.register(fastifyStatic, {
   root: WEB_DIR,
   prefix: '/',
@@ -85,6 +87,19 @@ async function safe(promise, fallback) {
     return fallback;
   }
 }
+
+// 路由内部用到过期磁盘缓存时，响应头带 x-cache: stale（见 opendota.js 的 cacheTrace）
+function cacheAware(handler) {
+  return async (req, reply) => {
+    const trace = { stale: false };
+    const data = await cacheTrace.run(trace, () => handler(req, reply));
+    if (trace.stale) reply.header('x-cache', 'stale');
+    return data;
+  };
+}
+
+// 启动时顺手裁剪一次磁盘缓存，避免长期运行后无限增长
+pruneApiCache();
 
 // ---- Health ----
 app.get('/api/health', async () => ({
@@ -112,7 +127,7 @@ app.post('/api/auth/wx-login', async (req) => {
 });
 
 // ---- Bound Accounts (Multi-Account Support) ----
-app.get('/api/accounts', async (req) => {
+app.get('/api/accounts', cacheAware(async (req) => {
   const userId = getUserId(req);
   const accounts = listBoundAccounts(userId);
 
@@ -145,7 +160,7 @@ app.get('/api/accounts', async (req) => {
   );
 
   return { accounts: enriched };
-});
+}));
 
 app.post('/api/accounts', async (req, reply) => {
   const userId = getUserId(req);
@@ -194,7 +209,7 @@ function normalizeRelType(raw) {
   return 'FRIEND';
 }
 
-app.get('/api/relations', async (req) => {
+app.get('/api/relations', cacheAware(async (req) => {
   const userId = getUserId(req);
   const type = normalizeRelType(req.query?.type);
   const rows = listRelations(userId, type);
@@ -213,7 +228,7 @@ app.get('/api/relations', async (req) => {
     })
   );
   return { list: enriched };
-});
+}));
 
 app.post('/api/relations', async (req, reply) => {
   const userId = getUserId(req);
@@ -273,7 +288,7 @@ app.get('/api/search', async (req) => {
 });
 
 // ---- Player Overview (Aggregated) ----
-app.get('/api/players/:accountId/overview', async (req, reply) => {
+app.get('/api/players/:accountId/overview', cacheAware(async (req, reply) => {
   const userId = getUserId(req);
   const accountId = normalizeAccountId(req.params.accountId);
   if (!accountId) return reply.code(400).send({ error: '无效的玩家 ID' });
@@ -369,10 +384,10 @@ app.get('/api/players/:accountId/overview', async (req, reply) => {
       blacklist
     }
   };
-});
+}));
 
 // ---- Player Radar (20 / 100 / all) ----
-app.get('/api/players/:accountId/radar', async (req, reply) => {
+app.get('/api/players/:accountId/radar', cacheAware(async (req, reply) => {
   const accountId = normalizeAccountId(req.params.accountId);
   if (!accountId) return reply.code(400).send({ error: '无效的玩家 ID' });
 
@@ -395,10 +410,10 @@ app.get('/api/players/:accountId/radar', async (req, reply) => {
     range,
     ...computeRadarFromTotals(Array.isArray(totals) ? totals : [], wrPct)
   };
-});
+}));
 
 // ---- Player Heroes ----
-app.get('/api/players/:accountId/heroes', async (req, reply) => {
+app.get('/api/players/:accountId/heroes', cacheAware(async (req, reply) => {
   const accountId = normalizeAccountId(req.params.accountId);
   if (!accountId) return reply.code(400).send({ error: '无效的玩家 ID' });
 
@@ -426,10 +441,10 @@ app.get('/api/players/:accountId/heroes', async (req, reply) => {
     });
 
   return { accountId, mode: modeKey, heroes };
-});
+}));
 
 // ---- Player Frequent Teammates (Peers) ----
-app.get('/api/players/:accountId/peers', async (req, reply) => {
+app.get('/api/players/:accountId/peers', cacheAware(async (req, reply) => {
   const accountId = normalizeAccountId(req.params.accountId);
   if (!accountId) return reply.code(400).send({ error: '无效的玩家 ID' });
 
@@ -452,7 +467,7 @@ app.get('/api/players/:accountId/peers', async (req, reply) => {
     };
   });
   return { accountId, peers };
-});
+}));
 
 // ---- Player Refresh ----
 app.post('/api/players/:accountId/refresh', async (req, reply) => {
@@ -464,23 +479,45 @@ app.post('/api/players/:accountId/refresh', async (req, reply) => {
 });
 
 // ---- Match Detail (10-Player Drill-Down, Persistent SQLite Cached) ----
+// 刚结束的对局 OpenDota 可能还没解析完（缺承伤/团战数据）：三天内未解析的，命中缓存时后台补拉一次
+const UNPARSED_REFETCH_WINDOW_MS = 3 * 24 * 3600 * 1000;
+const UNPARSED_REFETCH_INTERVAL_MS = 30_000;
+const matchRefetching = new Map();
+
+function refetchUnparsedMatch(matchId) {
+  const last = matchRefetching.get(matchId) || 0;
+  if (Date.now() - last < UNPARSED_REFETCH_INTERVAL_MS) return false;
+  matchRefetching.set(matchId, Date.now());
+  fetchMatchDetail(matchId, { force: true })
+    .then(raw => {
+      if (raw && raw.match_id) saveCachedMatch(matchId, formatMatchDetail(raw), Array.isArray(raw.teamfights));
+    })
+    .catch(err => console.warn(`[cache] 对局 ${matchId} 补拉失败: ${err.message}`));
+  return true;
+}
+
 app.get('/api/matches/:matchId', async (req, reply) => {
   const matchId = String(req.params.matchId || '').trim();
   if (!/^\d+$/.test(matchId)) return reply.code(400).send({ error: '无效的比赛 ID' });
 
   const cached = getCachedMatch(matchId);
-  if (cached && cached.radiantNetWorth !== undefined) return { ...cached, fromCache: true };
+  if (cached && cached.payload.radiantNetWorth !== undefined) {
+    const unparsed = cached.payload.parsed === false && Date.now() - cached.cachedAt < UNPARSED_REFETCH_WINDOW_MS;
+    if (unparsed && refetchUnparsedMatch(matchId)) reply.header('x-cache', 'stale');
+    return { ...cached.payload, fromCache: true };
+  }
 
   const raw = await fetchMatchDetail(matchId);
   if (!raw || !raw.match_id) return reply.code(404).send({ error: '未找到该场对局记录' });
 
+  const parsed = Array.isArray(raw.teamfights);
   const formatted = formatMatchDetail(raw);
-  saveCachedMatch(matchId, formatted);
-  return { ...formatted, fromCache: false };
+  saveCachedMatch(matchId, formatted, parsed);
+  return { ...formatted, parsed, fromCache: false };
 });
 
 // ---- Meta Heroes (Divine/Immortal Winrates) & Rank Table ----
-app.get('/api/meta/heroes', async (req) => {
+app.get('/api/meta/heroes', cacheAware(async (req) => {
   const roleFilter = String(req.query?.role || 'all');
   const raw = await fetchHeroStats();
 
@@ -514,7 +551,7 @@ app.get('/api/meta/heroes', async (req) => {
     .slice(0, 30);
 
   return { list };
-});
+}));
 
 app.get('/api/meta/ranks', async () => ({ ranks: RANK_TABLE }));
 

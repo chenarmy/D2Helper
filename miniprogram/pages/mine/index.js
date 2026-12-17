@@ -14,20 +14,27 @@ Page({
   },
 
   async loadData() {
-    try {
-      const [accRes, frRes, blRes] = await Promise.all([
-        api.get('/api/accounts'),
-        api.get('/api/relations?type=FRIEND'),
-        api.get('/api/relations?type=BLACKLIST')
-      ]);
-      this.setData({
-        accounts: accRes.accounts || [],
-        friendsCount: (frRes.list || []).length,
-        blacklistCount: (blRes.list || []).length
-      });
-    } catch (e) {
-      wx.showToast({ title: e.message, icon: 'none' });
-    }
+    const token = this._loadReq = (this._loadReq || 0) + 1;
+    const isLatest = () => token === this._loadReq;
+    const applyAccounts = (d) => { if (isLatest()) this.setData({ accounts: d.accounts || [] }); };
+    const applyFriends = (d) => { if (isLatest()) this.setData({ friendsCount: (d.list || []).length }); };
+    const applyBlacklist = (d) => { if (isLatest()) this.setData({ blacklistCount: (d.list || []).length }); };
+    const jobs = [
+      ['/api/accounts', applyAccounts],
+      ['/api/relations?type=FRIEND', applyFriends],
+      ['/api/relations?type=BLACKLIST', applyBlacklist]
+    ];
+    // 本地有缓存就先秒开，再后台校验最新数据
+    const hasCache = jobs.map(([path, apply]) => {
+      const cached = api.peekCache(path);
+      if (cached) apply(cached);
+      return !!cached;
+    }).some(Boolean);
+    const errors = await Promise.all(jobs.map(([path, apply]) =>
+      api.revalidate(path, apply).catch(e => e)
+    ));
+    const firstError = errors.find(Boolean);
+    if (firstError && !hasCache) wx.showToast({ title: firstError.message || '加载失败', icon: 'none' });
   },
 
   onToggleTheme() {

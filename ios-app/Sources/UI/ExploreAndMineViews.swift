@@ -129,9 +129,16 @@ struct ExploreView: View {
     }
 
     private func loadMeta() async {
+        // 请求令牌：切到其它定位后，旧定位的后台刷新结果不再写回
+        let reqRole = role
         loading = true
         let s = store.data.settings
-        heroes = (try? await client.loadMetaHeroes(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, roleFilter: role)) ?? []
+        heroes = (try? await client.loadMetaHeroes(
+            base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, roleFilter: role,
+            onRefreshed: { fresh in
+                Task { @MainActor in if self.role == reqRole { self.heroes = fresh } }
+            }
+        )) ?? []
         loading = false
     }
 }
@@ -300,6 +307,8 @@ struct RelationListView: View {
 
     @State private var list: [EnrichedRelation] = []
     @State private var showAdd = false
+    // 加载批次号：只让最新一次 reload 的结果（含后台刷新）写回，避免旧的刷新结果覆盖新数据
+    @State private var reloadToken = 0
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
 
@@ -360,9 +369,17 @@ struct RelationListView: View {
     }
 
     private func reload() async {
+        reloadToken += 1
+        let token = reloadToken
         let items = store.data.relations.filter { $0.type == type }
         let s = store.data.settings
-        list = await client.loadRelationsEnriched(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: items)
+        // 本地有缓存会先秒开，后台刷新的结果通过 onRefreshed 回调写回
+        list = await client.loadRelationsEnriched(
+            base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: items,
+            onRefreshed: { fresh in
+                Task { @MainActor in if self.reloadToken == token { self.list = fresh } }
+            }
+        )
     }
 }
 
@@ -674,6 +691,8 @@ struct SocialCenterView: View {
     @State private var peers: [PeerStatItem] = []
     @State private var loadingPeers = false
     @State private var addType: String? = nil
+    // 加载批次号：只让最新一次 reload 的结果（含后台刷新）写回，避免旧的刷新结果覆盖新数据
+    @State private var reloadToken = 0
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
 
@@ -809,12 +828,32 @@ struct SocialCenterView: View {
     }
 
     private func reload() async {
+        reloadToken += 1
+        let token = reloadToken
         let s = store.data.settings
-        friends = await client.loadRelationsEnriched(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: store.data.relations.filter { $0.type == "FRIEND" })
-        follows = await client.loadRelationsEnriched(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: store.data.relations.filter { $0.type == "FOLLOW" })
+        // 本地有缓存会先秒开，后台刷新的结果通过 onRefreshed 回调写回
+        friends = await client.loadRelationsEnriched(
+            base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey,
+            items: store.data.relations.filter { $0.type == "FRIEND" },
+            onRefreshed: { fresh in
+                Task { @MainActor in if self.reloadToken == token { self.friends = fresh } }
+            }
+        )
+        follows = await client.loadRelationsEnriched(
+            base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey,
+            items: store.data.relations.filter { $0.type == "FOLLOW" },
+            onRefreshed: { fresh in
+                Task { @MainActor in if self.reloadToken == token { self.follows = fresh } }
+            }
+        )
         if let pid = store.data.boundAccounts.first(where: { $0.isPrimary })?.accountId ?? store.data.boundAccounts.first?.accountId {
             loadingPeers = true
-            peers = (try? await client.loadPeers(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: pid)) ?? []
+            peers = (try? await client.loadPeers(
+                base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: pid,
+                onRefreshed: { fresh in
+                    Task { @MainActor in if self.reloadToken == token { self.peers = fresh } }
+                }
+            )) ?? []
             loadingPeers = false
         }
     }

@@ -17,9 +17,8 @@ Page({
   },
 
   async loadDetail() {
-    this.setData({ loading: true });
-    try {
-      const d = await api.get(`/api/matches/${this.data.matchId}`);
+    const path = `/api/matches/${this.data.matchId}`;
+    const apply = (d) => {
       const all = [...(d.radiant || []), ...(d.dire || [])];
       const maxDmg = Math.max(1, ...all.map(p => p.heroDamage || 0));
       const enrich = (arr) => (arr || []).map(p => ({
@@ -28,12 +27,19 @@ Page({
         dmgPct: Math.round(((p.heroDamage || 0) / maxDmg) * 100)
       }));
       this.setData({
-        detail: { ...d, radiant: enrich(d.radiant), dire: enrich(d.dire) }
+        detail: { ...d, radiant: enrich(d.radiant), dire: enrich(d.dire) },
+        loading: false
       });
+    };
+    // 对局结果不会变：本地有缓存就直接显示，再后台校验
+    const cached = api.peekCache(path);
+    if (cached) apply(cached);
+    this.setData({ loading: !cached });
+    try {
+      await api.revalidate(path, apply);
     } catch (e) {
-      wx.showToast({ title: e.message, icon: 'none' });
-    } finally {
-      this.setData({ loading: false });
+      wx.showToast({ title: cached ? '网络异常，当前显示本地缓存数据' : e.message, icon: 'none' });
+      if (!cached) this.setData({ loading: false });
     }
   },
 

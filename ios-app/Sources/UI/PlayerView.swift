@@ -442,6 +442,8 @@ struct PlayerView: View {
     }
 
     private func loadOverview() async {
+        // 请求令牌：模式已切换时，旧请求和后台刷新的结果不再写回
+        let reqMode = mode
         loading = true
         errorMsg = nil
         let s = store.data.settings
@@ -449,36 +451,75 @@ struct PlayerView: View {
             let ov = try await client.loadPlayerOverview(
                 base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey,
                 accountId: accountId, mode: mode,
-                boundAccount: boundAccount, primaryId: primaryId
+                boundAccount: boundAccount, primaryId: primaryId,
+                onRefreshed: { fresh in
+                    Task { @MainActor in self.applyOverview(fresh, for: reqMode) }
+                }
             )
-            overview = ov
-            if ov.isPublic {
-                store.recordHistory(accountId: accountId, personaName: ov.personaName, rankShort: ov.rankShort)
-            }
+            applyOverview(ov, for: reqMode)
         } catch {
             errorMsg = error.localizedDescription
         }
         loading = false
     }
 
+    private func applyOverview(_ ov: PlayerOverview, for reqMode: GameModeFilter) {
+        guard mode == reqMode else { return }
+        overview = ov
+        if ov.isPublic {
+            store.recordHistory(accountId: accountId, personaName: ov.personaName, rankShort: ov.rankShort)
+        }
+    }
+
     private func loadRadar() async {
+        // 结果只写回对应的"模式 + 范围"，快速切换时不会被旧请求覆盖
+        let reqMode = mode
+        let reqRange = radarRange
         subLoading = true
         let s = store.data.settings
-        radar = await client.loadRadar(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: accountId, mode: mode, range: radarRange)
+        let data = await client.loadRadar(
+            base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey,
+            accountId: accountId, mode: mode, range: radarRange,
+            onRefreshed: { fresh in
+                Task { @MainActor in self.applyRadar(fresh, mode: reqMode, range: reqRange) }
+            }
+        )
+        applyRadar(data, mode: reqMode, range: reqRange)
         subLoading = false
     }
 
+    private func applyRadar(_ data: RadarData, mode reqMode: GameModeFilter, range reqRange: String) {
+        guard mode == reqMode, radarRange == reqRange else { return }
+        radar = data
+    }
+
     private func loadHeroes() async {
+        let reqMode = mode
         subLoading = true
         let s = store.data.settings
-        heroes = (try? await client.loadHeroes(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: accountId, mode: mode)) ?? []
+        let list = (try? await client.loadHeroes(
+            base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey,
+            accountId: accountId, mode: mode,
+            onRefreshed: { fresh in
+                Task { @MainActor in
+                    if self.mode == reqMode { self.heroes = fresh }
+                }
+            }
+        )) ?? []
+        if mode == reqMode { heroes = list }
         subLoading = false
     }
 
     private func loadPeers() async {
         subLoading = true
         let s = store.data.settings
-        peers = (try? await client.loadPeers(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: accountId)) ?? []
+        peers = (try? await client.loadPeers(
+            base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey,
+            accountId: accountId,
+            onRefreshed: { fresh in
+                Task { @MainActor in self.peers = fresh }
+            }
+        )) ?? []
         subLoading = false
     }
 }

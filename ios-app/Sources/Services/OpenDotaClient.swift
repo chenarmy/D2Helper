@@ -1,19 +1,85 @@
 import Foundation
 
+// 对局详情的缓存时长：已解析的对局结果不会再变，可以缓存很久；未解析的（刚打完、OpenDota 还在排队解析）很快重取
+private let parsedMatchTTL: TimeInterval = 30 * 24 * 3600
+private let unparsedMatchTTL: TimeInterval = 10 * 60
+
+// 是否为单场对局详情（/matches/{id}），区别于 /players/{id}/matches 列表
+private func isMatchDetail(_ url: URL) -> Bool {
+    let parts = url.pathComponents
+    return parts.count >= 2 && parts[parts.count - 2] == "matches"
+}
+
+private func freshDuration(url: URL, data: Data, fallback: TimeInterval) -> TimeInterval {
+    guard isMatchDetail(url),
+          let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return fallback }
+    if obj["teamfights"] is [Any] { return parsedMatchTTL }
+    return unparsedMatchTTL
+}
+
 actor OpenDotaClient {
     private struct CacheEntry {
         let data: Data
         let expiresAt: Date
     }
 
+    /// 一次页面加载的上下文：allowStale=true 时允许直接用过期缓存，由调用方随后后台刷新。
+    /// digests 记录这次加载中每个接口返回内容的指纹，用来判断后台刷新是否真的拿到了不同的数据。
+    private final class LoadScope {
+        let allowStale: Bool
+        private let lock = NSLock()
+        private var staleUsed = false
+        private var digests: [String: Int] = [:]
+
+        init(allowStale: Bool) {
+            self.allowStale = allowStale
+        }
+
+        var usedStale: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return staleUsed
+        }
+
+        func markStale() {
+            lock.lock()
+            staleUsed = true
+            lock.unlock()
+        }
+
+        func record(_ key: String, digest: Int) {
+            lock.lock()
+            digests[key] = digest
+            lock.unlock()
+        }
+
+        func hasSameDigests(as other: LoadScope) -> Bool {
+            lock.lock()
+            other.lock.lock()
+            defer {
+                other.lock.unlock()
+                lock.unlock()
+            }
+            return digests == other.digests
+        }
+    }
+
     private var cache: [String: CacheEntry] = [:]
     private let session: URLSession
+    // 接口响应落盘：杀进程后再次打开页面直接读缓存，不用重新等网络
+    private let disk: DiskCache
 
     init() {
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 15
         cfg.timeoutIntervalForResource = 20
         self.session = URLSession(configuration: cfg)
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        self.disk = DiskCache(
+            directory: caches.appendingPathComponent("opendota_cache", isDirectory: true),
+            maxBytes: 32 * 1024 * 1024
+        )
     }
 
     private func buildUrl(base: String, apiKey: String, path: String, query: [String: String] = [:]) throws -> URL {
@@ -32,13 +98,14 @@ actor OpenDotaClient {
         return url
     }
 
-    private func fetchJSON(base: String, apiKey: String, path: String, query: [String: String] = [:], ttl: TimeInterval = 240) async throws -> Any {
-        let url = try buildUrl(base: base, apiKey: apiKey, path: path, query: query)
-        let key = url.absoluteString
-        let now = Date()
-        if let hit = cache[key], now < hit.expiresAt {
-            return try JSONSerialization.jsonObject(with: hit.data)
-        }
+    private func store(url: URL, key: String, data: Data, ttl: TimeInterval) {
+        let freshFor = freshDuration(url: url, data: data, fallback: ttl)
+        cache[key] = CacheEntry(data: data, expiresAt: Date().addingTimeInterval(freshFor))
+        disk.put(key, data: data, freshFor: freshFor)
+    }
+
+    /// 真正发网络请求并写入缓存
+    private func loadAndStore(url: URL, key: String, ttl: TimeInterval) async throws -> Data {
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
         req.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -53,10 +120,65 @@ actor OpenDotaClient {
                 throw NSError(domain: "D2Pulse", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "接口错误 (\(http.statusCode))"])
             }
         }
-        if ttl > 0 {
-            cache[key] = CacheEntry(data: data, expiresAt: now.addingTimeInterval(ttl))
+        if isMatchDetail(url) {
+            guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], obj["match_id"] != nil else {
+                throw NSError(domain: "D2Pulse", code: 404, userInfo: [NSLocalizedDescriptionKey: "未找到该场对局记录"])
+            }
         }
-        return try JSONSerialization.jsonObject(with: data)
+        store(url: url, key: key, data: data, ttl: ttl)
+        return data
+    }
+
+    /**
+     读接口：新鲜缓存 → 过期缓存（允许时）→ 网络；网络失败再退回过期缓存。
+     */
+    private func fetchJSON(base: String, apiKey: String, path: String, query: [String: String] = [:], ttl: TimeInterval = 240, scope: LoadScope? = nil) async throws -> Any {
+        let url = try buildUrl(base: base, apiKey: apiKey, path: path, query: query)
+        let key = url.absoluteString
+        let now = Date()
+        if let hit = cache[key], now < hit.expiresAt {
+            scope?.record(key, digest: hit.data.hashValue)
+            return try JSONSerialization.jsonObject(with: hit.data)
+        }
+        if let hit = disk.get(key) {
+            if now < hit.freshUntil {
+                cache[key] = CacheEntry(data: hit.data, expiresAt: hit.freshUntil)
+                scope?.record(key, digest: hit.data.hashValue)
+                return try JSONSerialization.jsonObject(with: hit.data)
+            }
+            if let scope = scope, scope.allowStale {
+                // 过期数据先返回，页面立即显示。调用方（refreshInBackground）随后会再请求一遍，
+                // 数据确有变化时通过 onRefreshed 写回，所以这里不再另起后台请求，避免同一接口并发两次
+                scope.markStale()
+                scope.record(key, digest: hit.data.hashValue)
+                return try JSONSerialization.jsonObject(with: hit.data)
+            }
+        }
+        do {
+            let data = try await loadAndStore(url: url, key: key, ttl: ttl)
+            scope?.record(key, digest: data.hashValue)
+            return try JSONSerialization.jsonObject(with: data)
+        } catch {
+            // 网络失败：有过期缓存就先用着（离线也能看）
+            if let hit = disk.get(key) {
+                scope?.record(key, digest: hit.data.hashValue)
+                return try JSONSerialization.jsonObject(with: hit.data)
+            }
+            throw error
+        }
+    }
+
+    /// 统一的缓存加载策略：
+    /// 1. 本地有缓存就立即返回（过期的也算），页面先显示；
+    /// 2. 如果用到了过期数据，随后后台重新请求一遍，数据确有变化时通过 onRefreshed 交给调用方。
+    /// 不传 onRefreshed 时，过期数据只在网络失败时兜底使用。
+    private func refreshInBackground<T>(scope: LoadScope, onRefreshed: @escaping (T) -> Void, loader: @escaping (LoadScope?) async throws -> T) {
+        Task {
+            let refreshScope = LoadScope(allowStale: false)
+            if let fresh = try? await loader(refreshScope), !refreshScope.hasSameDigests(as: scope) {
+                onRefreshed(fresh)
+            }
+        }
     }
 
     func refreshPlayer(base: String, apiKey: String, accountId: String) async {
@@ -65,7 +187,11 @@ actor OpenDotaClient {
             req.httpMethod = "POST"
             _ = try? await session.data(for: req)
         }
-        cache = cache.filter { !$0.key.contains("/players/\(accountId)") }
+        // 不删除磁盘缓存、只标记为过期：页面先显示旧数据再后台刷新，刷新失败时也有数据可看
+        if let prefix = try? buildUrl(base: base, apiKey: apiKey, path: "/players/\(accountId)") {
+            cache = cache.filter { !$0.key.hasPrefix(prefix) }
+            disk.markStale(prefix: prefix)
+        }
     }
 
     private func modeQuery(_ mode: GameModeFilter) -> [String: String] {
@@ -77,12 +203,121 @@ actor OpenDotaClient {
         }
     }
 
-    func loadBoundCards(base: String, apiKey: String, accounts: [BoundAccount]) async -> [BoundAccountCard] {
+    // MARK: - 公开接口（本地缓存 + 后台刷新）
+
+    func loadBoundCards(base: String, apiKey: String, accounts: [BoundAccount], onRefreshed: ([BoundAccountCard]) -> Void)? = nil) async -> [BoundAccountCard] {
+        let scope = LoadScope(allowStale: onRefreshed != nil)
+        let result = await fetchBoundCards(base: base, apiKey: apiKey, accounts: accounts, scope: scope)
+        if let onRefreshed = onRefreshed, scope.usedStale {
+            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
+                await self.fetchBoundCards(base: base, apiKey: apiKey, accounts: accounts, scope: scope)
+            }
+        }
+        return result
+    }
+
+    func loadRelationsEnriched(base: String, apiKey: String, items: [RelationItem], onRefreshed: ([EnrichedRelation]) -> Void)? = nil) async -> [EnrichedRelation] {
+        let scope = LoadScope(allowStale: onRefreshed != nil)
+        let result = await fetchRelationsEnriched(base: base, apiKey: apiKey, items: items, scope: scope)
+        if let onRefreshed = onRefreshed, scope.usedStale {
+            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
+                await self.fetchRelationsEnriched(base: base, apiKey: apiKey, items: items, scope: scope)
+            }
+        }
+        return result
+    }
+
+    func loadPlayerOverview(base: String, apiKey: String, accountId: String, mode: GameModeFilter, boundAccount: BoundAccount?, primaryId: String?, onRefreshed: (PlayerOverview) -> Void)? = nil) async throws -> PlayerOverview {
+        let scope = LoadScope(allowStale: onRefreshed != nil)
+        let result = try await fetchPlayerOverview(base: base, apiKey: apiKey, accountId: accountId, mode: mode, boundAccount: boundAccount, primaryId: primaryId, scope: scope)
+        if let onRefreshed = onRefreshed, scope.usedStale {
+            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
+                try await self.fetchPlayerOverview(base: base, apiKey: apiKey, accountId: accountId, mode: mode, boundAccount: boundAccount, primaryId: primaryId, scope: scope)
+            }
+        }
+        return result
+    }
+
+    func loadRadar(base: String, apiKey: String, accountId: String, mode: GameModeFilter, range: String, onRefreshed: (RadarData) -> Void)? = nil) async -> RadarData {
+        let scope = LoadScope(allowStale: onRefreshed != nil)
+        let result = await fetchRadar(base: base, apiKey: apiKey, accountId: accountId, mode: mode, range: range, scope: scope)
+        if let onRefreshed = onRefreshed, scope.usedStale {
+            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
+                await self.fetchRadar(base: base, apiKey: apiKey, accountId: accountId, mode: mode, range: range, scope: scope)
+            }
+        }
+        return result
+    }
+
+    func loadHeroes(base: String, apiKey: String, accountId: String, mode: GameModeFilter, onRefreshed: ([HeroStatItem]) -> Void)? = nil) async throws -> [HeroStatItem] {
+        let scope = LoadScope(allowStale: onRefreshed != nil)
+        let result = try await fetchHeroes(base: base, apiKey: apiKey, accountId: accountId, mode: mode, scope: scope)
+        if let onRefreshed = onRefreshed, scope.usedStale {
+            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
+                try await self.fetchHeroes(base: base, apiKey: apiKey, accountId: accountId, mode: mode, scope: scope)
+            }
+        }
+        return result
+    }
+
+    func loadPeers(base: String, apiKey: String, accountId: String, onRefreshed: ([PeerStatItem]) -> Void)? = nil) async throws -> [PeerStatItem] {
+        let scope = LoadScope(allowStale: onRefreshed != nil)
+        let result = try await fetchPeers(base: base, apiKey: apiKey, accountId: accountId, scope: scope)
+        if let onRefreshed = onRefreshed, scope.usedStale {
+            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
+                try await self.fetchPeers(base: base, apiKey: apiKey, accountId: accountId, scope: scope)
+            }
+        }
+        return result
+    }
+
+    func loadMatchDetail(base: String, apiKey: String, matchId: String, onRefreshed: (MatchDetail) -> Void)? = nil) async throws -> MatchDetail {
+        let scope = LoadScope(allowStale: onRefreshed != nil)
+        let result = try await fetchMatchDetail(base: base, apiKey: apiKey, matchId: matchId, scope: scope)
+        if let onRefreshed = onRefreshed, scope.usedStale {
+            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
+                try await self.fetchMatchDetail(base: base, apiKey: apiKey, matchId: matchId, scope: scope)
+            }
+        }
+        return result
+    }
+
+    func loadMetaHeroes(base: String, apiKey: String, roleFilter: String, onRefreshed: ([MetaHeroItem]) -> Void)? = nil) async throws -> [MetaHeroItem] {
+        let scope = LoadScope(allowStale: onRefreshed != nil)
+        let result = try await fetchMetaHeroes(base: base, apiKey: apiKey, roleFilter: roleFilter, scope: scope)
+        if let onRefreshed = onRefreshed, scope.usedStale {
+            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
+                try await self.fetchMetaHeroes(base: base, apiKey: apiKey, roleFilter: roleFilter, scope: scope)
+            }
+        }
+        return result
+    }
+
+    // MARK: - 内部实现
+
+    func searchPlayers(base: String, apiKey: String, query: String) async throws -> [SearchCandidate] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return [] }
+        if let direct = DotaMeta.normalizeAccountId(q) {
+            let prof = (try? await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(direct)")) as? [String: Any]
+            let rank = DotaMeta.decodeRankTier(intVal(prof?["rank_tier"]), leaderboardRank: intVal(prof?["leaderboard_rank"]))
+            let name = ((prof?["profile"] as? [String: Any])?["personaname"] as? String) ?? "玩家 \(direct)"
+            return [SearchCandidate(accountId: direct, personaName: name, rankShort: rank.rankShort, exact: true)]
+        }
+        let arr = (try await fetchJSON(base: base, apiKey: apiKey, path: "/search", query: ["q": q], ttl: 120)) as? [[String: Any]] ?? []
+        return arr.prefix(12).compactMap { o in
+            guard let id = int64Val(o["account_id"]) else { return nil }
+            let name = (o["personaname"] as? String) ?? "玩家 \(id)"
+            return SearchCandidate(accountId: String(id), personaName: name, rankShort: "", exact: false)
+        }
+    }
+
+    private func fetchBoundCards(base: String, apiKey: String, accounts: [BoundAccount], scope: LoadScope?) async -> [BoundAccountCard] {
         var result: [BoundAccountCard] = []
         for acc in accounts {
-            async let profAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)")
-            async let wlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)/wl", query: ["date": "7", "lobby_type": "7"])
-            async let matchesAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)/matches", query: ["limit": "8", "lobby_type": "7"])
+            async let profAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)", scope: scope)
+            async let wlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)/wl", query: ["date": "7", "lobby_type": "7"], scope: scope)
+            async let matchesAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)/matches", query: ["limit": "8", "lobby_type": "7"], scope: scope)
 
             let prof = await profAny as? [String: Any]
             let wl = await wlAny as? [String: Any]
@@ -109,10 +344,10 @@ actor OpenDotaClient {
         return result
     }
 
-    func loadRelationsEnriched(base: String, apiKey: String, items: [RelationItem]) async -> [EnrichedRelation] {
+    private func fetchRelationsEnriched(base: String, apiKey: String, items: [RelationItem], scope: LoadScope?) async -> [EnrichedRelation] {
         var out: [EnrichedRelation] = []
         for item in items {
-            let prof = (try? await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(item.accountId)")) as? [String: Any]
+            let prof = (try? await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(item.accountId)", scope: scope)) as? [String: Any]
             let rank = DotaMeta.decodeRankTier(intVal(prof?["rank_tier"]), leaderboardRank: intVal(prof?["leaderboard_rank"]))
             let name = ((prof?["profile"] as? [String: Any])?["personaname"] as? String) ?? "玩家 \(item.accountId)"
             out.append(EnrichedRelation(item: item, personaName: name, rankShort: rank.rankShort, rankTag: rank.tag))
@@ -120,32 +355,15 @@ actor OpenDotaClient {
         return out
     }
 
-    func searchPlayers(base: String, apiKey: String, query: String) async throws -> [SearchCandidate] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return [] }
-        if let direct = DotaMeta.normalizeAccountId(q) {
-            let prof = (try? await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(direct)")) as? [String: Any]
-            let rank = DotaMeta.decodeRankTier(intVal(prof?["rank_tier"]), leaderboardRank: intVal(prof?["leaderboard_rank"]))
-            let name = ((prof?["profile"] as? [String: Any])?["personaname"] as? String) ?? "玩家 \(direct)"
-            return [SearchCandidate(accountId: direct, personaName: name, rankShort: rank.rankShort, exact: true)]
-        }
-        let arr = (try await fetchJSON(base: base, apiKey: apiKey, path: "/search", query: ["q": q], ttl: 120)) as? [[String: Any]] ?? []
-        return arr.prefix(12).compactMap { o in
-            guard let id = int64Val(o["account_id"]) else { return nil }
-            let name = (o["personaname"] as? String) ?? "玩家 \(id)"
-            return SearchCandidate(accountId: String(id), personaName: name, rankShort: "", exact: false)
-        }
-    }
-
-    func loadPlayerOverview(base: String, apiKey: String, accountId: String, mode: GameModeFilter, boundAccount: BoundAccount?, primaryId: String?) async throws -> PlayerOverview {
+    private func fetchPlayerOverview(base: String, apiKey: String, accountId: String, mode: GameModeFilter, boundAccount: BoundAccount?, primaryId: String?, scope: LoadScope?) async throws -> PlayerOverview {
         let q = modeQuery(mode)
-        async let profAny = fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)")
-        async let modeWlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/wl", query: q)
-        async let allWlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/wl")
-        async let matchesAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/matches", query: q.merging(["limit": "20"]) { _, b in b })
+        async let profAny = fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)", scope: scope)
+        async let modeWlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/wl", query: q, scope: scope)
+        async let allWlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/wl", scope: scope)
+        async let matchesAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/matches", query: q.merging(["limit": "20"], uniquingKeysWith: { _, b in b }), scope: scope)
         async let peerAny: Any? = {
             if let pid = primaryId, !pid.isEmpty, pid != accountId {
-                return try? await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(pid)/wl", query: ["included_account_id": accountId])
+                return try? await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(pid)/wl", query: ["included_account_id": accountId], scope: scope)
             }
             return nil
         }()
@@ -196,11 +414,11 @@ actor OpenDotaClient {
         )
     }
 
-    func loadRadar(base: String, apiKey: String, accountId: String, mode: GameModeFilter, range: String) async -> RadarData {
+    private func fetchRadar(base: String, apiKey: String, accountId: String, mode: GameModeFilter, range: String, scope: LoadScope?) async -> RadarData {
         var q = modeQuery(mode)
         if range != "all" { q["limit"] = range }
-        async let totalsAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/totals", query: q, ttl: 600)
-        async let wlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/wl", query: q, ttl: 600)
+        async let totalsAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/totals", query: q, ttl: 600, scope: scope)
+        async let wlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/wl", query: q, ttl: 600, scope: scope)
 
         let arr = (await totalsAny as? [[String: Any]]) ?? []
         var map: [String: Double] = [:]
@@ -217,8 +435,8 @@ actor OpenDotaClient {
         return DotaMeta.computeRadar(map, winRatePct: wr)
     }
 
-    func loadHeroes(base: String, apiKey: String, accountId: String, mode: GameModeFilter) async throws -> [HeroStatItem] {
-        let arr = (try await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/heroes", query: modeQuery(mode), ttl: 600)) as? [[String: Any]] ?? []
+    private func fetchHeroes(base: String, apiKey: String, accountId: String, mode: GameModeFilter, scope: LoadScope?) async throws -> [HeroStatItem] {
+        let arr = (try await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/heroes", query: modeQuery(mode), ttl: 600, scope: scope)) as? [[String: Any]] ?? []
         return arr.compactMap { o -> HeroStatItem? in
             guard let hid = intVal(o["hero_id"]), let games = intVal(o["games"]), games > 0 else { return nil }
             let wins = intVal(o["win"]) ?? 0
@@ -227,8 +445,8 @@ actor OpenDotaClient {
         }.prefix(20).map { $0 }
     }
 
-    func loadPeers(base: String, apiKey: String, accountId: String) async throws -> [PeerStatItem] {
-        let arr = (try await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/peers", ttl: 600)) as? [[String: Any]] ?? []
+    private func fetchPeers(base: String, apiKey: String, accountId: String, scope: LoadScope?) async throws -> [PeerStatItem] {
+        let arr = (try await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/peers", ttl: 600, scope: scope)) as? [[String: Any]] ?? []
         return arr.prefix(20).compactMap { o in
             guard let id = int64Val(o["account_id"]) else { return nil }
             let g = intVal(o["with_games"]) ?? 0
@@ -241,8 +459,8 @@ actor OpenDotaClient {
         }
     }
 
-    func loadMatchDetail(base: String, apiKey: String, matchId: String) async throws -> MatchDetail {
-        let o = (try await fetchJSON(base: base, apiKey: apiKey, path: "/matches/\(matchId)", ttl: 86400)) as? [String: Any] ?? [:]
+    private func fetchMatchDetail(base: String, apiKey: String, matchId: String, scope: LoadScope?) async throws -> MatchDetail {
+        let o = (try await fetchJSON(base: base, apiKey: apiKey, path: "/matches/\(matchId)", scope: scope)) as? [String: Any] ?? [:]
         let players = (o["players"] as? [[String: Any]]) ?? []
         let radWin = (o["radiant_win"] as? Bool) ?? false
 
@@ -376,8 +594,8 @@ actor OpenDotaClient {
         )
     }
 
-    func loadMetaHeroes(base: String, apiKey: String, roleFilter: String) async throws -> [MetaHeroItem] {
-        let arr = (try await fetchJSON(base: base, apiKey: apiKey, path: "/heroStats", ttl: 14400)) as? [[String: Any]] ?? []
+    private func fetchMetaHeroes(base: String, apiKey: String, roleFilter: String, scope: LoadScope?) async throws -> [MetaHeroItem] {
+        let arr = (try await fetchJSON(base: base, apiKey: apiKey, path: "/heroStats", ttl: 14400, scope: scope)) as? [[String: Any]] ?? []
         return arr.compactMap { o -> MetaHeroItem? in
             guard let id = intVal(o["id"]) else { return nil }
             let meta = DotaMeta.getHero(id, fallback: o["localized_name"] as? String)

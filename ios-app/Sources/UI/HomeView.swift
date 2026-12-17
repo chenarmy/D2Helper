@@ -16,6 +16,8 @@ struct HomeView: View {
     @State private var follows: [EnrichedRelation] = []
     @State private var peers: [PeerStatItem] = []
     @State private var loading = false
+    // 首页加载的批次号：只让最新一次 reload 的结果（含后台刷新）写回，避免旧的刷新结果覆盖新数据
+    @State private var reloadToken = 0
 
     @State private var aiResult: String? = nil
     @State private var aiLoading = false
@@ -439,15 +441,41 @@ struct HomeView: View {
     }
 
     private func reloadDashboard() async {
+        // 请求令牌：多次触发时只让最新一次的结果（含后台刷新）写回，避免旧数据覆盖新数据
+        reloadToken += 1
+        let token = reloadToken
         loading = true
         let s = store.data.settings
-        accountCards = await client.loadBoundCards(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accounts: store.data.boundAccounts)
         let friendItems = store.data.relations.filter { $0.type == "FRIEND" }
         let followItems = store.data.relations.filter { $0.type == "FOLLOW" }
-        friends = await client.loadRelationsEnriched(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: friendItems)
-        follows = await client.loadRelationsEnriched(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: followItems)
-        if let pid = store.data.boundAccounts.first(where: { $0.isPrimary })?.accountId ?? store.data.boundAccounts.first?.accountId {
-            peers = (try? await client.loadPeers(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: pid)) ?? []
+        let primaryId = store.data.boundAccounts.first(where: { $0.isPrimary })?.accountId ?? store.data.boundAccounts.first?.accountId
+
+        // 本地有缓存时各部分会先秒开，后台刷新的结果通过 onRefreshed 回调写回
+        accountCards = await client.loadBoundCards(
+            base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accounts: store.data.boundAccounts,
+            onRefreshed: { fresh in
+                Task { @MainActor in if self.reloadToken == token { self.accountCards = fresh } }
+            }
+        )
+        friends = await client.loadRelationsEnriched(
+            base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: friendItems,
+            onRefreshed: { fresh in
+                Task { @MainActor in if self.reloadToken == token { self.friends = fresh } }
+            }
+        )
+        follows = await client.loadRelationsEnriched(
+            base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: followItems,
+            onRefreshed: { fresh in
+                Task { @MainActor in if self.reloadToken == token { self.follows = fresh } }
+            }
+        )
+        if let pid = primaryId {
+            peers = (try? await client.loadPeers(
+                base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: pid,
+                onRefreshed: { fresh in
+                    Task { @MainActor in if self.reloadToken == token { self.peers = fresh } }
+                }
+            )) ?? []
         } else {
             peers = []
         }

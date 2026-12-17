@@ -1,8 +1,20 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { apiCache } from './cache.js';
+import { deleteApiCacheByPrefix, getApiCache, setApiCache } from '../db.js';
 
 const BASE_URL = process.env.OPENDOTA_BASE_URL || 'https://api.opendota.com/api';
 const API_KEY = process.env.OPENDOTA_API_KEY || '';
 const inflight = new Map();
+
+// 磁盘上的过期缓存最多兜底这么久；更久的一律视为无缓存，必须请求成功才返回
+const MAX_STALE_MS = 30 * 24 * 3600 * 1000;
+
+/**
+ * 请求级标记：本次接口是否用到了"已过期但可用"的磁盘缓存。
+ * 路由用 cacheTrace.run(trace, handler) 开启；命中时 trace.stale = true，
+ * 路由据此给响应加 x-cache: stale，客户端稍后再取一次就能拿到后台刷新后的数据。
+ */
+export const cacheTrace = new AsyncLocalStorage();
 
 function buildUrl(path, query = {}) {
   const url = new URL(`${BASE_URL}${path}`);
@@ -17,47 +29,83 @@ function buildUrl(path, query = {}) {
   return url.toString();
 }
 
-export async function odGet(path, query = {}, ttlMs = 300_000) {
-  const url = buildUrl(path, query);
-  const cacheKey = `od:${url}`;
-  const cached = apiCache.get(cacheKey);
-  if (cached !== undefined) return cached;
+// 缓存键不含 api_key（避免把密钥写进磁盘），参数排序保证同一请求只占一条
+function cacheKeyFor(path, query = {}) {
+  const qs = Object.keys(query)
+    .filter(k => query[k] !== undefined && query[k] !== null && query[k] !== '')
+    .sort()
+    .map(k => `${encodeURIComponent(k)}=${encodeURIComponent(query[k])}`)
+    .join('&');
+  return `od:${BASE_URL}${path}${qs ? `?${qs}` : ''}`;
+}
 
-  if (inflight.has(cacheKey)) {
-    return inflight.get(cacheKey);
+async function requestOpenDota(url) {
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'Accept': 'application/json',
+      'User-Agent': 'D2Pulse/1.0'
+    },
+    signal: AbortSignal.timeout(15_000)
+  });
+
+  if (res.status === 429) {
+    const err = new Error('OpenDota 接口请求频率受限，请稍后重试');
+    err.statusCode = 429;
+    throw err;
   }
+  if (!res.ok) {
+    const err = new Error(`OpenDota API 返回错误 (${res.status})`);
+    err.statusCode = res.status >= 500 ? 502 : res.status;
+    throw err;
+  }
+  return res.json();
+}
 
+// 真正发请求：同一 key 并发只发一次，结果同时写入内存与磁盘
+function fetchAndStore(cacheKey, url, ttlMs, persist) {
   const reqPromise = (async () => {
     try {
-      const res = await fetch(url, {
-        method: 'GET',
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'D2Pulse/1.0'
-        },
-        signal: AbortSignal.timeout(15_000)
-      });
-
-      if (res.status === 429) {
-        const err = new Error('OpenDota 接口请求频率受限，请稍后重试');
-        err.statusCode = 429;
-        throw err;
-      }
-      if (!res.ok) {
-        const err = new Error(`OpenDota API 返回错误 (${res.status})`);
-        err.statusCode = res.status >= 500 ? 502 : res.status;
-        throw err;
-      }
-      const data = await res.json();
+      const data = await requestOpenDota(url);
       if (ttlMs > 0) apiCache.set(cacheKey, data, ttlMs);
+      if (persist) setApiCache(cacheKey, data);
       return data;
     } finally {
       inflight.delete(cacheKey);
     }
   })();
-
   inflight.set(cacheKey, reqPromise);
   return reqPromise;
+}
+
+/**
+ * GET OpenDota 接口，三级策略：
+ * 1. 内存里有未过期的 → 直接返回
+ * 2. 磁盘上有旧数据（含服务重启后）→ 立即返回旧数据，同时后台刷新（stale-while-revalidate）
+ * 3. 都没有 → 请求 OpenDota 并落盘
+ */
+export async function odGet(path, query = {}, ttlMs = 300_000, { persist = true, force = false } = {}) {
+  const cacheKey = cacheKeyFor(path, query);
+  if (!force) {
+    const cached = apiCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+
+    const stale = persist ? getApiCache(cacheKey) : null;
+    if (stale && Date.now() - stale.savedAt < MAX_STALE_MS) {
+      const trace = cacheTrace.getStore();
+      if (trace) trace.stale = true;
+      if (!inflight.has(cacheKey)) {
+        fetchAndStore(cacheKey, buildUrl(path, query), ttlMs, persist)
+          .catch((err) => console.warn(`[cache] 后台刷新失败 ${path}: ${err.message}`));
+      }
+      return stale.value;
+    }
+  }
+
+  if (inflight.has(cacheKey)) {
+    return inflight.get(cacheKey);
+  }
+  return fetchAndStore(cacheKey, buildUrl(path, query), ttlMs, persist);
 }
 
 export async function odPost(path) {
@@ -76,7 +124,9 @@ export async function odPost(path) {
 }
 
 export function clearPlayerCache(accountId) {
-  apiCache.deleteByPrefix(`od:${BASE_URL}/players/${accountId}`);
+  const prefix = cacheKeyFor(`/players/${accountId}`);
+  apiCache.deleteByPrefix(prefix);
+  deleteApiCacheByPrefix(prefix);
 }
 
 export async function fetchPlayerProfile(accountId) {
@@ -103,13 +153,13 @@ export async function fetchPlayerPeers(accountId, query = {}) {
   return odGet(`/players/${accountId}/peers`, query, 600_000);
 }
 
-export async function fetchMatchDetail(matchId) {
-  // Match results are immutable; cache for 24 hours in memory
-  return odGet(`/matches/${matchId}`, {}, 86_400_000);
+// 对局详情由路由写入独立的 match_cache 表（永久有效），这里不再重复落盘；force 用于补拉未解析的对局
+export async function fetchMatchDetail(matchId, { force = false } = {}) {
+  return odGet(`/matches/${matchId}`, {}, 86_400_000, { persist: false, force });
 }
 
 export async function searchOpenDotaPlayers(q) {
-  return odGet('/search', { q }, 120_000);
+  return odGet('/search', { q }, 120_000, { persist: false });
 }
 
 export async function fetchHeroStats() {

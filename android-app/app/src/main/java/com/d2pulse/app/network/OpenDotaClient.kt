@@ -2,16 +2,22 @@ package com.d2pulse.app.network
 
 import com.d2pulse.app.domain.DotaMeta
 import com.d2pulse.app.model.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
@@ -19,7 +25,8 @@ import kotlin.math.roundToInt
 
 class OpenDotaClient(
     private val baseUrlProvider: () -> String,
-    private val apiKeyProvider: () -> String
+    private val apiKeyProvider: () -> String,
+    cacheDir: File? = null
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -28,8 +35,22 @@ class OpenDotaClient(
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    private data class CacheEntry(val body: String, val expiresAt: Long)
-    private val cache = ConcurrentHashMap<String, CacheEntry>()
+    // cacheDir 为 null 时只有内存缓存（单元测试用）；App 内传入后接口响应落盘，杀进程也不丢
+    private val cache = ApiCache(cacheDir, json)
+
+    /** 一次页面加载的上下文：allowStale=true 时允许直接用过期缓存，由调用方随后后台刷新 */
+    private class LoadScope(val allowStale: Boolean) {
+        @Volatile
+        var usedStale = false
+
+        /** 本次加载中真正从网络取到数据的次数 */
+        @Volatile
+        var fetched = 0
+    }
+
+    // 网络请求放在客户端自己的作用域里：页面退出不打断请求，结果照样进缓存，下次打开直接可用
+    private val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inflight = ConcurrentHashMap<String, Deferred<JsonElement>>()
 
     private fun buildUrl(path: String, query: Map<String, String> = emptyMap()): String {
         val rawBase = baseUrlProvider().trim().trimEnd('/').ifBlank { "https://api.opendota.com/api" }
@@ -41,26 +62,92 @@ class OpenDotaClient(
         return urlBuilder.build().toString()
     }
 
-    private suspend fun getJson(path: String, query: Map<String, String> = emptyMap(), ttlMs: Long = 240_000L): JsonElement =
-        withContext(Dispatchers.IO) {
-            val url = buildUrl(path, query)
-            val now = System.currentTimeMillis()
-            cache[url]?.let { if (now < it.expiresAt) return@withContext json.parseToJsonElement(it.body) }
+    // 是否为单场对局详情（/matches/{id}），区别于 /players/{id}/matches 列表
+    private fun isMatchDetail(url: String): Boolean {
+        val segments = url.toHttpUrlOrNull()?.pathSegments ?: return false
+        return segments.size >= 2 && segments[segments.size - 2] == "matches"
+    }
 
-            val req = Request.Builder()
+    /**
+     * 读接口：新鲜缓存 → 过期缓存（允许时）→ 网络；网络失败再退回过期缓存。
+     * 同一 URL 的并发请求只会真正发一次。
+     */
+    private suspend fun getJson(
+        scope: LoadScope,
+        path: String,
+        query: Map<String, String> = emptyMap(),
+        ttlMs: Long = 240_000L
+    ): JsonElement = withContext(Dispatchers.IO) {
+        val url = buildUrl(path, query)
+        val now = System.currentTimeMillis()
+        val cached = cache.get(url)
+        if (cached != null && (cached.isFresh(now) || scope.allowStale)) {
+            if (!cached.isFresh(now)) scope.usedStale = true
+            return@withContext cached.value
+        }
+        try {
+            fetchAsync(url, ttlMs).await().also { scope.fetched++ }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 网络失败：有过期缓存就先用着（离线也能看）
+            cached?.value ?: throw e
+        }
+    }
+
+    // 同一 URL 同时只保留一个进行中的请求（computeIfAbsent 是原子的，并发未命中时不会各发一次）
+    private fun fetchAsync(url: String, ttlMs: Long): Deferred<JsonElement> {
+        val task = inflight.computeIfAbsent(url) {
+            fetchScope.async { fetchAndStore(url, ttlMs) }
+        }
+        task.invokeOnCompletion { inflight.remove(url, task) }
+        return task
+    }
+
+    private suspend fun fetchAndStore(url: String, ttlMs: Long): JsonElement =
+        client.newCall(
+            Request.Builder()
                 .url(url)
                 .header("Accept", "application/json")
                 .header("User-Agent", "D2Pulse-Android/1.0")
                 .get()
                 .build()
-            client.newCall(req).execute().use { resp ->
-                if (resp.code == 429) throw RuntimeException("OpenDota 请求频率受限，请稍后再试")
-                if (!resp.isSuccessful) throw RuntimeException("接口请求失败 (${resp.code})")
-                val text = resp.body?.string().orEmpty()
-                if (ttlMs > 0) cache[url] = CacheEntry(text, now + ttlMs)
-                json.parseToJsonElement(text)
+        ).execute().use { resp ->
+            if (resp.code == 429) throw RuntimeException("OpenDota 请求频率受限，请稍后再试")
+            if (!resp.isSuccessful) throw RuntimeException("接口请求失败 (${resp.code})")
+            val text = resp.body?.string().orEmpty()
+            val value = json.parseToJsonElement(text)
+            if (isMatchDetail(url)) {
+                if (value !is JsonObject || !value.containsKey("match_id")) throw RuntimeException("未找到该场对局记录")
+                // 对局结果不会变：已解析的可缓存很久；未解析的（刚打完、OpenDota 还在排队解析）很快重取
+                val parsed = value.containsKey("teamfights")
+                cache.put(url, text, if (parsed) TTL_PARSED_MATCH_MS else TTL_UNPARSED_MATCH_MS)
+            } else if (ttlMs > 0) {
+                cache.put(url, text, ttlMs)
+            }
+            value
+        }
+
+    /**
+     * 统一的缓存加载策略：
+     * 1. 本地有缓存就立即返回（过期的也算），页面先显示；
+     * 2. 如果用到过期数据，后台重新请求一遍，成功后通过 onRefreshed 把最新结果交给调用方。
+     * 不传 onRefreshed 时，过期数据只在网络失败时兜底使用。
+     */
+    private suspend fun <T> loadCached(onRefreshed: ((T) -> Unit)?, loader: suspend (LoadScope) -> T): T {
+        val scope = LoadScope(allowStale = onRefreshed != null)
+        val result = loader(scope)
+        if (onRefreshed != null && scope.usedStale) {
+            fetchScope.launch {
+                val refreshScope = LoadScope(allowStale = false)
+                runCatching { loader(refreshScope) }.onSuccess { fresh ->
+                    // 断网时刷新阶段只会退回同一份旧数据，没必要再通知页面
+                    if (refreshScope.fetched > 0 || fresh != result) onRefreshed(fresh)
+                }
             }
         }
+        return result
+    }
 
     suspend fun refreshPlayer(accountId: String) = withContext(Dispatchers.IO) {
         val url = buildUrl("/players/$accountId/refresh")
@@ -69,7 +156,8 @@ class OpenDotaClient(
             .post(ByteArray(0).toRequestBody(null))
             .build()
         runCatching { client.newCall(req).execute().close() }
-        cache.keys.removeIf { it.contains("/players/$accountId") }
+        // 不删除缓存、只标记为过期：页面先显示旧数据再后台刷新，刷新失败时也有数据可看
+        cache.markStale(buildUrl("/players/$accountId"))
     }
 
     private fun modeQuery(mode: GameModeFilter): Map<String, String> = when (mode) {
@@ -79,15 +167,20 @@ class OpenDotaClient(
         GameModeFilter.LEAGUE -> mapOf("lobby_type" to "1")
     }
 
-    suspend fun loadBoundAccountCards(accounts: List<BoundAccount>): List<BoundAccountCard> = coroutineScope {
+    suspend fun loadBoundAccountCards(
+        accounts: List<BoundAccount>,
+        onRefreshed: ((List<BoundAccountCard>) -> Unit)? = null
+    ): List<BoundAccountCard> = loadCached(onRefreshed) { scope -> fetchBoundAccountCards(accounts, scope) }
+
+    private suspend fun fetchBoundAccountCards(accounts: List<BoundAccount>, scope: LoadScope): List<BoundAccountCard> = coroutineScope {
         accounts.map { acc ->
             async {
-                val profDef = async { runCatching { getJson("/players/${acc.accountId}") }.getOrNull() }
+                val profDef = async { runCatching { getJson(scope, "/players/${acc.accountId}") }.getOrNull() }
                 val wlDef = async {
-                    runCatching { getJson("/players/${acc.accountId}/wl", mapOf("date" to "7", "lobby_type" to "7")) }.getOrNull()
+                    runCatching { getJson(scope, "/players/${acc.accountId}/wl", mapOf("date" to "7", "lobby_type" to "7")) }.getOrNull()
                 }
                 val matchDef = async {
-                    runCatching { getJson("/players/${acc.accountId}/matches", mapOf("limit" to "8", "lobby_type" to "7")) }.getOrNull()
+                    runCatching { getJson(scope, "/players/${acc.accountId}/matches", mapOf("limit" to "8", "lobby_type" to "7")) }.getOrNull()
                 }
                 val prof = profDef.await()?.jsonObject
                 val wl = wlDef.await()?.jsonObject
@@ -116,10 +209,15 @@ class OpenDotaClient(
         }.awaitAll()
     }
 
-    suspend fun loadRelationsEnriched(items: List<RelationItem>): List<EnrichedRelation> = coroutineScope {
+    suspend fun loadRelationsEnriched(
+        items: List<RelationItem>,
+        onRefreshed: ((List<EnrichedRelation>) -> Unit)? = null
+    ): List<EnrichedRelation> = loadCached(onRefreshed) { scope -> fetchRelationsEnriched(items, scope) }
+
+    private suspend fun fetchRelationsEnriched(items: List<RelationItem>, scope: LoadScope): List<EnrichedRelation> = coroutineScope {
         items.map { item ->
             async {
-                val prof = runCatching { getJson("/players/${item.accountId}") }.getOrNull()?.jsonObject
+                val prof = runCatching { getJson(scope, "/players/${item.accountId}") }.getOrNull()?.jsonObject
                 val rank = DotaMeta.decodeRankTier(prof?.intOrNull("rank_tier"), prof?.intOrNull("leaderboard_rank"))
                 val name = prof?.get("profile")?.jsonObject?.strOrNull("personaname") ?: "玩家 ${item.accountId}"
                 EnrichedRelation(item, name, rank.rankShort, rank.tag)
@@ -130,14 +228,15 @@ class OpenDotaClient(
     suspend fun searchPlayers(query: String): List<SearchCandidate> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
+        val scope = LoadScope(allowStale = false)
         val directId = DotaMeta.normalizeAccountId(q)
         if (directId != null) {
-            val prof = runCatching { getJson("/players/$directId") }.getOrNull()?.jsonObject
+            val prof = runCatching { getJson(scope, "/players/$directId") }.getOrNull()?.jsonObject
             val rank = DotaMeta.decodeRankTier(prof?.intOrNull("rank_tier"), prof?.intOrNull("leaderboard_rank"))
             val name = prof?.get("profile")?.jsonObject?.strOrNull("personaname") ?: "玩家 $directId"
             return listOf(SearchCandidate(directId, name, rank.rankShort, exact = true))
         }
-        val arr = getJson("/search", mapOf("q" to q), ttlMs = 120_000L).jsonArray
+        val arr = getJson(scope, "/search", mapOf("q" to q), ttlMs = 120_000L).jsonArray
         return arr.take(12).mapNotNull { el ->
             val o = el.jsonObject
             val id = o.longOrNull("account_id")?.toString() ?: return@mapNotNull null
@@ -150,19 +249,28 @@ class OpenDotaClient(
         accountId: String,
         mode: GameModeFilter,
         boundAccount: BoundAccount?,
-        primaryAccountId: String?
+        primaryAccountId: String?,
+        onRefreshed: ((PlayerOverview) -> Unit)? = null
+    ): PlayerOverview = loadCached(onRefreshed) { scope -> fetchPlayerOverview(accountId, mode, boundAccount, primaryAccountId, scope) }
+
+    private suspend fun fetchPlayerOverview(
+        accountId: String,
+        mode: GameModeFilter,
+        boundAccount: BoundAccount?,
+        primaryAccountId: String?,
+        scope: LoadScope
     ): PlayerOverview = coroutineScope {
         val q = modeQuery(mode)
-        val profDef = async { getJson("/players/$accountId") }
-        val modeWlDef = async { runCatching { getJson("/players/$accountId/wl", q) }.getOrNull() }
-        val allWlDef = async { runCatching { getJson("/players/$accountId/wl") }.getOrNull() }
+        val profDef = async { getJson(scope, "/players/$accountId") }
+        val modeWlDef = async { runCatching { getJson(scope, "/players/$accountId/wl", q) }.getOrNull() }
+        val allWlDef = async { runCatching { getJson(scope, "/players/$accountId/wl") }.getOrNull() }
         val matchesDef = async {
-            runCatching { getJson("/players/$accountId/matches", q + ("limit" to "20")) }.getOrNull()
+            runCatching { getJson(scope, "/players/$accountId/matches", q + ("limit" to "20")) }.getOrNull()
         }
         val peerDef = async {
             if (!primaryAccountId.isNullOrBlank() && primaryAccountId != accountId) {
                 runCatching {
-                    getJson("/players/$primaryAccountId/wl", mapOf("included_account_id" to accountId))
+                    getJson(scope, "/players/$primaryAccountId/wl", mapOf("included_account_id" to accountId))
                 }.getOrNull()
             } else null
         }
@@ -213,11 +321,18 @@ class OpenDotaClient(
         )
     }
 
-    suspend fun loadPlayerRadar(accountId: String, mode: GameModeFilter, range: String): RadarData = coroutineScope {
+    suspend fun loadPlayerRadar(
+        accountId: String,
+        mode: GameModeFilter,
+        range: String,
+        onRefreshed: ((RadarData) -> Unit)? = null
+    ): RadarData = loadCached(onRefreshed) { scope -> fetchPlayerRadar(accountId, mode, range, scope) }
+
+    private suspend fun fetchPlayerRadar(accountId: String, mode: GameModeFilter, range: String, scope: LoadScope): RadarData = coroutineScope {
         val base = modeQuery(mode).toMutableMap()
         if (range != "all") base["limit"] = range
-        val totalsDef = async { runCatching { getJson("/players/$accountId/totals", base, 600_000L) }.getOrNull() }
-        val wlDef = async { runCatching { getJson("/players/$accountId/wl", base, 600_000L) }.getOrNull() }
+        val totalsDef = async { runCatching { getJson(scope, "/players/$accountId/totals", base, 600_000L) }.getOrNull() }
+        val wlDef = async { runCatching { getJson(scope, "/players/$accountId/wl", base, 600_000L) }.getOrNull() }
 
         val totalsArr = totalsDef.await()?.jsonArray ?: JsonArray(emptyList())
         val map = mutableMapOf<String, Double>()
@@ -235,8 +350,14 @@ class OpenDotaClient(
         DotaMeta.computeRadar(map, wr)
     }
 
-    suspend fun loadPlayerHeroes(accountId: String, mode: GameModeFilter): List<HeroStatItem> {
-        val arr = getJson("/players/$accountId/heroes", modeQuery(mode), 600_000L).jsonArray
+    suspend fun loadPlayerHeroes(
+        accountId: String,
+        mode: GameModeFilter,
+        onRefreshed: ((List<HeroStatItem>) -> Unit)? = null
+    ): List<HeroStatItem> = loadCached(onRefreshed) { scope -> fetchPlayerHeroes(accountId, mode, scope) }
+
+    private suspend fun fetchPlayerHeroes(accountId: String, mode: GameModeFilter, scope: LoadScope): List<HeroStatItem> {
+        val arr = getJson(scope, "/players/$accountId/heroes", modeQuery(mode), 600_000L).jsonArray
         return arr.mapNotNull { el ->
             val o = el.jsonObject
             val heroId = o.intOrNull("hero_id") ?: return@mapNotNull null
@@ -257,8 +378,13 @@ class OpenDotaClient(
         }.take(20)
     }
 
-    suspend fun loadPlayerPeers(accountId: String): List<PeerStatItem> {
-        val arr = getJson("/players/$accountId/peers", emptyMap(), 600_000L).jsonArray
+    suspend fun loadPlayerPeers(
+        accountId: String,
+        onRefreshed: ((List<PeerStatItem>) -> Unit)? = null
+    ): List<PeerStatItem> = loadCached(onRefreshed) { scope -> fetchPlayerPeers(accountId, scope) }
+
+    private suspend fun fetchPlayerPeers(accountId: String, scope: LoadScope): List<PeerStatItem> {
+        val arr = getJson(scope, "/players/$accountId/peers", emptyMap(), 600_000L).jsonArray
         return arr.take(20).mapNotNull { el ->
             val o = el.jsonObject
             val id = o.longOrNull("account_id")?.toString() ?: return@mapNotNull null
@@ -272,8 +398,13 @@ class OpenDotaClient(
         }
     }
 
-    suspend fun loadMatchDetail(matchId: String): MatchDetail {
-        val o = getJson("/matches/$matchId", emptyMap(), ttlMs = 86_400_000L).jsonObject
+    suspend fun loadMatchDetail(
+        matchId: String,
+        onRefreshed: ((MatchDetail) -> Unit)? = null
+    ): MatchDetail = loadCached(onRefreshed) { scope -> fetchMatchDetail(matchId, scope) }
+
+    private suspend fun fetchMatchDetail(matchId: String, scope: LoadScope): MatchDetail {
+        val o = getJson(scope, "/matches/$matchId", emptyMap(), ttlMs = TTL_PARSED_MATCH_MS).jsonObject
         val players = o["players"]?.jsonArray ?: JsonArray(emptyList())
         val radScoreRaw = o.intOrNull("radiant_score")
         val direScoreRaw = o.intOrNull("dire_score")
@@ -392,8 +523,13 @@ class OpenDotaClient(
         )
     }
 
-    suspend fun loadMetaHeroes(roleFilter: String): List<MetaHeroItem> {
-        val arr = getJson("/heroStats", emptyMap(), ttlMs = 3_600_000L * 4).jsonArray
+    suspend fun loadMetaHeroes(
+        roleFilter: String,
+        onRefreshed: ((List<MetaHeroItem>) -> Unit)? = null
+    ): List<MetaHeroItem> = loadCached(onRefreshed) { scope -> fetchMetaHeroes(roleFilter, scope) }
+
+    private suspend fun fetchMetaHeroes(roleFilter: String, scope: LoadScope): List<MetaHeroItem> {
+        val arr = getJson(scope, "/heroStats", emptyMap(), ttlMs = 3_600_000L * 4).jsonArray
         return arr.mapNotNull { el ->
             val o = el.jsonObject
             val id = o.intOrNull("id") ?: return@mapNotNull null
@@ -465,4 +601,9 @@ class OpenDotaClient(
 
     private fun JsonObject.boolOrNull(k: String): Boolean? =
         (this[k] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.booleanOrNull
+
+    companion object {
+        private const val TTL_PARSED_MATCH_MS = 30L * 24 * 3600_000
+        private const val TTL_UNPARSED_MATCH_MS = 10 * 60_000L
+    }
 }

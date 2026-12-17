@@ -32,27 +32,39 @@ Page({
   },
 
   async loadData() {
-    this.setData({ loading: true });
-    try {
-      const [accRes, frRes, blRes] = await Promise.all([
-        api.get('/api/accounts'),
-        api.get('/api/relations?type=FRIEND'),
-        api.get('/api/relations?type=BLACKLIST')
-      ]);
-      const accounts = (accRes.accounts || []).map(a => {
+    // 请求令牌：多次触发时只让最后一次请求的结果生效
+    const token = this._loadReq = (this._loadReq || 0) + 1;
+    const isLatest = () => token === this._loadReq;
+    const applyAccounts = (d) => {
+      if (!isLatest()) return;
+      const accounts = (d.accounts || []).map(a => {
         const t = (a.weekWin || 0) + (a.weekLose || 0);
         return { ...a, weekPct: t > 0 ? Math.round((a.weekWin / t) * 100) : 50 };
       });
-      this.setData({
-        accounts,
-        friends: frRes.list || [],
-        blacklist: blRes.list || []
-      });
+      this.setData({ accounts, loading: false });
       this.recomputeFilter();
-    } catch (e) {
-      wx.showToast({ title: e.message || '加载失败', icon: 'none' });
-    } finally {
-      this.setData({ loading: false });
+    };
+    const applyFriends = (d) => { if (isLatest()) this.setData({ friends: d.list || [] }); };
+    const applyBlacklist = (d) => { if (isLatest()) this.setData({ blacklist: d.list || [] }); };
+    const jobs = [
+      ['/api/accounts', applyAccounts],
+      ['/api/relations?type=FRIEND', applyFriends],
+      ['/api/relations?type=BLACKLIST', applyBlacklist]
+    ];
+    // 本地有缓存就先秒开，再后台校验最新数据
+    const accountsCached = !!api.peekCache(jobs[0][0]);
+    jobs.forEach(([path, apply]) => {
+      const cached = api.peekCache(path);
+      if (cached) apply(cached);
+    });
+    this.setData({ loading: !accountsCached });
+    const errors = await Promise.all(jobs.map(([path, apply]) =>
+      api.revalidate(path, apply).catch(e => e)
+    ));
+    const firstError = errors.find(Boolean);
+    if (firstError) {
+      wx.showToast({ title: accountsCached ? '网络异常，当前显示本地缓存数据' : (firstError.message || '加载失败'), icon: 'none' });
+      if (!accountsCached) this.setData({ loading: false });
     }
   },
 

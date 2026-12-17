@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -39,7 +40,11 @@ import com.d2pulse.app.network.UpdateChecker
 import com.d2pulse.app.ui.components.*
 import com.d2pulse.app.ui.theme.D2PulseTheme
 import com.d2pulse.app.ui.theme.LocalArco
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 sealed interface Route {
     data object Home : Route
@@ -56,10 +61,13 @@ sealed interface Route {
 @Composable
 fun D2PulseRoot(store: LocalStore) {
     var localData by remember { mutableStateOf(store.read()) }
+    val context = LocalContext.current
     val client = remember {
         OpenDotaClient(
             baseUrlProvider = { store.read().settings.openDotaBaseUrl },
-            apiKeyProvider = { store.read().settings.openDotaApiKey }
+            apiKeyProvider = { store.read().settings.openDotaApiKey },
+            // 接口响应落盘：杀进程后再次打开页面直接读缓存，不用重新等网络
+            cacheDir = File(context.cacheDir, "opendota_cache")
         )
     }
     val aiClient = remember { AiClient() }
@@ -95,6 +103,8 @@ fun D2PulseRoot(store: LocalStore) {
     var peersLoading by remember { mutableStateOf(false) }
     var dashboardLoading by remember { mutableStateOf(false) }
     var homeFilter by remember { mutableStateOf("all") }
+    // 首页加载的批次号：只让最新一次 reload 的结果（含后台刷新）写回，避免旧的刷新结果覆盖新数据
+    val dashboardReq = remember { AtomicInteger(0) }
 
     // Dialog states
     var showBindDialog by remember { mutableStateOf(false) }
@@ -120,21 +130,41 @@ fun D2PulseRoot(store: LocalStore) {
     fun reloadDashboard() {
         val data = store.read()
         localData = data
+        val req = dashboardReq.incrementAndGet()
+        fun <T> deliver(set: (T) -> Unit): (T) -> Unit = { value -> if (dashboardReq.get() == req) set(value) }
         scope.launch {
             dashboardLoading = true
-            runCatching {
-                accountCards = client.loadBoundAccountCards(data.boundAccounts)
-                friendsEnriched = client.loadRelationsEnriched(data.relations.filter { it.type == "FRIEND" })
-                followsEnriched = client.loadRelationsEnriched(data.relations.filter { it.type == "FOLLOW" })
-                blacklistEnriched = client.loadRelationsEnriched(data.relations.filter { it.type == "BLACKLIST" })
-            }.onFailure { toast(it.message ?: "刷新失败") }
+            // 四部分并行加载；本地有缓存时各自先秒开，后台刷新的结果通过 onRefreshed 写回
+            coroutineScope {
+                launch {
+                    val set: (List<BoundAccountCard>) -> Unit = deliver { accountCards = it }
+                    runCatching { set(client.loadBoundAccountCards(data.boundAccounts, onRefreshed = set)) }
+                        .onFailure { toast(it.message ?: "刷新失败") }
+                }
+                launch {
+                    val set: (List<EnrichedRelation>) -> Unit = deliver { friendsEnriched = it }
+                    runCatching { set(client.loadRelationsEnriched(data.relations.filter { it.type == "FRIEND" }, onRefreshed = set)) }
+                        .onFailure { toast(it.message ?: "刷新失败") }
+                }
+                launch {
+                    val set: (List<EnrichedRelation>) -> Unit = deliver { followsEnriched = it }
+                    runCatching { set(client.loadRelationsEnriched(data.relations.filter { it.type == "FOLLOW" }, onRefreshed = set)) }
+                        .onFailure { toast(it.message ?: "刷新失败") }
+                }
+                launch {
+                    val set: (List<EnrichedRelation>) -> Unit = deliver { blacklistEnriched = it }
+                    runCatching { set(client.loadRelationsEnriched(data.relations.filter { it.type == "BLACKLIST" }, onRefreshed = set)) }
+                        .onFailure { toast(it.message ?: "刷新失败") }
+                }
+            }
             dashboardLoading = false
         }
         val primaryId = data.boundAccounts.find { it.isPrimary }?.accountId ?: data.boundAccounts.firstOrNull()?.accountId
         if (primaryId != null) {
             scope.launch {
                 peersLoading = true
-                runCatching { primaryPeers = client.loadPlayerPeers(primaryId) }
+                val set: (List<PeerStatItem>) -> Unit = deliver { primaryPeers = it }
+                runCatching { set(client.loadPlayerPeers(primaryId, onRefreshed = set)) }
                 peersLoading = false
             }
         } else {
@@ -224,144 +254,147 @@ fun D2PulseRoot(store: LocalStore) {
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                when (current) {
-                    Route.Home -> HomeScreen(
-                        localData = localData,
-                        accountCards = accountCards,
-                        friends = friendsEnriched,
-                        follows = followsEnriched,
-                        peers = primaryPeers,
-                        loading = dashboardLoading,
-                        activeFilter = homeFilter,
-                        aiClient = aiClient,
-                        onSelectFilter = { homeFilter = it },
-                        onOpenBind = { showBindDialog = true },
-                        onOpenRank = { showRankDialog = true },
-                        onOpenSocial = { tab -> push(Route.Social(tab)) },
-                        onOpenBlacklist = { push(Route.Blacklist) },
-                        onOpenExplore = { switchTab(Route.Explore) },
-                        onOpenPlayer = { push(Route.Player(it)) },
-                        onOpenAiSettings = { push(Route.AiSettings) },
-                        onAddRelation = { type -> relationDialogState = Triple(type, "", "") },
-                        onSearch = { q -> client.searchPlayers(q) },
-                        onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
-                        onToast = ::toast
-                    )
+                // 以当前路由为 key：例如从玩家 A 进入玩家 B 时页面状态会重新建立，不会短暂显示上一位玩家的数据
+                key(current) {
+                    when (current) {
+                        Route.Home -> HomeScreen(
+                            localData = localData,
+                            accountCards = accountCards,
+                            friends = friendsEnriched,
+                            follows = followsEnriched,
+                            peers = primaryPeers,
+                            loading = dashboardLoading,
+                            activeFilter = homeFilter,
+                            aiClient = aiClient,
+                            onSelectFilter = { homeFilter = it },
+                            onOpenBind = { showBindDialog = true },
+                            onOpenRank = { showRankDialog = true },
+                            onOpenSocial = { tab -> push(Route.Social(tab)) },
+                            onOpenBlacklist = { push(Route.Blacklist) },
+                            onOpenExplore = { switchTab(Route.Explore) },
+                            onOpenPlayer = { push(Route.Player(it)) },
+                            onOpenAiSettings = { push(Route.AiSettings) },
+                            onAddRelation = { type -> relationDialogState = Triple(type, "", "") },
+                            onSearch = { q -> client.searchPlayers(q) },
+                            onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
+                            onToast = ::toast
+                        )
 
-                    Route.Explore -> ExploreScreen(
-                        localData = localData,
-                        client = client,
-                        aiClient = aiClient,
-                        onOpenPlayer = { push(Route.Player(it)) },
-                        onOpenRank = { showRankDialog = true },
-                        onOpenAiSettings = { push(Route.AiSettings) },
-                        onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
-                        onToast = ::toast
-                    )
+                        Route.Explore -> ExploreScreen(
+                            localData = localData,
+                            client = client,
+                            aiClient = aiClient,
+                            onOpenPlayer = { push(Route.Player(it)) },
+                            onOpenRank = { showRankDialog = true },
+                            onOpenAiSettings = { push(Route.AiSettings) },
+                            onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
+                            onToast = ::toast
+                        )
 
-                    Route.Mine -> MineScreen(
-                        localData = localData,
-                        accountCards = accountCards,
-                        friendsCount = localData.relations.count { it.type == "FRIEND" },
-                        followsCount = localData.relations.count { it.type == "FOLLOW" },
-                        blacklistCount = localData.relations.count { it.type == "BLACKLIST" },
-                        currentVersion = currentVersion,
-                        checkingUpdate = checkingUpdate,
-                        onToggleTheme = { localData = store.updateSettings { it.copy(darkMode = !it.darkMode) } },
-                        onOpenBind = { showBindDialog = true },
-                        onOpenPlayer = { push(Route.Player(it)) },
-                        onSetPrimary = {
-                            localData = store.setPrimary(it)
-                            reloadDashboard()
-                            toast("已设为主账号")
-                        },
-                        onUnbind = {
-                            localData = store.unbindAccount(it)
-                            if (homeFilter == it) homeFilter = "all"
-                            reloadDashboard()
-                            toast("已解绑")
-                        },
-                        onOpenSocial = { tab -> push(Route.Social(tab)) },
-                        onOpenBlacklist = { push(Route.Blacklist) },
-                        onOpenRank = { showRankDialog = true },
-                        onOpenAiSettings = { push(Route.AiSettings) },
-                        onCheckUpdate = { checkAppUpdate(manual = true) }
-                    )
+                        Route.Mine -> MineScreen(
+                            localData = localData,
+                            accountCards = accountCards,
+                            friendsCount = localData.relations.count { it.type == "FRIEND" },
+                            followsCount = localData.relations.count { it.type == "FOLLOW" },
+                            blacklistCount = localData.relations.count { it.type == "BLACKLIST" },
+                            currentVersion = currentVersion,
+                            checkingUpdate = checkingUpdate,
+                            onToggleTheme = { localData = store.updateSettings { it.copy(darkMode = !it.darkMode) } },
+                            onOpenBind = { showBindDialog = true },
+                            onOpenPlayer = { push(Route.Player(it)) },
+                            onSetPrimary = {
+                                localData = store.setPrimary(it)
+                                reloadDashboard()
+                                toast("已设为主账号")
+                            },
+                            onUnbind = {
+                                localData = store.unbindAccount(it)
+                                if (homeFilter == it) homeFilter = "all"
+                                reloadDashboard()
+                                toast("已解绑")
+                            },
+                            onOpenSocial = { tab -> push(Route.Social(tab)) },
+                            onOpenBlacklist = { push(Route.Blacklist) },
+                            onOpenRank = { showRankDialog = true },
+                            onOpenAiSettings = { push(Route.AiSettings) },
+                            onCheckUpdate = { checkAppUpdate(manual = true) }
+                        )
 
-                    is Route.Player -> PlayerScreen(
-                        accountId = current.accountId,
-                        store = store,
-                        localData = localData,
-                        client = client,
-                        aiClient = aiClient,
-                        onLocalDataChanged = { localData = it; reloadDashboard() },
-                        onOpenMatch = { push(Route.Match(it)) },
-                        onOpenPlayer = { push(Route.Player(it)) },
-                        onOpenAiSettings = { push(Route.AiSettings) },
-                        onCopyText = {
-                            clipboard.setText(AnnotatedString(it))
-                            toast("已复制")
-                        },
-                        onEditMmr = { id, cur -> mmrDialogAccount = id to cur },
-                        onAddRelation = { type, id, name -> relationDialogState = Triple(type, id, name) },
-                        onOpenBind = { showBindDialog = true },
-                        onToast = ::toast
-                    )
+                        is Route.Player -> PlayerScreen(
+                            accountId = current.accountId,
+                            store = store,
+                            localData = localData,
+                            client = client,
+                            aiClient = aiClient,
+                            onLocalDataChanged = { localData = it; reloadDashboard() },
+                            onOpenMatch = { push(Route.Match(it)) },
+                            onOpenPlayer = { push(Route.Player(it)) },
+                            onOpenAiSettings = { push(Route.AiSettings) },
+                            onCopyText = {
+                                clipboard.setText(AnnotatedString(it))
+                                toast("已复制")
+                            },
+                            onEditMmr = { id, cur -> mmrDialogAccount = id to cur },
+                            onAddRelation = { type, id, name -> relationDialogState = Triple(type, id, name) },
+                            onOpenBind = { showBindDialog = true },
+                            onToast = ::toast
+                        )
 
-                    is Route.Match -> MatchDetailScreenV2(
-                        matchId = current.matchId,
-                        localData = localData,
-                        client = client,
-                        aiClient = aiClient,
-                        onOpenPlayer = { push(Route.Player(it)) },
-                        onOpenAiSettings = { push(Route.AiSettings) },
-                        onCopyText = {
-                            clipboard.setText(AnnotatedString(it))
-                            toast("已复制")
-                        },
-                        onToast = ::toast
-                    )
+                        is Route.Match -> MatchDetailScreenV2(
+                            matchId = current.matchId,
+                            localData = localData,
+                            client = client,
+                            aiClient = aiClient,
+                            onOpenPlayer = { push(Route.Player(it)) },
+                            onOpenAiSettings = { push(Route.AiSettings) },
+                            onCopyText = {
+                                clipboard.setText(AnnotatedString(it))
+                                toast("已复制")
+                            },
+                            onToast = ::toast
+                        )
 
-                    is Route.Social -> SocialCenterScreen(
-                        initialTab = current.initialTab,
-                        friends = friendsEnriched,
-                        follows = followsEnriched,
-                        peers = primaryPeers,
-                        peersLoading = peersLoading,
-                        hasPrimaryAccount = localData.boundAccounts.isNotEmpty(),
-                        onAddRelation = { type -> relationDialogState = Triple(type, "", "") },
-                        onQuickSaveRelation = { type, id, name ->
-                            localData = store.upsertRelation(id, type, name, if (type == "FOLLOW") "关注" else "好友")
-                            reloadDashboard()
-                            toast(if (type == "FRIEND") "已将 $name 加为好友" else "已关注 $name")
-                        },
-                        onRemoveRelation = { type, id ->
-                            localData = store.removeRelation(id, type)
-                            reloadDashboard()
-                            toast(if (type == "FRIEND") "已移除好友" else "已取消关注")
-                        },
-                        onOpenPlayer = { push(Route.Player(it)) }
-                    )
+                        is Route.Social -> SocialCenterScreen(
+                            initialTab = current.initialTab,
+                            friends = friendsEnriched,
+                            follows = followsEnriched,
+                            peers = primaryPeers,
+                            peersLoading = peersLoading,
+                            hasPrimaryAccount = localData.boundAccounts.isNotEmpty(),
+                            onAddRelation = { type -> relationDialogState = Triple(type, "", "") },
+                            onQuickSaveRelation = { type, id, name ->
+                                localData = store.upsertRelation(id, type, name, if (type == "FOLLOW") "关注" else "好友")
+                                reloadDashboard()
+                                toast(if (type == "FRIEND") "已将 $name 加为好友" else "已关注 $name")
+                            },
+                            onRemoveRelation = { type, id ->
+                                localData = store.removeRelation(id, type)
+                                reloadDashboard()
+                                toast(if (type == "FRIEND") "已移除好友" else "已取消关注")
+                            },
+                            onOpenPlayer = { push(Route.Player(it)) }
+                        )
 
-                    Route.Blacklist -> RelationListScreen(
-                        title = "避坑黑名单",
-                        type = "BLACKLIST",
-                        items = blacklistEnriched,
-                        onAdd = { relationDialogState = Triple("BLACKLIST", "", "") },
-                        onRemove = {
-                            localData = store.removeRelation(it, "BLACKLIST")
-                            reloadDashboard()
-                            toast("已移除记录")
-                        },
-                        onOpenPlayer = { push(Route.Player(it)) }
-                    )
+                        Route.Blacklist -> RelationListScreen(
+                            title = "避坑黑名单",
+                            type = "BLACKLIST",
+                            items = blacklistEnriched,
+                            onAdd = { relationDialogState = Triple("BLACKLIST", "", "") },
+                            onRemove = {
+                                localData = store.removeRelation(it, "BLACKLIST")
+                                reloadDashboard()
+                                toast("已移除记录")
+                            },
+                            onOpenPlayer = { push(Route.Player(it)) }
+                        )
 
-                    Route.AiSettings -> AiSettingsScreen(
-                        store = store,
-                        aiClient = aiClient,
-                        onSaved = { localData = it },
-                        onToast = ::toast
-                    )
+                        Route.AiSettings -> AiSettingsScreen(
+                            store = store,
+                            aiClient = aiClient,
+                            onSaved = { localData = it },
+                            onToast = ::toast
+                        )
+                    }
                 }
             }
         }
@@ -440,6 +473,24 @@ fun D2PulseRoot(store: LocalStore) {
 }
 
 // ==================== HOME SCREEN ====================
+/**
+ * loading 持续超过 [delayMs] 才返回 true。
+ * 本地缓存命中时加载瞬间就完成，稍等一下再显示转圈，避免打开已缓存页面时转圈一闪而过。
+ */
+@Composable
+internal fun rememberDelayedLoading(loading: Boolean, delayMs: Long = 120): Boolean {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) {
+        if (loading) {
+            delay(delayMs)
+            shown = true
+        } else {
+            shown = false
+        }
+    }
+    return loading && shown
+}
+
 @Composable
 private fun HomeScreen(
     localData: LocalStoreData,
@@ -465,6 +516,7 @@ private fun HomeScreen(
 ) {
     val arco = LocalArco.current
     val scope = rememberCoroutineScope()
+    val showLoading = rememberDelayedLoading(loading)
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var candidates by remember { mutableStateOf<List<SearchCandidate>>(emptyList()) }
@@ -596,7 +648,7 @@ private fun HomeScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 when {
-                    loading && accountCards.isEmpty() -> {
+                    showLoading && accountCards.isEmpty() -> {
                         Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                         }
@@ -898,6 +950,9 @@ private fun PlayerScreen(
     var heroes by remember { mutableStateOf<List<HeroStatItem>>(emptyList()) }
     var peers by remember { mutableStateOf<List<PeerStatItem>>(emptyList()) }
     var subLoading by remember { mutableStateOf(false) }
+    // 本地缓存命中时加载瞬间完成，转圈延迟出现，避免一闪而过
+    val showLoading = rememberDelayedLoading(loading && overview == null)
+    val subShowLoading = rememberDelayedLoading(subLoading)
 
     var aiResult by remember { mutableStateOf<String?>(null) }
     var aiLoading by remember { mutableStateOf(false) }
@@ -911,30 +966,51 @@ private fun PlayerScreen(
     val blackItem = localData.relations.find { it.accountId == accountId && it.type == "BLACKLIST" }
 
     fun loadOverview() {
+        // 请求令牌：模式已切换时，旧请求和后台刷新的结果不再写回
+        val reqMode = mode
         scope.launch {
             loading = true
             runCatching {
-                val ov = client.loadPlayerOverview(accountId, mode, boundAccount, primaryId)
-                overview = ov
-                if (ov.isPublic) store.recordHistory(accountId, ov.personaName, ov.rankShort)
+                client.loadPlayerOverview(
+                    accountId,
+                    mode,
+                    boundAccount,
+                    primaryId,
+                    onRefreshed = { fresh -> if (mode == reqMode) overview = fresh }
+                ).let { ov ->
+                    if (mode == reqMode) {
+                        overview = ov
+                        if (ov.isPublic) store.recordHistory(accountId, ov.personaName, ov.rankShort)
+                    }
+                }
             }.onFailure { onToast(it.message ?: "加载玩家数据失败") }
             loading = false
         }
     }
 
     fun loadRadar() {
+        // 结果只写回对应的"模式 + 范围"，快速切换时不会被旧请求覆盖
+        val reqMode = mode
+        val reqRange = radarRange
+        fun deliver(value: RadarData) {
+            if (mode == reqMode && radarRange == reqRange) radar = value
+        }
         scope.launch {
             subLoading = true
-            runCatching { radar = client.loadPlayerRadar(accountId, mode, radarRange) }
+            runCatching { deliver(client.loadPlayerRadar(accountId, mode, radarRange, onRefreshed = { fresh -> deliver(fresh) })) }
                 .onFailure { onToast(it.message ?: "雷达计算失败") }
             subLoading = false
         }
     }
 
     fun loadHeroes() {
+        val reqMode = mode
+        fun deliver(value: List<HeroStatItem>) {
+            if (mode == reqMode) heroes = value
+        }
         scope.launch {
             subLoading = true
-            runCatching { heroes = client.loadPlayerHeroes(accountId, mode) }
+            runCatching { deliver(client.loadPlayerHeroes(accountId, mode, onRefreshed = { fresh -> deliver(fresh) })) }
                 .onFailure { onToast(it.message ?: "英雄统计加载失败") }
             subLoading = false
         }
@@ -943,7 +1019,7 @@ private fun PlayerScreen(
     fun loadPeers() {
         scope.launch {
             subLoading = true
-            runCatching { peers = client.loadPlayerPeers(accountId) }
+            runCatching { peers = client.loadPlayerPeers(accountId, onRefreshed = { fresh -> peers = fresh }) }
                 .onFailure { onToast(it.message ?: "开黑战友加载失败") }
             subLoading = false
         }
@@ -958,11 +1034,13 @@ private fun PlayerScreen(
     }
 
     if (loading && overview == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
-                Spacer(Modifier.height(10.dp))
-                Text("正在从 OpenDota 拉取实时战绩...", fontSize = 13.sp, color = arco.text3)
+        if (showLoading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                    Spacer(Modifier.height(10.dp))
+                    Text("正在从 OpenDota 拉取实时战绩...", fontSize = 13.sp, color = arco.text3)
+                }
             }
         }
         return
@@ -1300,7 +1378,7 @@ private fun PlayerScreen(
                         )
                         Spacer(Modifier.height(10.dp))
                         val rd = radar
-                        if (subLoading || rd == null) {
+                        if (subShowLoading || rd == null) {
                             Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                             }
@@ -1324,7 +1402,7 @@ private fun PlayerScreen(
                     }
 
                     "heroes" -> {
-                        if (subLoading) {
+                        if (subShowLoading) {
                             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                             }
@@ -1365,7 +1443,7 @@ private fun PlayerScreen(
                     }
 
                     "peers" -> {
-                        if (subLoading) {
+                        if (subShowLoading) {
                             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                             }
@@ -1429,14 +1507,17 @@ private fun ExploreScreen(
     var role by remember { mutableStateOf("all") }
     var list by remember { mutableStateOf<List<MetaHeroItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    val showLoading = rememberDelayedLoading(loading)
     var aiResult by remember { mutableStateOf<String?>(null) }
     var aiLoading by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }
     val aiProfile = localData.settings.currentAiProfile()
 
     LaunchedEffect(role) {
+        // 请求令牌：切到其它定位后，旧定位的后台刷新结果不再写回
+        val reqRole = role
         loading = true
-        runCatching { list = client.loadMetaHeroes(role) }
+        runCatching { list = client.loadMetaHeroes(role, onRefreshed = { fresh -> if (role == reqRole) list = fresh }) }
             .onFailure { onToast(it.message ?: "加载版本榜失败") }
         loading = false
     }
@@ -1508,7 +1589,7 @@ private fun ExploreScreen(
                     onSelect = { role = it }
                 )
                 Spacer(Modifier.height(8.dp))
-                if (loading) {
+                if (showLoading) {
                     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                     }

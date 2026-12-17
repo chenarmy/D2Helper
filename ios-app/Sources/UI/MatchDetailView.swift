@@ -109,7 +109,13 @@ struct MatchDetailView: View {
         .task {
             loading = true
             let s = store.data.settings
-            detail = try? await client.loadMatchDetail(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, matchId: matchId)
+            // 对局详情基本不变：本地有缓存会立即显示，onRefreshed 只在后台拿到不同的数据时回调
+            detail = try? await client.loadMatchDetail(
+                base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, matchId: matchId,
+                onRefreshed: { fresh in
+                    Task { @MainActor in self.detail = fresh }
+                }
+            )
             loading = false
         }
     }

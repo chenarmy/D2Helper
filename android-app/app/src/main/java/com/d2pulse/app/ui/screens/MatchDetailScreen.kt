@@ -39,6 +39,8 @@ fun MatchDetailScreenV2(
     val scope = rememberCoroutineScope()
     var detail by remember { mutableStateOf<MatchDetail?>(null) }
     var loading by remember { mutableStateOf(true) }
+    // 本地缓存命中时加载瞬间完成，转圈延迟出现，避免一闪而过
+    val showLoading = rememberDelayedLoading(loading || detail == null)
     var viewTab by remember { mutableStateOf("overview") } // overview | combat | economy
     var aiResult by remember { mutableStateOf<String?>(null) }
     var aiLoading by remember { mutableStateOf(false) }
@@ -47,14 +49,18 @@ fun MatchDetailScreenV2(
 
     LaunchedEffect(matchId) {
         loading = true
-        runCatching { detail = client.loadMatchDetail(matchId) }
-            .onFailure { onToast(it.message ?: "对局加载失败") }
+        // 对局详情基本不变：本地有缓存会立即显示，onRefreshed 只在后台拿到更新的数据时回调
+        runCatching {
+            detail = client.loadMatchDetail(matchId, onRefreshed = { fresh -> if (fresh.matchId == matchId) detail = fresh })
+        }.onFailure { onToast(it.message ?: "对局加载失败") }
         loading = false
     }
 
     if (loading || detail == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+        if (showLoading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+            }
         }
         return
     }
