@@ -68,6 +68,11 @@ class OpenDotaClient(
         return segments.size >= 2 && segments[segments.size - 2] == "matches"
     }
 
+    // 某个路径名下所有接口的缓存键前缀。配置了 api_key 时各接口地址的查询参数不同（api_key 排在最后），
+    // 所以去掉查询参数、只留到路径为止，才能匹配到该路径下的全部接口
+    private fun urlPrefix(path: String): String =
+        buildUrl(path).toHttpUrlOrNull()?.newBuilder()?.query(null)?.build()?.toString() ?: buildUrl(path)
+
     /**
      * 读接口：新鲜缓存 → 过期缓存（允许时）→ 网络；网络失败再退回过期缓存。
      * 同一 URL 的并发请求只会真正发一次。
@@ -157,7 +162,7 @@ class OpenDotaClient(
             .build()
         runCatching { client.newCall(req).execute().close() }
         // 不删除缓存、只标记为过期：页面先显示旧数据再后台刷新，刷新失败时也有数据可看
-        cache.markStale(buildUrl("/players/$accountId"))
+        cache.markStale(urlPrefix("/players/$accountId"))
     }
 
     private fun modeQuery(mode: GameModeFilter): Map<String, String> = when (mode) {

@@ -187,8 +187,14 @@ actor OpenDotaClient {
             req.httpMethod = "POST"
             _ = try? await session.data(for: req)
         }
-        // 不删除磁盘缓存、只标记为过期：页面先显示旧数据再后台刷新，刷新失败时也有数据可看
-        if let prefix = try? buildUrl(base: base, apiKey: apiKey, path: "/players/\(accountId)") {
+        // 不删除磁盘缓存、只标记为过期：页面先显示旧数据再后台刷新，刷新失败时也有数据可看。
+        // 配置了 api_key 时 buildUrl 会带上查询参数，而各接口的缓存键是"路径 + 各自参数 + api_key"，
+        // 所以这里只取到路径为止的前缀，才能匹配到该玩家名下的所有接口
+        if let url = try? buildUrl(base: base, apiKey: apiKey, path: "/players/\(accountId)") {
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            components?.query = nil
+            components?.fragment = nil
+            let prefix = components?.string ?? url.absoluteString
             cache = cache.filter { !$0.key.hasPrefix(prefix) }
             disk.markStale(prefix: prefix)
         }

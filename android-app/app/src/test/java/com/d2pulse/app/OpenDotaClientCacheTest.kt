@@ -56,7 +56,8 @@ class OpenDotaClientCacheTest {
     @Volatile
     private var delayMs = 0L
 
-    private fun newClient() = OpenDotaClient({ "http://127.0.0.1:${server.port}/api" }, { "" }, cacheDir)
+    private fun newClient(apiKey: String = "") =
+        OpenDotaClient({ "http://127.0.0.1:${server.port}/api" }, { apiKey }, cacheDir)
 
     private fun matchJson(id: Long): String {
         val parsed = id in parsedMatches
@@ -156,6 +157,23 @@ class OpenDotaClientCacheTest {
         assertEquals("过期数据应先立即返回", 10, overview.wins)
         awaitUntil { refreshed != null }
         assertEquals("后台刷新应带来最新数据", 20, refreshed!!.wins)
+    }
+
+    @Test
+    fun refreshPlayer_invalidatesAllEndpointsWhenApiKeyConfigured() = runBlocking<Unit> {
+        // 配置了 api_key 后每个接口地址的查询参数各不相同，刷新仍要把该玩家名下的全部接口标记为过期
+        val client = newClient(apiKey = "secret")
+        client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null)
+        version = 2
+        client.refreshPlayer("100")
+        var refreshed: PlayerOverview? = null
+
+        // 新建 client 模拟进程重启：内存为空，只能从磁盘读到已过期的记录
+        val overview = newClient(apiKey = "secret").loadPlayerOverview("100", GameModeFilter.RANKED, null, null, onRefreshed = { refreshed = it })
+
+        assertEquals("过期数据应先立即返回", 10, overview.wins)
+        awaitUntil { refreshed != null }
+        assertEquals("后台刷新应取到该玩家名下每个接口的最新数据", 20, refreshed!!.wins)
     }
 
     @Test
