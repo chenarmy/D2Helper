@@ -15,7 +15,7 @@ actor UpdateChecker {
     }
 
     static var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.2.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.2.1"
     }
 
     func checkLatest() async -> AppReleaseInfo? {
