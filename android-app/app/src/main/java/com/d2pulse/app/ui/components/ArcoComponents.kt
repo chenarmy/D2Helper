@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
+import com.d2pulse.app.model.MatchItem
 import com.d2pulse.app.model.RadarData
 import com.d2pulse.app.ui.theme.ArcoPalette
 import com.d2pulse.app.ui.theme.LocalArco
@@ -186,6 +187,60 @@ fun HeroTile(
                 overflow = TextOverflow.Clip
             )
         }
+    }
+}
+
+/**
+ * 出装：一排装备图标，下面一行名称。
+ * 没有图标地址、或图标加载失败时，格子回退为装备名称的前两个字。
+ */
+@Composable
+fun ItemBuildRow(items: List<MatchItem>, modifier: Modifier = Modifier) {
+    val arco = LocalArco.current
+    Column(modifier = modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            items.forEach { item ->
+                val tileMod = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(arco.fill2)
+                if (item.iconUrl.isNotBlank()) {
+                    SubcomposeAsyncImage(
+                        model = item.iconUrl,
+                        contentDescription = item.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = tileMod,
+                        loading = { ItemFallbackText(item.name) },
+                        error = { ItemFallbackText(item.name) }
+                    )
+                } else {
+                    Box(tileMod, contentAlignment = Alignment.Center) { ItemFallbackText(item.name) }
+                }
+            }
+        }
+        Text(
+            text = items.joinToString(" · ") { it.name },
+            fontSize = 10.sp,
+            color = arco.text3,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 3.dp)
+        )
+    }
+}
+
+@Composable
+private fun ItemFallbackText(name: String) {
+    val arco = LocalArco.current
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text = name.take(2),
+            color = arco.text3,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Clip
+        )
     }
 }
 
@@ -361,7 +416,7 @@ fun AiAnalysisCard(
                     .background(arco.fill1)
                     .padding(10.dp)
             ) {
-                Text(result, fontSize = 12.sp, lineHeight = 19.sp, color = arco.text1)
+                MarkdownText(markdown = result, color = arco.text1)
             }
             if (onCopy != null) {
                 Spacer(Modifier.height(6.dp))

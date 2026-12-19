@@ -196,8 +196,7 @@ struct MatchDetailView: View {
 
             if viewTab == "overview" {
                 if !p.items.isEmpty {
-                    Text("出装：\(p.items.joined(separator: " · "))")
-                        .font(.system(size: 11)).foregroundColor(theme.text2).lineLimit(1)
+                    ItemBuildRowView(items: p.items, theme: theme)
                 }
                 HStack {
                     let dt = p.damageTaken.map { "\(DotaMeta.fmt1(Double($0) / 1000.0))k" } ?? "--"

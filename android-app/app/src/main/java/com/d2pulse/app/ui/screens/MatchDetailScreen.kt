@@ -289,7 +289,7 @@ private fun TeamDetailCardV2(
                 when (viewTab) {
                     "overview" -> {
                         if (p.items.isNotEmpty()) {
-                            Text("出装：${p.items.joinToString(" · ")}", fontSize = 11.sp, color = arco.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            ItemBuildRow(items = p.items)
                             Spacer(Modifier.height(4.dp))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

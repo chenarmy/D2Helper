@@ -15,6 +15,7 @@ import {
   cacheTrace,
   clearPlayerCache,
   fetchHeroStats,
+  fetchItemConstants,
   fetchMatchDetail,
   fetchPlayerHeroes,
   fetchPlayerMatches,
@@ -29,8 +30,10 @@ import {
   computeRadarFromTotals,
   computeRecentEvaluation,
   formatMatchDetail,
-  formatMatchSummary
+  formatMatchSummary,
+  upgradeLegacyItems
 } from './services/analytics.js';
+import { parseItemCatalog } from './constants/itemTable.js';
 import {
   deleteBoundAccount,
   deleteRelation,
@@ -484,13 +487,19 @@ const UNPARSED_REFETCH_WINDOW_MS = 3 * 24 * 3600 * 1000;
 const UNPARSED_REFETCH_INTERVAL_MS = 30_000;
 const matchRefetching = new Map();
 
+// 装备清单：内置装备表没有的装备（通常是新版本刚加入的）靠它兜底；拿不到也不影响对局展示
+async function loadItemCatalog() {
+  const raw = await safe(fetchItemConstants(), null);
+  return raw ? parseItemCatalog(raw) : null;
+}
+
 function refetchUnparsedMatch(matchId) {
   const last = matchRefetching.get(matchId) || 0;
   if (Date.now() - last < UNPARSED_REFETCH_INTERVAL_MS) return false;
   matchRefetching.set(matchId, Date.now());
-  fetchMatchDetail(matchId, { force: true })
-    .then(raw => {
-      if (raw && raw.match_id) saveCachedMatch(matchId, formatMatchDetail(raw), Array.isArray(raw.teamfights));
+  Promise.all([fetchMatchDetail(matchId, { force: true }), loadItemCatalog()])
+    .then(([raw, catalog]) => {
+      if (raw && raw.match_id) saveCachedMatch(matchId, formatMatchDetail(raw, catalog), Array.isArray(raw.teamfights));
     })
     .catch(err => console.warn(`[cache] 对局 ${matchId} 补拉失败: ${err.message}`));
   return true;
@@ -502,16 +511,23 @@ app.get('/api/matches/:matchId', async (req, reply) => {
 
   const cached = getCachedMatch(matchId);
   if (cached && cached.payload.radiantNetWorth !== undefined) {
-    const unparsed = cached.payload.parsed === false && Date.now() - cached.cachedAt < UNPARSED_REFETCH_WINDOW_MS;
+    let payload = cached.payload;
+    // 升级前缓存下来的对局：出装还是字符串数组，就地转成带图标的新格式并存回
+    const hasLegacyItems = (players) => (Array.isArray(players) ? players : []).some((p) => p && !Array.isArray(p.itemIds));
+    if (hasLegacyItems(payload.radiant) || hasLegacyItems(payload.dire)) {
+      payload = upgradeLegacyItems(payload, await loadItemCatalog());
+      saveCachedMatch(matchId, payload, payload.parsed !== false);
+    }
+    const unparsed = payload.parsed === false && Date.now() - cached.cachedAt < UNPARSED_REFETCH_WINDOW_MS;
     if (unparsed && refetchUnparsedMatch(matchId)) reply.header('x-cache', 'stale');
-    return { ...cached.payload, fromCache: true };
+    return { ...payload, fromCache: true };
   }
 
-  const raw = await fetchMatchDetail(matchId);
+  const [raw, catalog] = await Promise.all([fetchMatchDetail(matchId), loadItemCatalog()]);
   if (!raw || !raw.match_id) return reply.code(404).send({ error: '未找到该场对局记录' });
 
   const parsed = Array.isArray(raw.teamfights);
-  const formatted = formatMatchDetail(raw);
+  const formatted = formatMatchDetail(raw, catalog);
   saveCachedMatch(matchId, formatted, parsed);
   return { ...formatted, parsed, fromCache: false };
 });

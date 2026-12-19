@@ -409,7 +409,12 @@ class OpenDotaClient(
     ): MatchDetail = loadCached(onRefreshed) { scope -> fetchMatchDetail(matchId, scope) }
 
     private suspend fun fetchMatchDetail(matchId: String, scope: LoadScope): MatchDetail {
-        val o = getJson(scope, "/matches/$matchId", emptyMap(), ttlMs = TTL_PARSED_MATCH_MS).jsonObject
+        // 对局详情和装备清单并行取；清单拿不到（离线且从未缓存过）也不影响对局展示
+        val (o, catalog) = coroutineScope {
+            val detailDef = async { getJson(scope, "/matches/$matchId", emptyMap(), ttlMs = TTL_PARSED_MATCH_MS).jsonObject }
+            val catalogDef = async { runCatching { itemCatalog(scope) }.getOrNull() }
+            detailDef.await() to catalogDef.await()
+        }
         val players = o["players"]?.jsonArray ?: JsonArray(emptyList())
         val radScoreRaw = o.intOrNull("radiant_score")
         val direScoreRaw = o.intOrNull("dire_score")
@@ -421,11 +426,17 @@ class OpenDotaClient(
             val heroId = p.intOrNull("hero_id") ?: 0
             val hero = DotaMeta.getHero(heroId)
             val accId = p.longOrNull("account_id")?.toString()
-            val items = listOf("item_0", "item_1", "item_2", "item_3", "item_4", "item_5")
-                .mapNotNull { DotaMeta.getItemShortName(p.intOrNull(it) ?: 0) }
+            // 空格为 0；A 杖 / 魔晶不占装备格，用玩家身上的标记补上（108 = A杖，609 = 魔晶）
+            val itemIds = listOf("item_0", "item_1", "item_2", "item_3", "item_4", "item_5")
+                .mapNotNull { p.intOrNull(it)?.takeIf { id -> id > 0 } }
+                .take(6)
                 .toMutableList()
-            if ((p.intOrNull("aghanims_scepter") ?: 0) > 0) items.add("A杖")
-            if ((p.intOrNull("aghanims_shard") ?: 0) > 0) items.add("魔晶")
+            if ((p.intOrNull("aghanims_scepter") ?: 0) > 0) itemIds.add(108)
+            if ((p.intOrNull("aghanims_shard") ?: 0) > 0) itemIds.add(609)
+            val items = itemIds.map { id ->
+                val meta = DotaMeta.getItemMeta(id, catalog)
+                MatchItem(meta.id, meta.name, DotaMeta.itemIconUrl(meta.icon))
+            }
 
             val dmgTakenObj = p["damage_taken"] as? JsonObject
             val dmgTaken: Int? = dmgTakenObj?.values?.sumOf { (it as? JsonPrimitive)?.intOrNull ?: 0 }
@@ -457,7 +468,7 @@ class OpenDotaClient(
                     heroHealing = p.intOrNull("hero_healing") ?: 0,
                     obsPlaced = p.intOrNull("obs_placed") ?: 0,
                     senPlaced = p.intOrNull("sen_placed") ?: 0,
-                    items = items.take(6)
+                    items = items
                 )
             )
         }
@@ -560,6 +571,24 @@ class OpenDotaClient(
             .take(30)
     }
 
+    /**
+     * 运行时装备清单（OpenDota /constants/items）：编号 -> (名称, 图标文件)。
+     * 内置装备表没有的装备（通常是新版本刚加入的）用它兜底；内容基本不变，缓存 7 天。
+     */
+    private suspend fun itemCatalog(scope: LoadScope): Map<Int, Pair<String, String>> {
+        val el = getJson(scope, "/constants/items", emptyMap(), ttlMs = TTL_ITEM_CATALOG_MS)
+        val arr = (el as? JsonArray) ?: (el as? JsonObject)?.values?.let { JsonArray(it.toList()) } ?: JsonArray(emptyList())
+        val map = mutableMapOf<Int, Pair<String, String>>()
+        for (entry in arr) {
+            val o = entry as? JsonObject ?: continue
+            val id = o.intOrNull("id") ?: continue
+            val name = o.strOrNull("dname") ?: o.strOrNull("localized_name") ?: o.strOrNull("key") ?: "#$id"
+            val icon = o.strOrNull("img")?.substringBefore('?')?.substringAfterLast('/') ?: ""
+            map[id] = name to icon
+        }
+        return map
+    }
+
     private fun parseMatchSummary(o: JsonObject): MatchSummary? {
         val matchId = o.longOrNull("match_id")?.toString() ?: return null
         val slot = o.intOrNull("player_slot") ?: 0
@@ -609,6 +638,7 @@ class OpenDotaClient(
 
     companion object {
         private const val TTL_PARSED_MATCH_MS = 30L * 24 * 3600_000
+        private const val TTL_ITEM_CATALOG_MS = 7L * 24 * 3600_000
         private const val TTL_UNPARSED_MATCH_MS = 10 * 60_000L
     }
 }

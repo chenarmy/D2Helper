@@ -27,7 +27,8 @@
       <view
         class="dp-row"
         wx:for="{{detail.radiant}}"
-        wx:key="index"
+        wx:for-index="pi"
+        wx:key="pi"
         data-id="{{item.accountId}}"
         data-pub="{{item.isPublic}}"
         bindtap="onPlayerTap"
@@ -40,7 +41,20 @@
               <text wx:if="{{item.isPublic}}" class="a-tag a-tag-blue">查档案 ›</text>
             </view>
             <view class="item-tags">
-              <text wx:for="{{item.items}}" wx:for-item="it" wx:key="*this" class="it-chip">{{it}}</text>
+              <view wx:for="{{item.items}}" wx:for-item="it" wx:for-index="ii" wx:key="ii" class="it-icon" title="{{it.name}}">
+                <image
+                  wx:if="{{it.iconUrl}}"
+                  class="it-img"
+                  src="{{it.iconUrl}}"
+                  mode="aspectFit"
+                  lazy-load
+                  data-team="radiant"
+                  data-p="{{pi}}"
+                  data-i="{{ii}}"
+                  binderror="onItemImgError"
+                />
+                <text wx:else class="it-chip">{{it.name}}</text>
+              </view>
             </view>
           </view>
         </view>
@@ -61,7 +75,8 @@
       <view
         class="dp-row"
         wx:for="{{detail.dire}}"
-        wx:key="index"
+        wx:for-index="pi"
+        wx:key="pi"
         data-id="{{item.accountId}}"
         data-pub="{{item.isPublic}}"
         bindtap="onPlayerTap"
@@ -74,7 +89,20 @@
               <text wx:if="{{item.isPublic}}" class="a-tag a-tag-blue">查档案 ›</text>
             </view>
             <view class="item-tags">
-              <text wx:for="{{item.items}}" wx:for-item="it" wx:key="*this" class="it-chip">{{it}}</text>
+              <view wx:for="{{item.items}}" wx:for-item="it" wx:for-index="ii" wx:key="ii" class="it-icon" title="{{it.name}}">
+                <image
+                  wx:if="{{it.iconUrl}}"
+                  class="it-img"
+                  src="{{it.iconUrl}}"
+                  mode="aspectFit"
+                  lazy-load
+                  data-team="dire"
+                  data-p="{{pi}}"
+                  data-i="{{ii}}"
+                  binderror="onItemImgError"
+                />
+                <text wx:else class="it-chip">{{it.name}}</text>
+              </view>
             </view>
           </view>
         </view>

@@ -400,6 +400,35 @@
     font-size: 10px; padding: 1px 5px; border-radius: 3px;
     background: var(--fill-2); color: var(--text-2); border: 1px solid var(--border-2);
   }
+  /* 装备图标；加载失败时回退为名称的前两个字 */
+  .item-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 5px;
+    background: var(--fill-2); border: 1px solid var(--border-2); overflow: hidden;
+  }
+  .item-icon img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .item-icon.no-icon { font-size: 10px; font-weight: 600; color: var(--text-3); }
+  .item-names {
+    font-size: 10px; color: var(--text-3); margin-top: 3px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* AI 回复（Markdown 渲染后的排版） */
+  .md-body {
+    font-size: 12px; line-height: 1.7; color: var(--text-1);
+    background: var(--fill-1); padding: 10px 12px; border-radius: 8px; word-break: break-word;
+  }
+  .md-body p { margin: 0 0 8px; }
+  .md-body p:last-child { margin-bottom: 0; }
+  .md-body .md-h { font-size: 13px; font-weight: 700; margin: 6px 0; }
+  .md-body .md-li { display: flex; gap: 6px; margin: 0 0 5px; }
+  .md-body .md-li .md-mark { flex: none; min-width: 14px; color: var(--arcoblue-6); font-weight: 600; }
+  .md-body strong { font-weight: 700; }
+  .md-body code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px; background: var(--fill-2); padding: 0 4px; border-radius: 3px;
+  }
+  .md-body a { color: var(--arcoblue-6); }
 
   /* Loading */
   .loading-box {
@@ -743,6 +772,37 @@ function onHeroImgError(img, fallbackUrl, shortText) {
   const parent = img.parentNode;
   img.remove();
   if (parent) parent.textContent = shortText;
+}
+
+function onItemImgError(img) {
+  const box = img.parentNode;
+  img.remove();
+  if (!box) return;
+  box.classList.add('no-icon');
+  box.textContent = (box.getAttribute('title') || '?').slice(0, 2);
+}
+
+// 出装：接口返回 { id, name, iconUrl }；升级前缓存下来的对局里是字符串
+function normalizeItem(it) {
+  return (it && typeof it === 'object') ? it : { name: String(it ?? ''), iconUrl: '' };
+}
+
+const itemName = (it) => normalizeItem(it).name || '';
+
+function itemHtml(it) {
+  const item = normalizeItem(it);
+  if (!item.name) return '';
+  const name = escapeHtml(item.name);
+  if (item.iconUrl) {
+    return `<span class="item-icon" title="${name}"><img src="${escapeHtml(item.iconUrl)}" alt="${name}" loading="lazy" onerror="onItemImgError(this)"/></span>`;
+  }
+  return `<span class="item-pill">${name}</span>`;
+}
+
+// 图标下方的一行装备名称（图标加载失败或认不出图标时靠它辨认）
+function itemNamesHtml(items) {
+  const names = (items || []).map(itemName).filter(Boolean);
+  return names.length ? `<div class="item-names">${names.map(escapeHtml).join(' · ')}</div>` : '';
 }
 
 function heroImgHtml(short, bg, iconUrl, fallbackUrl = '') {
@@ -1514,9 +1574,12 @@ function renderMatchDetail() {
     let bodyHtml = '';
     if (state.matchViewTab === 'overview') {
       bodyHtml = `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;">
-          <div class="item-list" style="margin-top:0;flex:1;">${(pl.items || []).map(it => `<span class="item-pill">${escapeHtml(it)}</span>`).join('') || '<span style="font-size:10px;color:var(--text-3);">无出装记录</span>'}</div>
-          <span style="font-size:10px;color:var(--text-3);margin-left:6px;white-space:nowrap;">参战 ${fmtPct(pl.killParticipation)}</span>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-top:5px;">
+          <div style="flex:1;min-width:0;">
+            <div class="item-list" style="margin-top:0;">${(pl.items || []).map(itemHtml).join('') || '<span style="font-size:10px;color:var(--text-3);">无出装记录</span>'}</div>
+            ${itemNamesHtml(pl.items)}
+          </div>
+          <span style="font-size:10px;color:var(--text-3);margin-left:6px;white-space:nowrap;margin-top:5px;">参战 ${fmtPct(pl.killParticipation)}</span>
         </div>`;
     } else if (state.matchViewTab === 'combat') {
       const dmgPct = Math.round(((pl.heroDamage || 0) / maxDmg) * 100);
@@ -2048,6 +2111,40 @@ async function openRankDrawer() {
   `);
 }
 
+// AI 回复是 Markdown。先整体转义，再只还原认识的行内标记，回复里的 HTML 不会被当成页面执行
+function markdownInline(text) {
+  return escapeHtml(text)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+}
+
+// 支持标题、无序 / 有序列表、段落；连续的普通行用换行分隔，空行表示分段
+function markdownToHtml(src) {
+  const out = [];
+  let paragraph = [];
+  const flush = () => {
+    if (!paragraph.length) return;
+    out.push(`<p>${paragraph.join('<br/>')}</p>`);
+    paragraph = [];
+  };
+  for (const raw of String(src ?? '').replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.trim();
+    if (!line) { flush(); continue; }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) { flush(); continue; }
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) { flush(); out.push(`<div class="md-h">${markdownInline(heading[2])}</div>`); continue; }
+    const bullet = /^[-*+]\s+(.*)$/.exec(line);
+    if (bullet) { flush(); out.push(`<div class="md-li"><span class="md-mark">•</span><span>${markdownInline(bullet[1])}</span></div>`); continue; }
+    const numbered = /^(\d{1,3})[.)]\s+(.*)$/.exec(line);
+    if (numbered) { flush(); out.push(`<div class="md-li"><span class="md-mark">${numbered[1]}.</span><span>${markdownInline(numbered[2])}</span></div>`); continue; }
+    paragraph.push(markdownInline(line));
+  }
+  flush();
+  return out.join('');
+}
+
 function renderAiCard(boxKey, title, btnLabel, onclickCode) {
   const prof = getActiveAiProfile();
   const hasKey = Boolean((prof.apiKey || '').trim());
@@ -2068,7 +2165,7 @@ function renderAiCard(boxKey, title, btnLabel, onclickCode) {
         : box.error
           ? `<div style="font-size:12px;color:var(--red-6);">${escapeHtml(box.error)}</div>`
           : box.text
-            ? `<div style="font-size:12px;line-height:1.65;white-space:pre-wrap;background:var(--fill-1);padding:10px;border-radius:8px;color:var(--text-1);">${escapeHtml(box.text)}</div>`
+            ? `<div class="md-body">${markdownToHtml(box.text)}</div>`
             : `<div style="font-size:12px;color:var(--text-3);">${hasKey ? '点击右上角按钮，由 AI 教练基于真实战绩生成复盘建议' : '支持 DeepSeek / 智谱 GLM Coding Plan，API Key 仅保存在本机浏览器'}</div>`}
     </div>`;
 }
@@ -2118,7 +2215,7 @@ async function runAiPlayer(accountId) {
 function runAiMatch(matchId) {
   const d = state.matchDetail;
   if (!d) return;
-  const fmtTeam = arr => arr.map(p => `- ${p.heroName}(${p.name}): ${p.kills}/${p.deaths}/${p.assists}, GPM ${p.gpm}, 经济 ${fmtK(p.netWorth)}, 输出 ${fmtK(p.heroDamage)}(${fmtPct(p.dmgSharePct)}), 承伤 ${fmtK(p.damageTaken)}, 推塔 ${fmtK(p.towerDamage)}, 补刀 ${p.lastHits}/${p.denies}, 参战 ${fmtPct(p.killParticipation)}, 出装 ${(p.items||[]).join('/')}`).join('\n');
+  const fmtTeam = arr => arr.map(p => `- ${p.heroName}(${p.name}): ${p.kills}/${p.deaths}/${p.assists}, GPM ${p.gpm}, 经济 ${fmtK(p.netWorth)}, 输出 ${fmtK(p.heroDamage)}(${fmtPct(p.dmgSharePct)}), 承伤 ${fmtK(p.damageTaken)}, 推塔 ${fmtK(p.towerDamage)}, 补刀 ${p.lastHits}/${p.denies}, 参战 ${fmtPct(p.killParticipation)}, 出装 ${(p.items||[]).map(itemName).join('/')}`).join('\n');
   const prompt = `对局 ${d.matchId} | ${d.mode} | 时长 ${d.duration} | ${d.radiantWin ? '天辉胜' : '夜魇胜'} (${d.radiantScore}:${d.direScore}) | 团队经济 天辉 ${fmtK(d.radiantNetWorth)} vs 夜魇 ${fmtK(d.direNetWorth)}\n【天辉】\n${fmtTeam(d.radiant)}\n【夜魇】\n${fmtTeam(d.dire)}\n\n请复盘：1）胜负关键点（结合输出/承伤/经济/推塔）；2）MVP 与欠佳位置；3）败方出装/打法改进建议。`;
   callAi(`match_${matchId}`, '你是专业 Dota 2 复盘教练，语言犀利客观，分点中文输出不超过 280 字。', prompt);
 }

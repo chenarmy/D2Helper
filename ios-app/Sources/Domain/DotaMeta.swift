@@ -172,22 +172,6 @@ enum DotaMeta {
         145: HeroMeta(id: 145, name: "凯", short: "凯", colorHex: 0x356E8C)
     ]
 
-    private static let itemMap: [Int: String] = [
-        1: "跳刀", 29: "草鞋", 36: "魔棒", 48: "飞鞋", 50: "相位", 63: "假腿",
-        65: "点金", 79: "梅肯", 81: "祭品", 90: "笛子", 96: "羊刀", 98: "紫苑",
-        100: "风杖", 102: "推推", 104: "大晕", 108: "A杖", 110: "刷新", 112: "强袭",
-        114: "龙心", 116: "BKB", 119: "西瓦", 121: "血精", 123: "林肯", 125: "先锋",
-        127: "刃甲", 131: "赤红", 135: "金箍棒", 137: "辉耀", 139: "蝴蝶", 141: "大炮",
-        143: "晕锤", 145: "狂战", 147: "分身", 149: "水晶剑", 151: "臂章", 152: "隐刀",
-        154: "散夜", 156: "撒旦", 158: "大雷锤", 160: "冰眼", 166: "雷锤", 168: "暗灭",
-        170: "夜叉", 176: "虚灵", 180: "秘法", 185: "战鼓", 190: "纷争", 206: "阿托斯",
-        208: "大晕锤", 214: "绿鞋", 220: "大飞鞋", 225: "否决", 226: "莲花", 229: "炎阳",
-        231: "大鞋", 232: "以太", 235: "玲珑心", 236: "魔龙枪", 242: "赤红甲", 247: "银月",
-        249: "大隐刀", 250: "血棘", 252: "连击刀", 254: "微光", 256: "盘子", 263: "大推推",
-        267: "大骨灰", 273: "散慧", 534: "巫师之刃", 596: "猎鹰", 598: "法衣", 600: "大跳",
-        603: "迅疾跳", 604: "秘奥跳", 609: "魔晶", 610: "大风杖", 939: "鱼叉", 1097: "圣斧"
-    ]
-
     private static let heroSlugMap: [Int: String] = [
         1: "antimage", 2: "axe", 3: "bane", 4: "bloodseeker", 5: "crystal_maiden",
         6: "drow_ranger", 7: "earthshaker", 8: "juggernaut", 9: "mirana", 10: "morphling",
@@ -240,9 +224,16 @@ enum DotaMeta {
         return HeroMeta(id: heroId, name: clean, short: String(clean.prefix(2)).uppercased(), colorHex: 0x4E5969)
     }
 
-    static func getItemShort(_ itemId: Int) -> String? {
-        guard itemId > 0 else { return nil }
-        return itemMap[itemId] ?? "#\(itemId)"
+    /// 装备信息。内置表（ItemTable）优先；表里没有的装备（通常是新版本刚加入的）用运行时清单兜底
+    /// （catalog：编号 -> (名称, 图标文件)，来自 OpenDota 的 /constants/items）；都没有时显示 "#编号"（无图标）。
+    static func getItemMeta(_ itemId: Int, catalog: [Int: (String, String)]? = nil) -> ItemTable.Meta {
+        if let known = ItemTable.items[itemId] { return known }
+        if let live = catalog?[itemId] { return ItemTable.Meta(id: itemId, name: live.0, icon: live.1) }
+        return ItemTable.Meta(id: itemId, name: "#\(itemId)", icon: "")
+    }
+
+    static func itemIconUrl(_ icon: String) -> String {
+        ItemTable.iconUrl(icon)
     }
 
     static func normalizeAccountId(_ raw: String) -> String? {

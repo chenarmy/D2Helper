@@ -104,7 +104,7 @@ class AiClient {
     suspend fun analyzeMatch(profile: LlmProfile, d: MatchDetail): String {
         fun fmtTeam(list: List<MatchPlayerDetail>): String = list.joinToString("\n") { p ->
             val takenStr = p.damageTaken?.let { "${DotaMeta.fmt1(it / 1000.0)}k" } ?: "--"
-            "- ${p.heroName}(${p.name}): ${p.kills}/${p.deaths}/${p.assists}, 经济 ${DotaMeta.fmt1(p.netWorth / 1000.0)}k, GPM ${p.gpm}, 正反补 ${p.lastHits}/${p.denies}, 输出 ${DotaMeta.fmt1(p.heroDamage / 1000.0)}k(${DotaMeta.fmtPct(p.dmgSharePct)}), 承伤 $takenStr, 推塔 ${DotaMeta.fmt1(p.towerDamage / 1000.0)}k, 参战 ${DotaMeta.fmtPct(p.killParticipation)}, 出装: ${p.items.joinToString("/")}"
+            "- ${p.heroName}(${p.name}): ${p.kills}/${p.deaths}/${p.assists}, 经济 ${DotaMeta.fmt1(p.netWorth / 1000.0)}k, GPM ${p.gpm}, 正反补 ${p.lastHits}/${p.denies}, 输出 ${DotaMeta.fmt1(p.heroDamage / 1000.0)}k(${DotaMeta.fmtPct(p.dmgSharePct)}), 承伤 $takenStr, 推塔 ${DotaMeta.fmt1(p.towerDamage / 1000.0)}k, 参战 ${DotaMeta.fmtPct(p.killParticipation)}, 出装: ${p.items.joinToString("/") { it.name }}"
         }
         val prompt = """
             对局 ID：${d.matchId} | 模式：${d.mode} | 时长：${d.duration}

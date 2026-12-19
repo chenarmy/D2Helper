@@ -1,0 +1,9 @@
+{
+  "_comment": "Icon files listed in OpenDota's item constants that do not exist on cdn.cloudflare.steamstatic.com (checked 2026-12-19). The generated tables leave the icon empty for these, so the UI shows the item name instead of a broken image. Re-check and prune when regenerating.",
+  "icons": [
+    "berserkers_hood.png",
+    "claszian_timepiece.png",
+    "nothl_sigil.png",
+    "stone_of_recall.png"
+  ]
+}

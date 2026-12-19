@@ -13,6 +13,9 @@ data class HeroMeta(val id: Int, val name: String, val short: String, val colorH
 data class RankInfo(val rankName: String, val rankShort: String, val tag: String, val estimatedMmr: Int?)
 data class RankReference(val name: String, val mmr: String, val tag: String)
 
+/** 装备：[icon] 是图标文件名（完整地址用 DotaMeta.itemIconUrl 拼），为空表示没有图标 */
+data class ItemMeta(val id: Int, val name: String, val icon: String)
+
 object DotaMeta {
     private val STEAM64_BASE = BigInteger("76561197960265728")
     private val MAX_UINT32 = BigInteger("4294967295")
@@ -165,21 +168,17 @@ object DotaMeta {
         145 to HeroMeta(145, "凯", "凯", 0xFF356E8C)
     )
 
-    private val ITEM_MAP: Map<Int, String> = mapOf(
-        1 to "跳刀", 29 to "草鞋", 36 to "魔棒", 48 to "飞鞋", 50 to "相位", 63 to "假腿",
-        65 to "点金", 79 to "梅肯", 81 to "祭品", 90 to "笛子", 96 to "羊刀", 98 to "紫苑",
-        100 to "风杖", 102 to "推推", 104 to "大晕", 108 to "A杖", 110 to "刷新", 112 to "强袭",
-        114 to "龙心", 116 to "BKB", 119 to "西瓦", 121 to "血精", 123 to "林肯", 125 to "先锋",
-        127 to "刃甲", 131 to "赤红", 135 to "金箍棒", 137 to "辉耀", 139 to "蝴蝶", 141 to "大炮",
-        143 to "晕锤", 145 to "狂战", 147 to "分身", 149 to "水晶剑", 151 to "臂章", 152 to "隐刀",
-        154 to "散夜", 156 to "撒旦", 158 to "大雷锤", 160 to "冰眼", 166 to "雷锤", 168 to "暗灭",
-        170 to "夜叉", 176 to "虚灵", 180 to "秘法", 185 to "战鼓", 190 to "纷争", 206 to "阿托斯",
-        208 to "大晕锤", 214 to "绿鞋", 220 to "大飞鞋", 225 to "否决", 226 to "莲花", 229 to "炎阳",
-        231 to "大鞋", 232 to "以太", 235 to "玲珑心", 236 to "魔龙枪", 242 to "赤红甲", 247 to "银月",
-        249 to "大隐刀", 250 to "血棘", 252 to "连击刀", 254 to "微光", 256 to "盘子", 263 to "大推推",
-        267 to "大骨灰", 273 to "散慧", 534 to "巫师之刃", 596 to "猎鹰", 598 to "法衣", 600 to "大跳",
-        603 to "迅疾跳", 604 to "秘奥跳", 609 to "魔晶", 610 to "大风杖", 939 to "鱼叉", 1097 to "圣斧"
-    )
+    /**
+     * 装备信息。内置表（见 [ItemTable]）优先；表里没有的装备（通常是新版本刚加入的）用运行时清单兜底：
+     * [catalog] 为 编号 -> (英文名, 图标文件)，来自 OpenDota 的 /constants/items。都没有时显示 "#编号"（无图标）。
+     */
+    fun getItemMeta(itemId: Int, catalog: Map<Int, Pair<String, String>>? = null): ItemMeta {
+        ItemTable.items[itemId]?.let { return it }
+        catalog?.get(itemId)?.let { (name, icon) -> return ItemMeta(itemId, name, icon) }
+        return ItemMeta(itemId, "#$itemId", "")
+    }
+
+    fun itemIconUrl(icon: String): String = ItemTable.iconUrl(icon)
 
     private val HERO_SLUG_MAP: Map<Int, String> = mapOf(
         1 to "antimage", 2 to "axe", 3 to "bane", 4 to "bloodseeker", 5 to "crystal_maiden",
@@ -231,11 +230,6 @@ object DotaMeta {
         HERO_MAP[heroId]?.let { return it }
         val clean = (fallbackName ?: "英雄#$heroId").removePrefix("npc_dota_hero_")
         return HeroMeta(heroId, clean, clean.take(2).uppercase(), 0xFF4E5969)
-    }
-
-    fun getItemShortName(itemId: Int): String? {
-        if (itemId <= 0) return null
-        return ITEM_MAP[itemId] ?: "#$itemId"
     }
 
     fun normalizeAccountId(raw: String): String? {

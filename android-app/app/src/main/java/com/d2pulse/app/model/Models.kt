@@ -189,6 +189,13 @@ data class PeerStatItem(
     val againstWinRate: Double = 0.0
 )
 
+/** 一件装备：[name] 用于显示，[iconUrl] 为空或加载失败时界面回退成文字 */
+data class MatchItem(
+    val id: Int,
+    val name: String,
+    val iconUrl: String = ""
+)
+
 data class MatchPlayerDetail(
     val accountId: String?,
     val isPublic: Boolean,
@@ -215,7 +222,7 @@ data class MatchPlayerDetail(
     val obsPlaced: Int = 0,
     val senPlaced: Int = 0,
     val badges: List<String> = emptyList(),
-    val items: List<String>
+    val items: List<MatchItem>
 )
 
 data class MatchDetail(

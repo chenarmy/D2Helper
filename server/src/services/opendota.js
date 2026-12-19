@@ -165,3 +165,8 @@ export async function searchOpenDotaPlayers(q) {
 export async function fetchHeroStats() {
   return odGet('/heroStats', {}, 3_600_000 * 4);
 }
+
+// 全部装备的清单（编号 / 名称 / 图标）。内置装备表没有的装备（通常是新版本刚加入的）用它兜底；内容基本不变，缓存 7 天
+export async function fetchItemConstants() {
+  return odGet('/constants/items', {}, 7 * 24 * 3600 * 1000);
+}

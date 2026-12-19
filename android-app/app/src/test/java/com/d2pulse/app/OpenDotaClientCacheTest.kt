@@ -54,6 +54,9 @@ class OpenDotaClientCacheTest {
     private var failAll = false
 
     @Volatile
+    private var failCatalog = false
+
+    @Volatile
     private var delayMs = 0L
 
     private fun newClient(apiKey: String = "") =
@@ -65,7 +68,7 @@ class OpenDotaClientCacheTest {
         return """{"match_id":$id,"radiant_win":true,"start_time":1700000000,"duration":1800,"radiant_score":20,"dire_score":10,
             ${if (parsed) """"teamfights":[],"objectives":[],"chat":[],"radiant_gold_adv":[1,2],""" else ""}
             "players":[
-              {"player_slot":0,"account_id":11,"personaname":"A","hero_id":1,"level":20,"kills":10,"deaths":1,"assists":5,"gold_per_min":600,"net_worth":20000,"hero_damage":30000,"tower_damage":2000,"item_0":1,"item_1":2$taken},
+              {"player_slot":0,"account_id":11,"personaname":"A","hero_id":1,"level":20,"kills":10,"deaths":1,"assists":5,"gold_per_min":600,"net_worth":20000,"hero_damage":30000,"tower_damage":2000,"item_0":1,"item_1":2,"item_2":99999,"item_3":88888,"item_4":0,"aghanims_shard":1$taken},
               {"player_slot":128,"account_id":null,"hero_id":2,"level":18,"kills":3,"deaths":8,"assists":4,"gold_per_min":400,"net_worth":15000,"hero_damage":12000,"tower_damage":500$taken}
             ]}"""
     }
@@ -78,6 +81,9 @@ class OpenDotaClientCacheTest {
         if (failAll) return 500 to "{}"
         val body = when {
             method == "POST" -> "{}"
+            // OpenDota 的装备清单：只列一个"内置表里没有的新装备"，用来验证兜底
+            path == "/api/constants/items" ->
+                if (failCatalog) return 500 to "{}" else """[{"id":99999,"dname":"Brand New Item","img":"/apps/dota2/images/dota_react/items/brand_new.png?t=1"}]"""
             Regex("^/api/players/\\d+$").matches(path) ->
                 """{"profile":{"account_id":100,"personaname":"P"},"rank_tier":40}"""
             path.endsWith("/wl") -> """{"win":${version * 10},"lose":3}"""
@@ -232,6 +238,30 @@ class OpenDotaClientCacheTest {
         assertNull("先显示的是旧数据", stale.radiant[0].damageTaken)
         awaitUntil { refreshed != null }
         assertEquals("后台应重取到已解析的数据", 100, refreshed!!.radiant[0].damageTaken)
+    }
+
+    @Test
+    fun matchDetail_itemsHaveNamesAndIcons() = runBlocking<Unit> {
+        val detail = newClient().loadMatchDetail("777")
+        val items = detail.radiant[0].items
+
+        // 空格(0)被跳过；内置表里的用中文名，表里没有的用运行时清单，清单里也没有的退回 "#编号"；魔晶补在末尾
+        assertEquals(listOf("跳刀", "利刃", "Brand New Item", "#88888", "魔晶"), items.map { it.name })
+        assertTrue(items[0].iconUrl.endsWith("/items/blink.png"))
+        assertTrue(items[2].iconUrl.endsWith("/items/brand_new.png"))
+        assertEquals("", items[3].iconUrl)
+        assertTrue(items[4].iconUrl.endsWith("/items/aghanims_shard.png"))
+        assertEquals("装备清单应只请求一次", 1, hits["/api/constants/items"]?.get() ?: 0)
+    }
+
+    @Test
+    fun matchDetail_stillLoadsWhenTheItemCatalogIsUnavailable() = runBlocking<Unit> {
+        failCatalog = true
+        val items = newClient().loadMatchDetail("777").radiant[0].items
+
+        assertEquals(listOf("跳刀", "利刃", "#99999", "#88888", "魔晶"), items.map { it.name })
+        assertEquals("", items[2].iconUrl)
+        assertTrue(items[0].iconUrl.isNotBlank())
     }
 
     @Test

@@ -124,6 +124,50 @@ struct HeroTileView: View {
     }
 }
 
+/// 出装：一排装备图标，下面一行名称。没有图标地址、或图标加载失败时，格子回退为装备名称的前两个字
+struct ItemBuildRowView: View {
+    let items: [MatchItem]
+    let theme: ArcoTheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                // 用下标而不是 id：同一件装备可能重复出现
+                ForEach(items.indices, id: \.self) { index in
+                    ItemIconView(item: items[index], theme: theme)
+                }
+            }
+            Text(items.map(\.name).joined(separator: " · "))
+                .font(.system(size: 10))
+                .foregroundColor(theme.text3)
+                .lineLimit(1)
+        }
+    }
+}
+
+struct ItemIconView: View {
+    let item: MatchItem
+    let theme: ArcoTheme
+
+    var body: some View {
+        ZStack {
+            theme.fill2
+            Text(String(item.name.prefix(2)))
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundColor(theme.text3)
+            if !item.iconUrl.isEmpty, let url = URL(string: item.iconUrl) {
+                AsyncImage(url: url) { phase in
+                    if case .success(let img) = phase {
+                        img.resizable().scaledToFit()
+                    }
+                }
+            }
+        }
+        .frame(width: 30, height: 30)
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+    }
+}
+
 struct SplitWinBarView: View {
     let win: Int
     let lose: Int
@@ -260,9 +304,7 @@ struct AiAnalysisCardView: View {
             } else if let err = error, !err.isEmpty {
                 Text(err).font(.system(size: 12)).foregroundColor(theme.red)
             } else if let text = result, !text.isEmpty {
-                Text(text)
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.text1)
+                MarkdownTextView(markdown: text, color: theme.text1, markerColor: theme.blue)
                     .lineSpacing(4)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)

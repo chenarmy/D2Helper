@@ -29,6 +29,17 @@
 .p-name { font-size: 25rpx; font-weight: 600; color: var(--text-1); }
 .p-anon { font-size: 25rpx; color: var(--text-3); }
 .item-tags { display: flex; flex-wrap: wrap; gap: 6rpx; margin-top: 8rpx; }
+.it-icon {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 8rpx;
+  background: var(--fill-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.it-img { width: 100%; height: 100%; display: block; }
 .it-chip {
   font-size: 18rpx;
   padding: 2rpx 8rpx;

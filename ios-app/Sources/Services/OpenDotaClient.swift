@@ -466,7 +466,11 @@ actor OpenDotaClient {
     }
 
     private func fetchMatchDetail(base: String, apiKey: String, matchId: String, scope: LoadScope?) async throws -> MatchDetail {
-        let o = (try await fetchJSON(base: base, apiKey: apiKey, path: "/matches/\(matchId)", scope: scope)) as? [String: Any] ?? [:]
+        // 对局详情和装备清单并行取；清单拿不到（离线且从未缓存过）也不影响对局展示
+        async let detailAny = fetchJSON(base: base, apiKey: apiKey, path: "/matches/\(matchId)", scope: scope)
+        async let catalogAny = itemCatalog(base: base, apiKey: apiKey, scope: scope)
+        let o = (try await detailAny as? [String: Any]) ?? [:]
+        let catalog = await catalogAny
         let players = (o["players"] as? [[String: Any]]) ?? []
         let radWin = (o["radiant_win"] as? Bool) ?? false
 
@@ -481,9 +485,14 @@ actor OpenDotaClient {
             let heroId = intVal(p["hero_id"]) ?? 0
             let hero = DotaMeta.getHero(heroId)
             let accId = int64Val(p["account_id"]).map(String.init)
-            var items = ["item_0", "item_1", "item_2", "item_3", "item_4", "item_5"].compactMap { DotaMeta.getItemShort(intVal(p[$0]) ?? 0) }
-            if (intVal(p["aghanims_scepter"]) ?? 0) > 0 { items.append("A杖") }
-            if (intVal(p["aghanims_shard"]) ?? 0) > 0 { items.append("魔晶") }
+            // 空格为 0；A 杖 / 魔晶不占装备格，用玩家身上的标记补上（108 = A杖，609 = 魔晶）
+            var itemIds = Array(["item_0", "item_1", "item_2", "item_3", "item_4", "item_5"].compactMap { intVal(p[$0]) }.filter { $0 > 0 }.prefix(6))
+            if (intVal(p["aghanims_scepter"]) ?? 0) > 0 { itemIds.append(108) }
+            if (intVal(p["aghanims_shard"]) ?? 0) > 0 { itemIds.append(609) }
+            let items: [MatchItem] = itemIds.map { id in
+                let meta = DotaMeta.getItemMeta(id, catalog: catalog)
+                return MatchItem(id: meta.id, name: meta.name, iconUrl: DotaMeta.itemIconUrl(meta.icon))
+            }
 
             var dmgTaken: Int? = nil
             if let dtDict = p["damage_taken"] as? [String: Any] {
@@ -518,7 +527,7 @@ actor OpenDotaClient {
                 obsPlaced: intVal(p["obs_placed"]) ?? 0,
                 senPlaced: intVal(p["sen_placed"]) ?? 0,
                 badges: [],
-                items: Array(items.prefix(6))
+                items: items
             ))
         }
 
@@ -616,6 +625,31 @@ actor OpenDotaClient {
         .sorted { $0.winRate > $1.winRate }
         .prefix(30)
         .map { $0 }
+    }
+
+    /**
+     * 运行时装备清单（OpenDota /constants/items）：编号 -> (名称, 图标文件)。
+     * 内置装备表没有的装备（通常是新版本刚加入的）用它兜底；内容基本不变，缓存 7 天。
+     */
+    private func itemCatalog(base: String, apiKey: String, scope: LoadScope?) async -> [Int: (String, String)]? {
+        guard let el = try? await fetchJSON(base: base, apiKey: apiKey, path: "/constants/items", ttl: 604_800, scope: scope) else { return nil }
+        let list: [Any]
+        if let arr = el as? [Any] {
+            list = arr
+        } else if let obj = el as? [String: Any] {
+            list = Array(obj.values)
+        } else {
+            list = []
+        }
+        var map: [Int: (String, String)] = [:]
+        for case let entry as [String: Any] in list {
+            guard let id = intVal(entry["id"]) else { continue }
+            let name = (entry["dname"] as? String) ?? (entry["localized_name"] as? String) ?? (entry["key"] as? String) ?? "#\(id)"
+            let img = (entry["img"] as? String) ?? ""
+            let icon = img.components(separatedBy: "?").first?.components(separatedBy: "/").last ?? ""
+            map[id] = (name, icon)
+        }
+        return map
     }
 
     private func parseMatchSummary(_ o: [String: Any]) -> MatchSummary? {

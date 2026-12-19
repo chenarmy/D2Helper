@@ -258,7 +258,14 @@ struct MatchPlayerDetail: Identifiable {
     let obsPlaced: Int
     let senPlaced: Int
     let badges: [String]
-    let items: [String]
+    let items: [MatchItem]
+}
+
+/// 一件装备：name 用于显示，iconUrl 为空或加载失败时界面回退成文字
+struct MatchItem {
+    let id: Int
+    let name: String
+    let iconUrl: String = ""
 }
 
 struct MatchDetail {

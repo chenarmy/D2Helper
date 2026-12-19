@@ -1,4 +1,5 @@
-import { decodeRankTier, formatDuration, formatRelativeTime, getHeroMeta, getItemShortName } from '../constants/dotaMeta.js';
+import { decodeRankTier, formatDuration, formatRelativeTime, getHeroMeta } from '../constants/dotaMeta.js';
+import { getItemIdByName, getItemMeta } from '../constants/itemTable.js';
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -143,18 +144,18 @@ export function computeRecentEvaluation(matches = []) {
   };
 }
 
-export function formatMatchDetail(raw) {
+export function formatMatchDetail(raw, catalog = null) {
   const players = Array.isArray(raw.players) ? raw.players : [];
   const radiantWin = Boolean(raw.radiant_win);
 
   const rawMapped = players.map((p) => {
     const slot = Number(p.player_slot) || 0;
     const hero = getHeroMeta(p.hero_id);
-    const rawItems = [p.item_0, p.item_1, p.item_2, p.item_3, p.item_4, p.item_5]
-      .map(getItemShortName)
-      .filter(Boolean);
-    if (p.aghanims_scepter) rawItems.push('A杖');
-    if (p.aghanims_shard) rawItems.push('魔晶');
+    // 空格为 0；A 杖 / 魔晶不占装备格，用玩家身上的标记补上（108 = A杖，609 = 魔晶）
+    const itemIds = [p.item_0, p.item_1, p.item_2, p.item_3, p.item_4, p.item_5].map(Number).filter((id) => id > 0).slice(0, 6);
+    if (p.aghanims_scepter) itemIds.push(108);
+    if (p.aghanims_shard) itemIds.push(609);
+    const rawItems = itemIds.map((id) => getItemMeta(id, catalog)).filter(Boolean);
 
     const damageTaken = p.damage_taken && typeof p.damage_taken === 'object'
       ? Object.values(p.damage_taken).reduce((s, v) => s + (Number(v) || 0), 0)
@@ -193,7 +194,8 @@ export function formatMatchDetail(raw) {
         killParticipation: 0,
         dmgSharePct: 0,
         badges: [],
-        items: rawItems.slice(0, 6)
+        itemIds,
+        items: rawItems
       }
     };
   });
@@ -258,4 +260,24 @@ export function formatMatchDetail(raw) {
     radiant,
     dire
   };
+}
+
+/**
+ * 旧版本缓存里的出装是字符串数组（内置表没有的装备写作 "#编号"）。
+ * 转成带图标的新格式："#编号" 以及 A杖 / 魔晶按编号重新解析，其余已知名称保留为纯文字。
+ */
+export function upgradeLegacyItems(payload, catalog = null) {
+  const named = { 'A杖': 108, '魔晶': 609 };
+  const upgrade = (players) => (Array.isArray(players) ? players : []).map((p) => {
+    if (!p || Array.isArray(p.itemIds)) return p;
+    const items = (Array.isArray(p.items) ? p.items : []).map((it) => {
+      if (it && typeof it === 'object') return it;
+      const text = String(it ?? '');
+      const hashed = /^#(\d+)$/.exec(text);
+      const id = hashed ? Number(hashed[1]) : (named[text] || getItemIdByName(text));
+      return id ? getItemMeta(id, catalog) : { id: 0, name: text, iconUrl: '' };
+    });
+    return { ...p, itemIds: items.map((it) => it.id), items };
+  });
+  return { ...payload, radiant: upgrade(payload.radiant), dire: upgrade(payload.dire) };
 }
