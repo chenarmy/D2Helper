@@ -265,7 +265,7 @@ struct MatchPlayerDetail: Identifiable {
 struct MatchItem {
     let id: Int
     let name: String
-    let iconUrl: String = ""
+    let iconUrl: String
 }
 
 struct MatchDetail {
