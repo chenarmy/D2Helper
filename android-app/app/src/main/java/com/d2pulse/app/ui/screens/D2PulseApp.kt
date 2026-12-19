@@ -72,7 +72,7 @@ fun D2PulseRoot(store: LocalStore) {
     }
     val aiClient = remember { AiClient() }
     val updater = remember { UpdateChecker() }
-    val currentVersion = "1.2.1"
+    val currentVersion = "1.2.2"
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
