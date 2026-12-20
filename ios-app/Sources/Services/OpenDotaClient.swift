@@ -595,8 +595,10 @@ actor OpenDotaClient {
     }
 
     private func fetchRadar(base: String, apiKey: String, accountId: String, mode: GameModeFilter, range: String, scope: LoadScope?) async -> RadarData {
-        var q = modeQuery(mode)
-        if range != "all" { q["limit"] = range }
+        var query = modeQuery(mode)
+        if range != "all" { query["limit"] = range }
+        // 并发执行的 async let 只捕获不可变的值
+        let q = query
         async let totalsAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/totals", query: q, ttl: 600, scope: scope)
         async let wlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/wl", query: q, ttl: 600, scope: scope)
 
