@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 段位 / 参考分走势的两种来源与优先级（样本取自 OpenDota 的真实返回结构） */
+/** 段位 / 天梯分走势的两种来源与优先级（样本取自 OpenDota 的真实返回结构） */
 class RankTrendBuilderTest {
     private fun arr(text: String): JsonArray = Json.parseToJsonElement(text) as JsonArray
 
@@ -50,13 +50,15 @@ class RankTrendBuilderTest {
         )
         val pts = RankTrendBuilder.fromMatches(matches)
         assertEquals(2, pts.size)
-        // 前一天：74, 75, 74 → 平均 74.33 → 四舍五入 74
+        // 前一天：74, 75, 74 → 平均 74.33 → 四舍五入 74；参考分按小数部分在星内取位置：5157 + 0.33 * 154
         assertEquals(day0 - 86_400 + 100, pts[0].time)
         assertEquals(74, pts[0].rankTier)
         assertEquals("超凡IV", pts[0].rankShort)
-        // 当天：73, 75 → 74（没有 average_rank 的对局被忽略）
+        assertEquals(5208, pts[0].estimatedMmr)
+        // 当天：73, 75 → 74（没有 average_rank 的对局被忽略），正好是星的中点
         assertEquals(day0 + 600, pts[1].time)
         assertEquals(74, pts[1].rankTier)
+        assertEquals(5157, pts[1].estimatedMmr)
     }
 
     @Test

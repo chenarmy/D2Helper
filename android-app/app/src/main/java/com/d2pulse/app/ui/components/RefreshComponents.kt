@@ -199,10 +199,13 @@ fun RankTrendChart(points: List<RankTrendPoint>, modifier: Modifier = Modifier) 
             )
         }
 
-        // 首尾日期与末点数值
+        // 首尾日期与末点数值；首尾不在同一年时带上年份（跨年时只写"12/7 → 11/27"看不出时间跨度）
+        fun yearOf(sec: Long): Int = Calendar.getInstance().apply { timeInMillis = sec * 1000L }.get(Calendar.YEAR)
+        val crossYear = yearOf(points.first().time) != yearOf(points.last().time)
         fun dayText(sec: Long): String {
             val cal = Calendar.getInstance().apply { timeInMillis = sec * 1000L }
-            return "${cal.get(Calendar.MONTH) + 1}/${cal.get(Calendar.DAY_OF_MONTH)}"
+            val year = if (crossYear) "${cal.get(Calendar.YEAR) % 100}/" else ""
+            return "$year${cal.get(Calendar.MONTH) + 1}/${cal.get(Calendar.DAY_OF_MONTH)}"
         }
         val notePaint = Paint().apply {
             isAntiAlias = true

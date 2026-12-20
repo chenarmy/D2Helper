@@ -49,7 +49,7 @@ class AiClient {
             val t = c.weekWin + c.weekLose
             val wr = DotaMeta.fmtPct(DotaMeta.calcPct(c.weekWin, t))
             val recent = c.recentOutcomes.joinToString("") { if (it) "胜" else "负" }
-            "- ${c.personaName}(${c.account.alias}, ${c.rankShort}, 参考分 ${c.displayMmr ?: "--"}): 本周 ${c.weekWin}胜${c.weekLose}负 (胜率 $wr), 近期序列: $recent"
+            "- ${c.personaName}(${c.account.alias}, ${c.rankShort}, 估算天梯分约 ${c.displayMmr ?: "--"}): 本周 ${c.weekWin}胜${c.weekLose}负 (胜率 $wr), 近期序列: $recent"
         }
         return chat(
             profile = profile,
@@ -80,7 +80,7 @@ class AiClient {
 
         val prompt = """
             玩家：${ov.personaName}（ID ${ov.accountId}）
-            段位：${ov.rankName}，参考/天梯分：${ov.displayMmr ?: "未知"}
+            段位：${ov.rankName}，估算天梯分约：${ov.displayMmr ?: "未知"}
             当前筛选模式：$modeLabel，总场次 ${ov.totalMatches}，总胜率 ${DotaMeta.fmtPct(ov.winRate)}
             近20场：${ov.evaluation.wins}胜 ${ov.evaluation.losses}负，均KDA ${ov.evaluation.kdaText}，系统评分 ${DotaMeta.fmt1(ov.evaluation.rating)}/5.0
             六维能力：$radarStr

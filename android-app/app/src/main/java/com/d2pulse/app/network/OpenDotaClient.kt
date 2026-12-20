@@ -1,6 +1,7 @@
 package com.d2pulse.app.network
 
 import com.d2pulse.app.domain.DotaMeta
+import com.d2pulse.app.domain.MmrEstimator
 import com.d2pulse.app.domain.RankTrendBuilder
 import com.d2pulse.app.model.*
 import kotlinx.coroutines.CancellationException
@@ -260,7 +261,10 @@ class OpenDotaClient(
                 val matches = matchDef.await()?.jsonArray ?: JsonArray(emptyList())
 
                 val profileObj = prof?.get("profile")?.jsonObject
-                val rank = DotaMeta.decodeRankTier(prof?.intOrNull("rank_tier"), prof?.intOrNull("leaderboard_rank"))
+                val rankTier = prof?.intOrNull("rank_tier")
+                val rank = DotaMeta.decodeRankTier(rankTier, prof?.intOrNull("leaderboard_rank"))
+                // 天梯分自动估算（见 MmrEstimator）：段位为准绳，这 8 场天梯对局的平均段位修正
+                val mmr = MmrEstimator.estimate(rankTier, prof?.intOrNull("leaderboard_rank"), matches.take(8).map { it.jsonObject.intOrNull("average_rank") })
                 val outcomes = matches.take(8).mapNotNull { el ->
                     val o = el.jsonObject
                     val slot = o.intOrNull("player_slot") ?: return@mapNotNull null
@@ -273,7 +277,7 @@ class OpenDotaClient(
                     personaName = profileObj?.strOrNull("personaname") ?: "玩家 ${acc.accountId}",
                     rankShort = rank.rankShort,
                     rankTag = rank.tag,
-                    displayMmr = acc.manualMmr ?: rank.estimatedMmr,
+                    displayMmr = mmr.mmr,
                     weekWin = wl?.intOrNull("win") ?: 0,
                     weekLose = wl?.intOrNull("lose") ?: 0,
                     recentOutcomes = outcomes
@@ -322,12 +326,11 @@ class OpenDotaClient(
     suspend fun loadPlayerOverview(
         accountId: String,
         mode: GameModeFilter,
-        boundAccount: BoundAccount?,
         primaryAccountId: String?,
         onRefreshed: ((PlayerOverview) -> Unit)? = null,
         onStatus: ((LoadStatus) -> Unit)? = null
     ): PlayerOverview = loadCached(onRefreshed, onStatus) {
-        scope -> fetchPlayerOverview(accountId, mode, boundAccount, primaryAccountId, scope)
+        scope -> fetchPlayerOverview(accountId, mode, primaryAccountId, scope)
     }
 
     // OpenDota 对不存在（或还没收录）的账号返回 404：把它变成 null，由调用方决定怎么展示；其他错误照常抛出
@@ -340,7 +343,6 @@ class OpenDotaClient(
     private suspend fun fetchPlayerOverview(
         accountId: String,
         mode: GameModeFilter,
-        boundAccount: BoundAccount?,
         primaryAccountId: String?,
         scope: LoadScope
     ): PlayerOverview = coroutineScope {
@@ -350,6 +352,12 @@ class OpenDotaClient(
         val allWlDef = async { runCatching { getJson(scope, "/players/$accountId/wl") }.getOrNull() }
         // 对局列表拉取失败不能当成"没有对局"（页面会把它当成真相）：让错误抛出，页面继续显示本地缓存
         val matchesDef = async { notFoundAsNull { getJson(scope, "/players/$accountId/matches", q + ("limit" to "20")) } }
+        // 天梯分的自动估算要用天梯对局（见 MmrEstimator）：天梯页签直接用页面的对局列表，
+        // 其他模式另外取最近 20 场天梯对局（和天梯页签是同一个请求，有缓存）；失败就只按段位估算
+        val rankedDef = async {
+            if (mode == GameModeFilter.RANKED) null
+            else runCatching { getJson(scope, "/players/$accountId/matches", modeQuery(GameModeFilter.RANKED) + ("limit" to "20")) }.getOrNull()?.jsonArray
+        }
         val peerDef = async {
             if (!primaryAccountId.isNullOrBlank() && primaryAccountId != accountId) {
                 runCatching {
@@ -360,7 +368,9 @@ class OpenDotaClient(
 
         val prof = profDef.await()?.jsonObject
         val profileObj = prof?.get("profile")?.jsonObject
-        val rank = DotaMeta.decodeRankTier(prof?.intOrNull("rank_tier"), prof?.intOrNull("leaderboard_rank"))
+        val rankTier = prof?.intOrNull("rank_tier")
+        val leaderboardRank = prof?.intOrNull("leaderboard_rank")
+        val rank = DotaMeta.decodeRankTier(rankTier, leaderboardRank)
 
         val mWl = modeWlDef.await()?.jsonObject
         val aWl = allWlDef.await()?.jsonObject
@@ -373,6 +383,8 @@ class OpenDotaClient(
         val rawMatches = matchesDef.await()?.jsonArray ?: JsonArray(emptyList())
         val matches = rawMatches.mapNotNull { parseMatchSummary(it.jsonObject) }
         val evaluation = DotaMeta.evaluateRecent(matches)
+        val rankedRaw = if (mode == GameModeFilter.RANKED) rawMatches else (rankedDef.await() ?: JsonArray(emptyList()))
+        val mmr = MmrEstimator.estimate(rankTier, leaderboardRank, rankedRaw.map { it.jsonObject.intOrNull("average_rank") })
 
         val hasProfile = profileObj?.longOrNull("account_id") != null
         val isPublic = hasProfile && (allTotal > 0 || matches.isNotEmpty())
@@ -394,8 +406,8 @@ class OpenDotaClient(
             rankName = rank.rankName,
             rankShort = rank.rankShort,
             rankTag = rank.tag,
-            displayMmr = boundAccount?.manualMmr ?: rank.estimatedMmr,
-            manualMmr = boundAccount?.manualMmr,
+            // 天梯分是自动估算的（段位 + 最近天梯对局），页面上显示为 ≈ 数值
+            displayMmr = mmr.mmr,
             totalMatches = modeTotal,
             wins = modeWin,
             winRate = modeWr,

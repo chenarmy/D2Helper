@@ -1,5 +1,6 @@
 package com.d2pulse.app
 
+import com.d2pulse.app.model.BoundAccount
 import com.d2pulse.app.model.GameModeFilter
 import com.d2pulse.app.model.MatchDetail
 import com.d2pulse.app.model.PlayerOverview
@@ -66,6 +67,14 @@ class OpenDotaClientCacheTest {
     @Volatile
     private var matchesJson: String? = null
 
+    /** 查询串带 lobby_type=7 的 /players/{id}/matches（天梯对局）的返回，为空时退回 matchesJson / 默认 */
+    @Volatile
+    private var rankedMatchesJson: String? = null
+
+    /** /players/{id} 的返回，为空时用默认的（统帅 I） */
+    @Volatile
+    private var profileJson: String? = null
+
     /** 对局详情是否带 BP / 段位 / 中立物品等新字段 */
     @Volatile
     private var richMatch = false
@@ -113,8 +122,9 @@ class OpenDotaClientCacheTest {
         totalRequests.incrementAndGet()
         val path = target.substringBefore('?')
         val query = target.substringAfter('?', "")
-        hits.getOrPut(path) { AtomicInteger() }.incrementAndGet()
-        queries.getOrPut(path) { mutableListOf() }.add(query)
+        hits.computeIfAbsent(path) { AtomicInteger() }.incrementAndGet()
+        // 值用 computeIfAbsent + 同步列表：同一个路径的两个请求（例如两次 /wl）是并发到达的
+        queries.computeIfAbsent(path) { Collections.synchronizedList(mutableListOf()) }.add(query)
         if (delayMs > 0) Thread.sleep(delayMs)
         if (failAll) return 500 to "{}"
         if (failSuffixes.any { path.endsWith(it) }) return 500 to "{}"
@@ -126,12 +136,13 @@ class OpenDotaClientCacheTest {
             path == "/api/constants/items" ->
                 if (failCatalog) return 500 to "{}" else """[{"id":99999,"dname":"Brand New Item","img":"/apps/dota2/images/dota_react/items/brand_new.png?t=1"}]"""
             Regex("^/api/players/\\d+$").matches(path) ->
-                """{"profile":{"account_id":100,"personaname":"P"},"rank_tier":40}"""
+                profileJson ?: """{"profile":{"account_id":100,"personaname":"P"},"rank_tier":40}"""
             path.endsWith("/ratings") -> ratingsJson
             path.endsWith("/wl") -> """{"win":${version * 10},"lose":3}"""
             path.endsWith("/matches") -> {
-                // 带查询串（段位走势 / 对局列表）时用专门的样本
-                val custom = matchesJson
+                // 带查询串（段位走势 / 对局列表）时用专门的样本；天梯对局（lobby_type=7）可以单独指定
+                val ranked = if (rankedMatchesJson != null && query.split('&').contains("lobby_type=7")) rankedMatchesJson else null
+                val custom = ranked ?: matchesJson
                 if (custom != null && query.isNotEmpty()) custom
                 else """[{"match_id":1,"player_slot":0,"radiant_win":true,"kills":1,"deaths":2,"assists":3,"hero_id":1,"duration":600,"start_time":1700000000,"party_size":2}]"""
             }
@@ -170,7 +181,7 @@ class OpenDotaClientCacheTest {
 
     @Test
     fun coldLoad_hitsNetworkAndWritesToDisk() = runBlocking<Unit> {
-        val overview = newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null, null)
+        val overview = newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null)
 
         assertEquals("概览需要 4 个接口", 4, totalRequests.get())
         assertEquals(10, overview.wins)
@@ -179,15 +190,60 @@ class OpenDotaClientCacheTest {
         assertEquals("接口响应应全部落盘", 4, cachedFiles)
     }
 
+    /** 清空磁盘缓存和请求计数，让下一个客户端重新联网 */
+    private fun forgetCache() {
+        cacheDir.deleteRecursively()
+        cacheDir = createTempDir("d2pulse-cache-test")
+        totalRequests.set(0)
+        queries.clear()
+    }
+
+    @Test
+    fun mmr_isAutoEstimated_fromTheMedalPlusTheTenMostRecentRankedMatches() = runBlocking<Unit> {
+        profileJson = """{"profile":{"account_id":100,"personaname":"P"},"rank_tier":74}"""
+        // 没有带 average_rank 的天梯对局：取这颗星的中点（超凡IV = 5157）
+        assertEquals(5157, newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null).displayMmr)
+
+        // 最近 10 场天梯对局的平均段位都是 75（更早的是 73，不参与）：估算移到这颗星的上沿，但不出星（5082 ~ 5236）
+        rankedMatchesJson = "[" + (1..12).joinToString(",") { i ->
+            """{"match_id":$i,"player_slot":0,"radiant_win":true,"kills":1,"deaths":2,"assists":3,"hero_id":1,"duration":600,"start_time":${1700000000 + i},"party_size":2,"average_rank":${if (i <= 10) 75 else 73}}"""
+        } + "]"
+        forgetCache()
+        val ranked = newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null)
+        assertEquals(5234, ranked.displayMmr)
+        assertEquals("天梯页签直接用页面的对局列表，不多发请求", 4, totalRequests.get())
+
+        // 其他模式页面的对局列表没有 average_rank：另外取最近 20 场天梯对局来估算，结果和天梯页签一致
+        forgetCache()
+        val normal = newClient().loadPlayerOverview("100", GameModeFilter.NORMAL, null)
+        assertEquals(ranked.displayMmr, normal.displayMmr)
+        assertEquals("匹配模式的对局列表不受影响", 1, normal.matches.size)
+        assertEquals("比平时多取一次天梯对局", 5, totalRequests.get())
+        assertTrue(
+            "取的是和天梯页签相同的请求: ${queries["/api/players/100/matches"]}",
+            queries["/api/players/100/matches"]!!.any { it.split('&').toSet() == setOf("lobby_type=7", "limit=20") }
+        )
+
+        // 首页账号卡片：用它的 8 场天梯对局估算
+        forgetCache()
+        val card = newClient().loadBoundAccountCards(listOf(BoundAccount("100"))).single()
+        assertEquals(5234, card.displayMmr)
+
+        // 取不到带 average_rank 的天梯对局：退回星的中点，不报错
+        rankedMatchesJson = null
+        forgetCache()
+        assertEquals(5157, newClient().loadPlayerOverview("100", GameModeFilter.NORMAL, null).displayMmr)
+    }
+
     @Test
     fun freshCache_skipsNetworkAndDoesNotRefresh() = runBlocking<Unit> {
         val client = newClient()
-        client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null)
+        client.loadPlayerOverview("100", GameModeFilter.RANKED, null)
         val before = totalRequests.get()
         version = 2
         var refreshed: PlayerOverview? = null
 
-        val overview = client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null, onRefreshed = { refreshed = it })
+        val overview = client.loadPlayerOverview("100", GameModeFilter.RANKED, null, onRefreshed = { refreshed = it })
 
         assertEquals("新鲜缓存应直接返回", 10, overview.wins)
         delay(500)
@@ -198,13 +254,13 @@ class OpenDotaClientCacheTest {
     @Test
     fun staleCache_returnsOldDataFirstThenRefreshesInBackground() = runBlocking<Unit> {
         val client = newClient()
-        client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null)
+        client.loadPlayerOverview("100", GameModeFilter.RANKED, null)
         version = 2
         client.refreshPlayer("100")
         var refreshed: PlayerOverview? = null
 
         // 新建 client 模拟进程重启：内存为空，只能从磁盘读到已过期的记录
-        val overview = newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null, null, onRefreshed = { refreshed = it })
+        val overview = newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null, onRefreshed = { refreshed = it })
 
         assertEquals("过期数据应先立即返回", 10, overview.wins)
         awaitUntil { refreshed != null }
@@ -215,13 +271,13 @@ class OpenDotaClientCacheTest {
     fun refreshPlayer_invalidatesAllEndpointsWhenApiKeyConfigured() = runBlocking<Unit> {
         // 配置了 api_key 后每个接口地址的查询参数各不相同，刷新仍要把该玩家名下的全部接口标记为过期
         val client = newClient(apiKey = "secret")
-        client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null)
+        client.loadPlayerOverview("100", GameModeFilter.RANKED, null)
         version = 2
         client.refreshPlayer("100")
         var refreshed: PlayerOverview? = null
 
         // 新建 client 模拟进程重启：内存为空，只能从磁盘读到已过期的记录
-        val overview = newClient(apiKey = "secret").loadPlayerOverview("100", GameModeFilter.RANKED, null, null, onRefreshed = { refreshed = it })
+        val overview = newClient(apiKey = "secret").loadPlayerOverview("100", GameModeFilter.RANKED, null, onRefreshed = { refreshed = it })
 
         assertEquals("过期数据应先立即返回", 10, overview.wins)
         awaitUntil { refreshed != null }
@@ -231,12 +287,12 @@ class OpenDotaClientCacheTest {
     @Test
     fun staleCache_withoutCallback_loadsLatestFromNetwork() = runBlocking<Unit> {
         val client = newClient()
-        client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null)
+        client.loadPlayerOverview("100", GameModeFilter.RANKED, null)
         version = 2
         client.refreshPlayer("100")
 
         // 不传 onRefreshed：过期数据只在网络失败时兜底，正常情况下同步取最新数据
-        val overview = client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null)
+        val overview = client.loadPlayerOverview("100", GameModeFilter.RANKED, null)
 
         assertEquals(20, overview.wins)
     }
@@ -244,18 +300,18 @@ class OpenDotaClientCacheTest {
     @Test
     fun offline_fallsBackToStaleCache() = runBlocking<Unit> {
         val client = newClient()
-        client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null)
+        client.loadPlayerOverview("100", GameModeFilter.RANKED, null)
         failAll = true
         client.refreshPlayer("100")
         var refreshed: PlayerOverview? = null
 
-        val stale = client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null, onRefreshed = { refreshed = it })
+        val stale = client.loadPlayerOverview("100", GameModeFilter.RANKED, null, onRefreshed = { refreshed = it })
 
         assertEquals("断网时应返回缓存数据", 10, stale.wins)
         delay(1000)
         assertNull("后台刷新失败时不应回调", refreshed)
-        assertEquals("断网且无回调时应退回过期缓存", 10, client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null).wins)
-        val error = runCatching { client.loadPlayerOverview("999", GameModeFilter.RANKED, null, null) }.exceptionOrNull()
+        assertEquals("断网且无回调时应退回过期缓存", 10, client.loadPlayerOverview("100", GameModeFilter.RANKED, null).wins)
+        val error = runCatching { client.loadPlayerOverview("999", GameModeFilter.RANKED, null) }.exceptionOrNull()
         assertNotNull("断网且没有缓存时应抛错", error)
     }
 
@@ -367,7 +423,7 @@ class OpenDotaClientCacheTest {
     @Test
     fun overview_unknownAccount_isReportedAsNotFound_insteadOfFailing() = runBlocking<Unit> {
         notFoundAccounts.add("404")
-        val ov = newClient().loadPlayerOverview("404", GameModeFilter.RANKED, null, null)
+        val ov = newClient().loadPlayerOverview("404", GameModeFilter.RANKED, null)
         assertTrue(!ov.hasProfile)
         assertTrue(!ov.isPublic)
         assertTrue(ov.matches.isEmpty())
@@ -376,7 +432,7 @@ class OpenDotaClientCacheTest {
     @Test
     fun overview_matchListFailure_isAnError_notAnEmptyList() = runBlocking<Unit> {
         failSuffixes.add("/matches")
-        val error = runCatching { newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null, null) }.exceptionOrNull()
+        val error = runCatching { newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null) }.exceptionOrNull()
         assertTrue("对局列表拉取失败不能被当成'没有对局': $error", error is HttpException && error.code == 500)
     }
 
@@ -424,14 +480,14 @@ class OpenDotaClientCacheTest {
     @Test
     fun loadStatus_reportsStaleThenRefreshed_andRefreshFailedWhenOffline() = runBlocking<Unit> {
         val client = newClient()
-        client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null)
+        client.loadPlayerOverview("100", GameModeFilter.RANKED, null)
         client.refreshPlayer("100")
         version = 2
         val statuses = Collections.synchronizedList(mutableListOf<LoadStatus>())
         var refreshed = 0
 
         val first = newClient().loadPlayerOverview(
-            "100", GameModeFilter.RANKED, null, null,
+            "100", GameModeFilter.RANKED, null,
             onRefreshed = { refreshed++ },
             onStatus = { statuses.add(it) }
         )
@@ -447,7 +503,7 @@ class OpenDotaClientCacheTest {
         val offline = Collections.synchronizedList(mutableListOf<LoadStatus>())
         var offlineRefreshed = 0
         val second = newClient().loadPlayerOverview(
-            "100", GameModeFilter.RANKED, null, null,
+            "100", GameModeFilter.RANKED, null,
             onRefreshed = { offlineRefreshed++ },
             onStatus = { offline.add(it) }
         )
@@ -461,7 +517,7 @@ class OpenDotaClientCacheTest {
 
         // 没开"先旧后新"的调用：断网直接拿到缓存，同时被告知这是刷新失败的旧数据
         val plain = Collections.synchronizedList(mutableListOf<LoadStatus>())
-        val third = newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null, null, onStatus = { plain.add(it) })
+        val third = newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null, onStatus = { plain.add(it) })
         assertEquals(20, third.wins)
         assertTrue(plain.toString(), plain.single() is LoadStatus.RefreshFailed)
     }
@@ -495,7 +551,7 @@ class OpenDotaClientCacheTest {
         val client = newClient()
         delayMs = 300
         val results = (1..8).map {
-            async(Dispatchers.Default) { client.loadPlayerOverview("555", GameModeFilter.RANKED, null, null) }
+            async(Dispatchers.Default) { client.loadPlayerOverview("555", GameModeFilter.RANKED, null) }
         }.awaitAll()
         delayMs = 0
 

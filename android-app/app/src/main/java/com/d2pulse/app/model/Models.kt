@@ -7,6 +7,7 @@ data class BoundAccount(
     val accountId: String,
     val alias: String = "主号",
     val isPrimary: Boolean = false,
+    // 旧版本"手动记录天梯分"留下的字段。天梯分现在是自动估算的（见 MmrEstimator），保留它只是为了旧备份还能来回导入
     val manualMmr: Int? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
@@ -160,7 +161,6 @@ data class PlayerOverview(
     val rankShort: String,
     val rankTag: String,
     val displayMmr: Int?,
-    val manualMmr: Int?,
     val totalMatches: Int,
     val wins: Int,
     val winRate: Double,

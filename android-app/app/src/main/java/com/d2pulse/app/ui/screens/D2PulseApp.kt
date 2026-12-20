@@ -138,7 +138,6 @@ fun D2PulseRoot(store: LocalStore) {
     var showBindDialog by remember { mutableStateOf(false) }
     var showRankDialog by remember { mutableStateOf(false) }
     var relationDialogState by remember { mutableStateOf<Triple<String, String, String>?>(null) } // (type, prefillId, prefillRemark)
-    var mmrDialogAccount by remember { mutableStateOf<Pair<String, Int?>?>(null) }
     var pendingRelease by remember { mutableStateOf<AppReleaseInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
 
@@ -464,7 +463,6 @@ fun D2PulseRoot(store: LocalStore) {
                                 clipboard.setText(AnnotatedString(it))
                                 toast("已复制")
                             },
-                            onEditMmr = { id, cur -> mmrDialogAccount = id to cur },
                             onAddRelation = { type, id, name -> relationDialogState = Triple(type, id, name) },
                             onOpenBind = { showBindDialog = true },
                             onBack = { pop() },
@@ -575,19 +573,6 @@ fun D2PulseRoot(store: LocalStore) {
                         reloadDashboard()
                         toast(when (type) { "FRIEND" -> "已添加好友"; "FOLLOW" -> "已关注该玩家"; else -> "已加入黑名单" })
                     }
-                }
-            )
-        }
-
-        mmrDialogAccount?.let { (accId, curMmr) ->
-            EditMmrDialog(
-                initialMmr = curMmr,
-                onDismiss = { mmrDialogAccount = null },
-                onConfirm = { mmr ->
-                    localData = store.updateManualMmr(accId, mmr)
-                    mmrDialogAccount = null
-                    reloadDashboard()
-                    toast("天梯分已更新为 $mmr")
                 }
             )
         }
@@ -862,7 +847,7 @@ private fun HomeScreen(
                                                 Text(card.personaName, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 ArcoTag(card.account.alias, if (card.account.isPrimary) "blue" else "gray")
                                             }
-                                            Text("${card.rankShort} · ${card.displayMmr ?: "--"}分 · ID ${card.account.accountId}", fontSize = 11.sp, color = arco.text3)
+                                            Text("${card.rankShort} · ${card.displayMmr?.let { "≈$it" } ?: "--"} 分 · ID ${card.account.accountId}", fontSize = 11.sp, color = arco.text3)
                                         }
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
@@ -1115,7 +1100,6 @@ private fun PlayerScreen(
     onOpenPlayer: (String) -> Unit,
     onOpenAiSettings: () -> Unit,
     onCopyText: (String) -> Unit,
-    onEditMmr: (String, Int?) -> Unit,
     onAddRelation: (String, String, String) -> Unit,
     onOpenBind: () -> Unit,
     onBack: () -> Unit,
@@ -1185,7 +1169,6 @@ private fun PlayerScreen(
                 client.loadPlayerOverview(
                     accountId,
                     mode,
-                    boundAccount,
                     primaryId,
                     onRefreshed = { fresh -> if (mode == reqMode) overview = fresh },
                     onStatus = { s -> if (mode == reqMode) notices.set("overview", s.toNotice()) }
@@ -1603,11 +1586,12 @@ private fun PlayerScreen(
                         .padding(vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
+                    // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
                     StatCell(
-                        label = if (boundAccount != null) "天梯分 ✎" else "参考分",
-                        value = ov.displayMmr?.toString() ?: "--",
+                        label = "天梯分",
+                        value = ov.displayMmr?.let { "≈$it" } ?: "--",
                         valueColor = arco.blue,
-                        modifier = Modifier.weight(1f).clickable(enabled = boundAccount != null) { onEditMmr(accountId, ov.displayMmr) }
+                        modifier = Modifier.weight(1f)
                     )
                     StatCell("场次", ov.totalMatches.toString(), arco.text1, Modifier.weight(1f))
                     StatCell("胜率", DotaMeta.fmtPct(ov.winRate), if (ov.winRate >= 50.0) arco.green else arco.red, Modifier.weight(1f))
@@ -1632,10 +1616,8 @@ private fun PlayerScreen(
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (boundAccount != null) {
-                        OutlinedButton(onClick = { onEditMmr(accountId, ov.displayMmr) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(6.dp)) {
-                            Text("手动记录天梯分", fontSize = 12.sp)
-                        }
-                        OutlinedButton(onClick = onOpenBind, modifier = Modifier.weight(1f), shape = RoundedCornerShape(6.dp)) {
+                        // 已绑定的账号不再有"手动记录天梯分"：天梯分是自动估算的
+                        OutlinedButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp)) {
                             Text("＋ 绑定小号", fontSize = 12.sp)
                         }
                     } else {
@@ -1899,13 +1881,13 @@ private fun PlayerScreen(
                                         .padding(vertical = 10.dp),
                                     horizontalArrangement = Arrangement.SpaceEvenly
                                 ) {
-                                    StatCell("当前段位", last.rankShort, arco.blue, Modifier.weight(1f))
-                                    StatCell("参考分", (last.mmr ?: last.estimatedMmr).toString(), arco.text1, Modifier.weight(1f))
+                                    StatCell("当前段位", ov.rankShort, arco.blue, Modifier.weight(1f))
+                                    StatCell("天梯分", ov.displayMmr?.let { "≈$it" } ?: "--", arco.text1, Modifier.weight(1f))
                                     StatCell("期间最高", best.rankShort, arco.green, Modifier.weight(1f))
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "参考分按段位估算，不是天梯分数。" + if (t.source == RankTrendBuilder.SOURCE_MATCHES) {
+                                    "走势按段位估算，不是天梯分数。" + if (t.source == RankTrendBuilder.SOURCE_MATCHES) {
                                         "每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）。"
                                     } else "",
                                     fontSize = 11.sp,
@@ -2488,28 +2470,6 @@ private fun RelationDialog(type: String, initialId: String, initialRemark: Strin
             }
         },
         confirmButton = { Button(onClick = { onConfirm(id, remark) }) { Text("保存") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
-    )
-}
-
-@Composable
-private fun EditMmrDialog(initialMmr: Int?, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
-    var text by remember { mutableStateOf(initialMmr?.toString() ?: "") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("手动记录天梯分", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text("当前 MMR（如 5325）") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-        },
-        confirmButton = {
-            Button(onClick = { text.toIntOrNull()?.let(onConfirm) }) { Text("保存") }
-        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
     )
 }

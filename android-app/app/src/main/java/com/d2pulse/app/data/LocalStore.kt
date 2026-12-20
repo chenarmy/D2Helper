@@ -70,13 +70,6 @@ class LocalStore(context: Context) {
         return save(cache.copy(boundAccounts = updated))
     }
 
-    fun updateManualMmr(accountId: String, mmr: Int): LocalStoreData {
-        val updated = cache.boundAccounts.map {
-            if (it.accountId == accountId) it.copy(manualMmr = mmr) else it
-        }
-        return save(cache.copy(boundAccounts = updated))
-    }
-
     fun unbindAccount(accountId: String): LocalStoreData {
         val remaining = cache.boundAccounts.filterNot { it.accountId == accountId }.toMutableList()
         if (remaining.isNotEmpty() && remaining.none { it.isPrimary }) {
