@@ -124,55 +124,46 @@ struct HeroTileView: View {
     }
 }
 
-/// 出装：一排装备图标，下面一行名称。没有图标地址、或图标加载失败时，格子回退为装备名称的前两个字。
-/// 背包道具和中立物品不占身上的 6 格，另起一行显示；中立物品用橙色边框区分。
+/// 出装：一排装备图标，依次是身上的 6 格、背包、中立物品（用一条细竖线和身上的装备隔开，不加文字和边框）。
+/// 没有图标地址、或图标加载失败时，格子回退为装备名称的前两个字。
+/// 点一下图标会通过 onTap 报出装备名称（浅色图标在小尺寸下不容易认出来）。
 struct ItemBuildRowView: View {
     let items: [MatchItem]
     let theme: ArcoTheme
     var backpack: [MatchItem] = []
     var neutral: MatchItem? = nil
+    var onTap: ((MatchItem) -> Void)? = nil
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 4) {
-                // 用下标而不是 id：同一件装备可能重复出现
-                ForEach(items.indices, id: \.self) { index in
-                    ItemIconView(item: items[index], theme: theme)
-                }
-            }
-            if !backpack.isEmpty || neutral != nil {
-                HStack(spacing: 4) {
-                    if !backpack.isEmpty {
-                        Text("背包").font(.system(size: 9)).foregroundColor(theme.text3)
-                        ForEach(backpack.indices, id: \.self) { index in
-                            ItemIconView(item: backpack[index], theme: theme)
-                        }
-                    }
-                    if let neutral = neutral {
-                        Text("中立").font(.system(size: 9)).foregroundColor(theme.orange)
-                        ItemIconView(item: neutral, theme: theme, borderColor: theme.orange)
-                    }
-                }
-            }
-            Text(names.joined(separator: " · "))
-                .font(.system(size: 10))
-                .foregroundColor(theme.text3)
-                .lineLimit(1)
-        }
+    // 10 件（6 + 3 背包 + 1 中立）全有时 30pt 的格子会超出小屏宽度，格子多时整体缩小
+    private var iconSize: CGFloat {
+        (items.count + backpack.count + (neutral == nil ? 0 : 1)) > 8 ? 27 : 30
     }
 
-    private var names: [String] {
-        var out = items.map(\.name)
-        if !backpack.isEmpty { out.append("背包 " + backpack.map(\.name).joined(separator: " ")) }
-        if let neutral = neutral { out.append("中立 " + neutral.name) }
-        return out
+    var body: some View {
+        HStack(spacing: 3) {
+            // 用下标而不是 id：同一件装备可能重复出现
+            ForEach(items.indices, id: \.self) { index in
+                ItemIconView(item: items[index], theme: theme, size: iconSize, onTap: onTap)
+            }
+            if !backpack.isEmpty || neutral != nil {
+                Rectangle().fill(theme.border).frame(width: 1, height: iconSize - 8).padding(.horizontal, 2)
+                ForEach(backpack.indices, id: \.self) { index in
+                    ItemIconView(item: backpack[index], theme: theme, size: iconSize, onTap: onTap)
+                }
+                if let neutral = neutral {
+                    ItemIconView(item: neutral, theme: theme, size: iconSize, onTap: onTap)
+                }
+            }
+            Spacer(minLength: 0)
+        }
     }
 }
 
 struct ItemIconView: View {
     let item: MatchItem
     let theme: ArcoTheme
-    var borderColor: Color? = nil
+    var size: CGFloat = 30
+    var onTap: ((MatchItem) -> Void)? = nil
 
     var body: some View {
         ZStack {
@@ -188,9 +179,62 @@ struct ItemIconView: View {
                 }
             }
         }
-        .frame(width: 30, height: 30)
+        .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: 5))
-        .overlay(RoundedRectangle(cornerRadius: 5).stroke(borderColor ?? Color.clear, lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 5))
+        .onTapGesture { onTap?(item) }
+    }
+}
+
+// MARK: - 数据图表（代替成行的文字数字）
+
+/// 一条数据：名称 + 数值 + 横条。横条长度是本场 10 人里最大值的占比，一眼看出谁高谁低。
+struct StatBarView: View {
+    let label: String
+    let value: String
+    let fraction: CGFloat
+    let color: Color
+    let theme: ArcoTheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(label).font(.system(size: 10)).foregroundColor(theme.text3)
+                Spacer(minLength: 2)
+                Text(value).font(.system(size: 10, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(theme.fill2)
+                    Capsule().fill(color).frame(width: max(3, geo.size.width * min(1, max(0, fraction))))
+                }
+            }
+            .frame(height: 4)
+        }
+    }
+}
+
+/// 同英雄玩家里的数据百分位（0~100）：四根小柱子，高于 80 的标蓝。只画图，不写数字。
+struct PercentileChartView: View {
+    let items: [(String, Int)]
+    let theme: ArcoTheme
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text("同英雄").font(.system(size: 9)).foregroundColor(theme.text3)
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                VStack(spacing: 2) {
+                    ZStack(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 2).fill(theme.fill2).frame(width: 18, height: 24)
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(item.1 >= 80 ? theme.blue : theme.text3)
+                            .frame(width: 18, height: max(2, 24 * CGFloat(item.1) / 100))
+                    }
+                    Text(item.0).font(.system(size: 9)).foregroundColor(theme.text3)
+                }
+            }
+            Spacer(minLength: 0)
+        }
     }
 }
 
@@ -295,8 +339,8 @@ struct AiAnalysisCardView: View {
     let theme: ArcoTheme
     let onAnalyze: () -> Void
     let onOpenSettings: () -> Void
-    // result 是上次保存的分析结果时，用这句话说明；为空表示是本次刚生成的
-    var savedNote: String? = nil
+    // 已有结果时按钮上的文字（例如"重新复盘"）
+    var rerunLabel: String = "重新分析"
 
     @State private var copied = false
 
@@ -313,7 +357,7 @@ struct AiAnalysisCardView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(theme.blue)
                 } else {
-                    Button(loading ? "分析中..." : (result != nil ? "重新分析" : buttonText), action: onAnalyze)
+                    Button(loading ? "分析中..." : (result != nil ? rerunLabel : buttonText), action: onAnalyze)
                         .disabled(loading)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(loading ? theme.text3 : theme.blue)
@@ -338,12 +382,9 @@ struct AiAnalysisCardView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(theme.fill1)
                     .cornerRadius(8)
-                if let note = savedNote, !note.isEmpty {
-                    Text(note).font(.system(size: 11)).foregroundColor(theme.text3)
-                }
                 HStack {
                     Spacer()
-                    Button(copied ? "已复制 ✓" : "复制分析结果") {
+                    Button(copied ? "已复制 ✓" : "复制") {
                         UIPasteboard.general.string = text
                         copied = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
@@ -352,9 +393,7 @@ struct AiAnalysisCardView: View {
                     .foregroundColor(theme.blue)
                 }
             } else {
-                Text(hasApiKey
-                     ? "点击右上角按钮，由 AI 教练基于当前真实战绩生成复盘建议"
-                     : "参考 ReadCraft 支持 DeepSeek / 智谱 GLM Coding Plan，配置后即可一键 AI 复盘")
+                Text(hasApiKey ? "点右上角按钮生成" : "配置 API Key 后可用")
                     .font(.system(size: 12))
                     .foregroundColor(theme.text3)
             }
@@ -371,17 +410,18 @@ struct StaleNotice: Equatable {
 }
 
 extension LoadStatus {
-    /// 不需要提示的状态（数据是最新的）返回 nil
+    /// 不需要提示的状态返回 nil。后台刷新期间不提示（每次打开都会刷新，提示条闪来闪去很烦），
+    /// 只在刷新失败、页面还在显示旧数据时提示
     var notice: StaleNotice? {
         switch self {
-        case .stale(let ageMs): return StaleNotice(ageMs: ageMs, failed: false)
+        case .stale: return nil
         case .refreshFailed(let ageMs): return StaleNotice(ageMs: ageMs, failed: true)
         case .refreshed: return nil
         }
     }
 }
 
-/// 汇总一个页面上多个加载器的新鲜程度：任何一个刷新失败就算失败，否则任何一个还在刷新就算刷新中。
+/// 汇总一个页面上多个加载器的新鲜程度：刷新失败且页面还在显示旧数据时才提示。
 /// 网络层的回调来自后台线程，这里统一切回主线程再写入。
 @MainActor
 final class NoticeBoard: ObservableObject {
@@ -405,7 +445,7 @@ final class NoticeBoard: ObservableObject {
     }
 }
 
-/// 顶部提示条：页面正在显示本地缓存（刷新中 / 刷新失败）时出现，失败时给出重试入口
+/// 顶部提示条：只在刷新失败、页面还在显示本地缓存时出现，带重试入口
 struct StaleBannerView: View {
     let notice: StaleNotice
     let theme: ArcoTheme
@@ -413,9 +453,7 @@ struct StaleBannerView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(notice.failed
-                 ? "刷新失败，当前显示的是本地缓存（更新于 \(DotaMeta.cacheAgeText(notice.ageMs))）"
-                 : "正在刷新，当前显示的是 \(DotaMeta.cacheAgeText(notice.ageMs))的数据")
+            Text("刷新失败，当前显示的是缓存（\(DotaMeta.cacheAgeText(notice.ageMs))）")
                 .font(.system(size: 12))
                 .foregroundColor(theme.orange)
                 .frame(maxWidth: .infinity, alignment: .leading)

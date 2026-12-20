@@ -25,8 +25,6 @@ struct HomeView: View {
     @State private var lastReloadAt = Date.distantPast
 
     @State private var aiResult: String? = nil
-    // 当前显示的周报是不是之前保存的结果（是的话卡片上说明，并提示可以重新分析）
-    @State private var aiIsSaved = false
     @State private var aiLoading = false
     @State private var aiError: String? = nil
     @State private var showAiSettings = false
@@ -138,14 +136,12 @@ struct HomeView: View {
                                     do {
                                         let text = try await aiClient.analyzeWeekly(profile: aiProfile, cards: filteredForAi)
                                         aiResult = text
-                                        aiIsSaved = false
                                         store.saveAiResult(key: aiKey, text: text, model: aiProfile.model)
                                     } catch { aiError = error.localizedDescription }
                                     aiLoading = false
                                 }
                             },
-                            onOpenSettings: { showAiSettings = true },
-                            savedNote: aiIsSaved ? savedAiNote(savedWeekly) : nil
+                            onOpenSettings: { showAiSettings = true }
                         )
                     }
 
@@ -292,13 +288,11 @@ struct HomeView: View {
             .refreshable { await pullToRefresh() }
             .task(id: store.data.boundAccounts.count + store.data.relations.count) {
                 aiResult = savedWeekly?.text
-                aiIsSaved = aiResult != nil
                 await reloadDashboard()
             }
             .onChange(of: activeFilter) { _ in
                 // 切换账号筛选后显示对应的那份保存结果
                 aiResult = savedWeekly?.text
-                aiIsSaved = aiResult != nil
             }
             // 回到前台：离开超过一分钟就重新校验数据，并顺带触发绑定账号的自动刷新（10 分钟节流）
             .onChange(of: scenePhase) { phase in

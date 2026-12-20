@@ -13,7 +13,6 @@ struct ExploreView: View {
     @State private var showRank = false
     // 版本分析的 AI 结果按定位保存：再次打开时直接显示上次的结果
     @State private var aiResult: String? = nil
-    @State private var aiIsSaved = false
     @State private var aiLoading = false
     @State private var aiError: String? = nil
     @State private var showAiSettings = false
@@ -71,14 +70,12 @@ struct ExploreView: View {
                                     do {
                                         let text = try await aiClient.analyzeMeta(profile: aiProfile, roleLabel: roleLabel, list: heroes)
                                         aiResult = text
-                                        aiIsSaved = false
                                         store.saveAiResult(key: aiKey, text: text, model: aiProfile.model)
                                     } catch { aiError = error.localizedDescription }
                                     aiLoading = false
                                 }
                             },
-                            onOpenSettings: { showAiSettings = true },
-                            savedNote: aiIsSaved ? savedAiNote(savedAnalysis) : nil
+                            onOpenSettings: { showAiSettings = true }
                         )
                     }
 
@@ -97,7 +94,6 @@ struct ExploreView: View {
                         .onChange(of: role) { _ in
                             // 切换定位后显示对应的那份保存结果
                             aiResult = savedAnalysis?.text
-                            aiIsSaved = aiResult != nil
                             Task { await loadMeta() }
                         }
 
@@ -146,7 +142,6 @@ struct ExploreView: View {
             .refreshable { await loadMeta() }
             .task {
                 aiResult = savedAnalysis?.text
-                aiIsSaved = aiResult != nil
                 await loadMeta()
             }
             .sheet(isPresented: $showRank) { RankTableSheet(theme: theme) }
