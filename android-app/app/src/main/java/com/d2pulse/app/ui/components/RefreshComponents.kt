@@ -38,18 +38,19 @@ import java.util.Calendar
 import kotlin.math.ceil
 import kotlin.math.floor
 
-/** 页面正在显示的数据有多旧；failed = 刷新已经失败（否则是仍在后台刷新） */
+/** 页面正在显示的数据有多旧；failed = 刷新已经失败 */
 data class StaleNotice(val ageMs: Long, val failed: Boolean)
 
 fun LoadStatus.toNotice(): StaleNotice? = when (this) {
-    is LoadStatus.Stale -> StaleNotice(ageMs, failed = false)
+    // 后台刷新期间不提示（每次打开都会刷新，提示条闪来闪去很烦）
+    is LoadStatus.Stale -> null
     is LoadStatus.RefreshFailed -> StaleNotice(ageMs, failed = true)
     // 数据是最新的，不需要提示
     LoadStatus.Refreshed -> null
 }
 
 /**
- * 汇总一个页面上多个加载器的新鲜程度：任何一个刷新失败就算失败，否则任何一个还在刷新就算刷新中。
+ * 汇总一个页面上多个加载器的新鲜程度：只在刷新失败、页面还在显示旧数据时提示。
  * 基于 Compose 的快照状态，加载器在后台线程里调用 [set] 也会触发界面更新。
  */
 class NoticeBoard {
@@ -73,7 +74,7 @@ class NoticeBoard {
 @Composable
 fun rememberNoticeBoard(): NoticeBoard = remember { NoticeBoard() }
 
-/** 顶部提示条：页面正在显示本地缓存（刷新中 / 刷新失败）时出现，失败时给出重试入口 */
+/** 顶部提示条：只在刷新失败、页面还在显示本地缓存时出现，带重试入口 */
 @Composable
 fun StaleBanner(notice: StaleNotice, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val arco = LocalArco.current
@@ -89,25 +90,22 @@ fun StaleBanner(notice: StaleNotice, onRetry: () -> Unit, modifier: Modifier = M
     ) {
         Text(
             // 注意用 ${}：写成 "$age的数据" 时，中文会被当成变量名的一部分
-            text = if (notice.failed) "刷新失败，当前显示的是本地缓存（更新于 ${age}）"
-            else "正在刷新，当前显示的是 ${age}的数据",
+            text = "刷新失败，当前显示的是缓存（${age}）",
             fontSize = 12.sp,
             color = arco.orange,
             modifier = Modifier.weight(1f)
         )
-        if (notice.failed) {
-            Text(
-                text = "重试",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = arco.orange,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .border(1.dp, arco.orange, RoundedCornerShape(6.dp))
-                    .clickable { onRetry() }
-                    .padding(horizontal = 10.dp, vertical = 3.dp)
-            )
-        }
+        Text(
+            text = "重试",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = arco.orange,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .border(1.dp, arco.orange, RoundedCornerShape(6.dp))
+                .clickable { onRetry() }
+                .padding(horizontal = 10.dp, vertical = 3.dp)
+        )
     }
 }
 

@@ -191,65 +191,46 @@ fun HeroTile(
 }
 
 /**
- * 出装：一排装备图标，下面一行名称。
+ * 出装：一排装备图标，依次是身上的 6 格、背包、中立物品（用一条细竖线和身上的装备隔开，不加文字和边框）。
  * 没有图标地址、或图标加载失败时，格子回退为装备名称的前两个字。
- * 背包道具和中立物品不占身上的 6 格，另起一行显示；中立物品用橙色边框区分。
+ * 点一下图标会通过 [onItemTap] 报出装备名称（浅色图标在小尺寸下不容易认出来）。
  */
 @Composable
 fun ItemBuildRow(
     items: List<MatchItem>,
     modifier: Modifier = Modifier,
     backpack: List<MatchItem> = emptyList(),
-    neutral: MatchItem? = null
+    neutral: MatchItem? = null,
+    onItemTap: (String) -> Unit = {}
 ) {
     val arco = LocalArco.current
-    Column(modifier = modifier) {
-        if (items.isNotEmpty() || backpack.isNotEmpty() || neutral != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                items.forEach { ItemTile(it) }
-            }
-        }
+    // 10 件（6 + 3 背包 + 1 中立）全有时 30dp 的格子会超出小屏宽度，格子多时整体缩小
+    val iconSize = if (items.size + backpack.size + (if (neutral != null) 1 else 0) > 8) 27.dp else 30.dp
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        items.forEach { ItemTile(it, iconSize, onItemTap) }
         if (backpack.isNotEmpty() || neutral != null) {
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (backpack.isNotEmpty()) {
-                    Text("背包", fontSize = 9.sp, color = arco.text3)
-                    backpack.forEach { ItemTile(it) }
-                }
-                if (neutral != null) {
-                    if (backpack.isNotEmpty()) Spacer(Modifier.width(6.dp))
-                    Text("中立", fontSize = 9.sp, color = arco.orange)
-                    ItemTile(neutral, borderColor = arco.orange)
-                }
-            }
-        }
-        val names = ArrayList<String>(items.size + backpack.size + 1)
-        names.addAll(items.map { it.name })
-        if (backpack.isNotEmpty()) names.add("背包 " + backpack.joinToString(" ") { it.name })
-        if (neutral != null) names.add("中立 ${neutral.name}")
-        if (names.isNotEmpty()) {
-            Text(
-                text = names.joinToString(" · "),
-                fontSize = 10.sp,
-                color = arco.text3,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp)
+            Box(
+                Modifier
+                    .padding(horizontal = 2.dp)
+                    .width(1.dp)
+                    .height(iconSize - 6.dp)
+                    .background(arco.border)
             )
+            backpack.forEach { ItemTile(it, iconSize, onItemTap) }
+            if (neutral != null) ItemTile(neutral, iconSize, onItemTap)
         }
     }
 }
 
 /** 一格装备：有图标就显示图标，没有或加载失败时回退为名称的前两个字 */
 @Composable
-private fun ItemTile(item: MatchItem, borderColor: Color? = null) {
+private fun ItemTile(item: MatchItem, size: Dp = 30.dp, onTap: (String) -> Unit) {
     val arco = LocalArco.current
-    val shape = RoundedCornerShape(5.dp)
-    var tileMod = Modifier
-        .size(30.dp)
-        .clip(shape)
+    val tileMod = Modifier
+        .size(size)
+        .clip(RoundedCornerShape(5.dp))
         .background(arco.fill2)
-    if (borderColor != null) tileMod = tileMod.border(1.dp, borderColor, shape)
+        .clickable { onTap(item.name) }
     if (item.iconUrl.isNotBlank()) {
         SubcomposeAsyncImage(
             model = item.iconUrl,
@@ -261,6 +242,72 @@ private fun ItemTile(item: MatchItem, borderColor: Color? = null) {
         )
     } else {
         Box(tileMod, contentAlignment = Alignment.Center) { ItemFallbackText(item.name) }
+    }
+}
+
+// ---- 数据图表（代替成行的文字数字） ----
+
+/**
+ * 一条数据：名称 + 数值 + 横条。横条长度是本场 10 人里最大值的占比，一眼看出谁高谁低。
+ */
+@Composable
+fun StatBar(
+    label: String,
+    value: String,
+    fraction: Float,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val arco = LocalArco.current
+    // 比例限定在 3%~100%：值为 0 时也留一个小点，非有限值（不应该出现）按 0 处理
+    val fill = if (fraction.isFinite()) fraction.coerceIn(0.03f, 1f) else 0.03f
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 9.sp, color = arco.text3, maxLines = 1)
+            Text(value, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1)
+        }
+        Spacer(Modifier.height(3.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(arco.fill2)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(fill)
+                    .fillMaxHeight()
+                    .background(color)
+            )
+        }
+    }
+}
+
+/**
+ * 同英雄玩家里的数据百分位（0~100）：四根小柱子，高于 80 的标蓝。只画图，不写数字。
+ * [columns] 是（名称, 百分位）列表。
+ */
+@Composable
+fun PercentileChart(columns: List<Pair<String, Int>>, modifier: Modifier = Modifier) {
+    val arco = LocalArco.current
+    Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("同英雄", fontSize = 9.sp, color = arco.text3, modifier = Modifier.align(Alignment.CenterVertically))
+        columns.forEach { (label, value) ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.width(18.dp).height(24.dp)) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height((24 * value.coerceIn(0, 100) / 100f).dp.coerceAtLeast(2.dp))
+                            .background(if (value >= 80) arco.blue else arco.text3, RoundedCornerShape(2.dp))
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(label, fontSize = 9.sp, color = arco.text3, maxLines = 1)
+            }
+        }
     }
 }
 
@@ -398,8 +445,8 @@ fun AiAnalysisCard(
     onAnalyze: () -> Unit,
     onOpenSettings: () -> Unit,
     onCopy: ((String) -> Unit)? = null,
-    // result 是上次保存的分析结果时，用这句话说明；为空表示是本次刚生成的
-    savedNote: String? = null
+    // 已有结果时按钮上的文字（例如"重新复盘"）
+    rerunLabel: String = "重新分析"
 ) {
     val arco = LocalArco.current
     ArcoCard {
@@ -429,7 +476,7 @@ fun AiAnalysisCard(
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        text = if (loading) "分析中..." else if (result != null) "重新分析" else buttonText,
+                        text = if (loading) "分析中..." else if (result != null) rerunLabel else buttonText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (loading) arco.text3 else arco.blue
@@ -455,15 +502,11 @@ fun AiAnalysisCard(
             ) {
                 MarkdownText(markdown = result, color = arco.text1)
             }
-            if (!savedNote.isNullOrBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(savedNote, fontSize = 11.sp, color = arco.text3)
-            }
             if (onCopy != null) {
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Text(
-                        "复制分析结果",
+                        "复制",
                         fontSize = 11.sp,
                         color = arco.blue,
                         modifier = Modifier.clickable { onCopy(result) }
@@ -473,8 +516,7 @@ fun AiAnalysisCard(
         } else {
             Spacer(Modifier.height(6.dp))
             Text(
-                if (hasApiKey) "点击右上角按钮，由 AI 教练基于当前真实战绩生成复盘建议"
-                else "参考 ReadCraft 支持 DeepSeek / 智谱 GLM Coding Plan，配置后即可一键 AI 复盘",
+                if (hasApiKey) "点右上角按钮生成" else "配置 API Key 后可用",
                 fontSize = 12.sp,
                 color = arco.text3
             )

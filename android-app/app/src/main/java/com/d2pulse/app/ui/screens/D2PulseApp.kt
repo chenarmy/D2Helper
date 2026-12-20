@@ -67,10 +67,6 @@ private data class MatchFilters(val hero: Int? = null, val days: Int? = null, va
     val active: Boolean get() = hero != null || days != null || party > 0
 }
 
-/** AI 卡片上的说明：当前显示的是上次保存的分析结果 */
-internal fun savedAiNote(entry: AiResultEntry?): String? =
-    entry?.let { "这是上次保存的分析结果（${DotaMeta.formatRelativeTime(it.savedAt / 1000L)}）" }
-
 sealed interface Route {
     data object Home : Route
     data object Explore : Route
@@ -696,12 +692,10 @@ private fun HomeScreen(
     var searching by remember { mutableStateOf(false) }
     var candidates by remember { mutableStateOf<List<SearchCandidate>>(emptyList()) }
     var socialTab by remember { mutableStateOf("FRIEND") }
-    // AI 周报按"账号筛选"保存：切换筛选后各自显示上次的结果
+    // AI 周报按"账号筛选"保存：切换筛选后各自显示上次的结果，想重来点"重新分析"
     val aiKey = "weekly:$activeFilter"
     val savedWeekly = remember(aiKey) { aiRecall(aiKey) }
     var aiWeeklyText by remember(aiKey) { mutableStateOf(savedWeekly?.text) }
-    // 当前显示的是不是之前保存的结果（是的话卡片上说明，并提示可以重新分析）
-    var aiWeeklyIsSaved by remember(aiKey) { mutableStateOf(savedWeekly != null) }
     var aiWeeklyLoading by remember(aiKey) { mutableStateOf(false) }
     var aiWeeklyError by remember(aiKey) { mutableStateOf<String?>(null) }
     val aiProfile = localData.settings.currentAiProfile()
@@ -912,7 +906,6 @@ private fun HomeScreen(
                             runCatching { aiClient.analyzeWeekly(aiProfile, filtered) }
                                 .onSuccess {
                                     aiWeeklyText = it
-                                    aiWeeklyIsSaved = false
                                     aiRemember(aiKey, it, aiProfile.model)
                                 }
                                 .onFailure { aiWeeklyError = it.message ?: "AI 分析失败" }
@@ -920,8 +913,7 @@ private fun HomeScreen(
                         }
                     },
                     onOpenSettings = onOpenAiSettings,
-                    onCopy = onCopyText,
-                    savedNote = if (aiWeeklyIsSaved) savedAiNote(savedWeekly) else null
+                    onCopy = onCopyText
                 )
             }
         }
@@ -1169,11 +1161,10 @@ private fun PlayerScreen(
     var trend by remember { mutableStateOf<RankTrend?>(null) }
     var trendLoading by remember { mutableStateOf(false) }
 
-    // AI 分析结果按"玩家 + 模式"保存在本机：再次打开时直接显示上次的结果
+    // AI 分析结果按"玩家 + 模式"保存在本机：再次打开时直接显示上次的结果，想重来点"重新分析"
     val aiKey = "player:$accountId:${mode.key}"
     val savedAnalysis = remember(aiKey) { aiRecall(aiKey) }
     var aiResult by remember(aiKey) { mutableStateOf(savedAnalysis?.text) }
-    var aiIsSaved by remember(aiKey) { mutableStateOf(savedAnalysis != null) }
     var aiLoading by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }
     val aiProfile = localData.settings.currentAiProfile()
@@ -1737,15 +1728,13 @@ private fun PlayerScreen(
                             aiClient.analyzePlayer(aiProfile, ov, mode.label, r, hs)
                         }.onSuccess {
                             aiResult = it
-                            aiIsSaved = false
                             aiRemember(aiKey, it, aiProfile.model)
                         }.onFailure { aiError = it.message ?: "AI 分析失败" }
                         aiLoading = false
                     }
                 },
                 onOpenSettings = onOpenAiSettings,
-                onCopy = onCopyText,
-                savedNote = if (aiIsSaved) savedAiNote(savedAnalysis) else null
+                onCopy = onCopyText
             )
         }
 
@@ -2072,7 +2061,6 @@ private fun ExploreScreen(
     val aiKey = "meta:$role"
     val savedAnalysis = remember(aiKey) { aiRecall(aiKey) }
     var aiResult by remember(aiKey) { mutableStateOf(savedAnalysis?.text) }
-    var aiIsSaved by remember(aiKey) { mutableStateOf(savedAnalysis != null) }
     var aiLoading by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }
     val aiProfile = localData.settings.currentAiProfile()
@@ -2154,7 +2142,6 @@ private fun ExploreScreen(
                             runCatching { aiClient.analyzeMeta(aiProfile, roleLabel, list) }
                                 .onSuccess {
                                     aiResult = it
-                                    aiIsSaved = false
                                     aiRemember(aiKey, it, aiProfile.model)
                                 }
                                 .onFailure { aiError = it.message ?: "AI 版本分析失败" }
@@ -2162,8 +2149,7 @@ private fun ExploreScreen(
                         }
                     },
                     onOpenSettings = onOpenAiSettings,
-                    onCopy = onCopyText,
-                    savedNote = if (aiIsSaved) savedAiNote(savedAnalysis) else null
+                    onCopy = onCopyText
                 )
             }
         }

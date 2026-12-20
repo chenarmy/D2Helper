@@ -31,6 +31,41 @@ import com.d2pulse.app.ui.theme.LocalArco
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** 一条数据条：名称、数值、占本场最大值的比例、颜色 */
+private class Stat(val label: String, val value: String, val fraction: Float, val color: Color)
+
+/** 横条的刻度：各项数据在本场 10 人里的最大值（最大的人横条拉满） */
+private class MatchScale(players: List<MatchPlayerDetail>) {
+    val damage = players.maxOfOrNull { it.heroDamage }?.coerceAtLeast(1) ?: 1
+    val net = players.maxOfOrNull { it.netWorth }?.coerceAtLeast(1) ?: 1
+    val tower = players.maxOfOrNull { it.towerDamage }?.coerceAtLeast(1) ?: 1
+    val healing = players.maxOfOrNull { it.heroHealing }?.coerceAtLeast(1) ?: 1
+    val gpm = players.maxOfOrNull { it.gpm }?.coerceAtLeast(1) ?: 1
+    val xpm = players.maxOfOrNull { it.xpm }?.coerceAtLeast(1) ?: 1
+    val lastHits = players.maxOfOrNull { it.lastHits }?.coerceAtLeast(1) ?: 1
+    val wards = players.maxOfOrNull { it.obsPlaced + it.senPlaced }?.coerceAtLeast(1) ?: 1
+    val taken = players.mapNotNull { it.damageTaken }.maxOrNull()?.coerceAtLeast(1) ?: 1
+}
+
+/** 某项数据占本场最大值的比例（0~1） */
+private fun ratio(v: Int, max: Int): Float = v.coerceAtLeast(0).toFloat() / max.toFloat()
+
+private fun fmtK(v: Int): String = "${DotaMeta.fmt1(v / 1000.0)}k"
+
+/** 同英雄玩家里的数据百分位（OpenDota benchmarks） */
+private fun benchmarkParts(bench: Map<String, Int>): List<Pair<String, Int>> {
+    val labels = listOf("gold_per_min" to "GPM", "hero_damage_per_min" to "输出", "last_hits_per_min" to "补刀", "xp_per_min" to "XPM")
+    return labels.mapNotNull { (key, label) -> bench[key]?.let { label to it } }
+}
+
+private fun badgeTone(b: String): String = when (b) {
+    "MVP" -> "orange"
+    "魂" -> "purple"
+    "输出王" -> "red"
+    "承伤王" -> "green"
+    else -> "blue"
+}
+
 @Composable
 fun MatchDetailScreenV2(
     matchId: String,
@@ -52,17 +87,16 @@ fun MatchDetailScreenV2(
     // 没有缓存且加载失败时的错误文案；非空时页面显示失败态 + 重试，而不是一直转圈
     var loadError by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
-    // 这份数据的新鲜程度：是否正在显示缓存、刷新是否失败（顶部提示条用）
+    // 刷新失败、页面还在显示旧数据时的提示（顶部提示条用）
     val notices = rememberNoticeBoard()
     // 本地缓存命中时加载瞬间完成，转圈延迟出现，避免一闪而过
     val showLoading = rememberDelayedLoading(loading || detail == null)
     var viewTab by remember { mutableStateOf("overview") } // overview | combat | economy
 
-    // AI 复盘按对局保存在本机：再次打开同一场时直接显示上次的结果
+    // AI 复盘按对局保存在本机：再次打开同一场时直接显示上次的结果，想重来点"重新复盘"
     val aiKey = "match:$matchId"
     val savedAnalysis = remember(aiKey) { aiRecall(aiKey) }
     var aiResult by remember(aiKey) { mutableStateOf(savedAnalysis?.text) }
-    var aiIsSaved by remember(aiKey) { mutableStateOf(savedAnalysis != null) }
     var aiLoading by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }
     val aiProfile = localData.settings.currentAiProfile()
@@ -118,10 +152,7 @@ fun MatchDetailScreenV2(
     }
 
     val d = detail ?: return
-    val allPlayers = d.radiant + d.dire
-    val maxHeroDmg = allPlayers.maxOfOrNull { it.heroDamage }?.coerceAtLeast(1) ?: 1
-    val maxDmgTaken = allPlayers.mapNotNull { it.damageTaken }.maxOrNull()?.coerceAtLeast(1) ?: 1
-    val maxNetWorth = allPlayers.maxOfOrNull { it.netWorth }?.coerceAtLeast(1) ?: 1
+    val scale = MatchScale(d.radiant + d.dire)
 
     ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
@@ -131,7 +162,7 @@ fun MatchDetailScreenV2(
     ) {
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
 
-        // Scoreboard + Team Totals Comparison (MAX+ / 小黑盒 style)
+        // 比分 + 双方总量对比
         item {
             ArcoCard {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -155,30 +186,27 @@ fun MatchDetailScreenV2(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Match ID: ${d.matchId}（点击复制）· 点击公开玩家查档案",
+                        "Match ID ${d.matchId}",
                         fontSize = 11.sp,
                         color = arco.text3,
                         modifier = Modifier.clickable { onCopyText(d.matchId) }
                     )
 
                     Spacer(Modifier.height(10.dp))
-                    TeamCompareStrip("总经济", d.radiantNetWorth, d.direNetWorth)
+                    TeamCompareStrip("经济", d.radiantNetWorth, d.direNetWorth)
                     Spacer(Modifier.height(6.dp))
-                    TeamCompareStrip("总伤害", d.radiantHeroDamage, d.direHeroDamage)
+                    TeamCompareStrip("伤害", d.radiantHeroDamage, d.direHeroDamage)
                     Spacer(Modifier.height(6.dp))
-                    TeamCompareStrip("总推塔", d.radiantTowerDamage, d.direTowerDamage)
+                    TeamCompareStrip("推塔", d.radiantTowerDamage, d.direTowerDamage)
                 }
             }
         }
 
-        // BP 阵容：双方的选人与禁用
+        // BP 阵容：双方的选人与禁用（灰色带 ✕ 的是禁用）
         if (d.draft.isNotEmpty()) {
             item {
                 ArcoCard {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("BP 阵容", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
-                        Text("选人在前 · 灰色为禁用", fontSize = 11.sp, color = arco.text3)
-                    }
+                    Text("BP 阵容", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
                     Spacer(Modifier.height(8.dp))
                     DraftRow("天辉", d.draft.filter { it.radiant }, if (d.radiantWin) arco.green else arco.red)
                     Spacer(Modifier.height(6.dp))
@@ -187,10 +215,10 @@ fun MatchDetailScreenV2(
             }
         }
 
-        // AI Match Review Card
+        // AI 复盘
         item {
             AiAnalysisCard(
-                title = "AI 复盘本局战报",
+                title = "AI 复盘",
                 buttonText = "复盘本局",
                 modelBadge = aiProfile.model,
                 result = aiResult,
@@ -204,7 +232,6 @@ fun MatchDetailScreenV2(
                         runCatching { aiClient.analyzeMatch(aiProfile, d) }
                             .onSuccess {
                                 aiResult = it
-                                aiIsSaved = false
                                 aiRemember(aiKey, it, aiProfile.model)
                             }
                             .onFailure { aiError = it.message ?: "AI 复盘失败" }
@@ -213,19 +240,15 @@ fun MatchDetailScreenV2(
                 },
                 onOpenSettings = onOpenAiSettings,
                 onCopy = onCopyText,
-                savedNote = if (aiIsSaved) savedAiNote(savedAnalysis) else null
+                rerunLabel = "重新复盘"
             )
         }
 
-        // Data Dimension Switcher (MAX+ / 小黑盒 style)
+        // 数据维度切换
         item {
             ArcoCard(padding = 8.dp) {
                 ArcoSegmented(
-                    options = listOf(
-                        "overview" to "综合与出装",
-                        "combat" to "输出与承伤",
-                        "economy" to "经济与补刀"
-                    ),
+                    options = listOf("overview" to "出装", "combat" to "输出", "economy" to "经济"),
                     selectedKey = viewTab,
                     onSelect = { viewTab = it }
                 )
@@ -239,9 +262,7 @@ fun MatchDetailScreenV2(
                 isRadiant = true,
                 players = d.radiant,
                 viewTab = viewTab,
-                maxHeroDmg = maxHeroDmg,
-                maxDmgTaken = maxDmgTaken,
-                maxNetWorth = maxNetWorth,
+                scale = scale,
                 localData = localData,
                 primaryPeers = primaryPeers,
                 onOpenPlayer = onOpenPlayer,
@@ -256,9 +277,7 @@ fun MatchDetailScreenV2(
                 isRadiant = false,
                 players = d.dire,
                 viewTab = viewTab,
-                maxHeroDmg = maxHeroDmg,
-                maxDmgTaken = maxDmgTaken,
-                maxNetWorth = maxNetWorth,
+                scale = scale,
                 localData = localData,
                 primaryPeers = primaryPeers,
                 onOpenPlayer = onOpenPlayer,
@@ -286,8 +305,8 @@ private fun TeamCompareStrip(label: String, rad: Int, dire: Int) {
 /** BP 里一方的英雄：选人一排，禁用一排（灰色 + 红色 ✕） */
 @Composable
 private fun DraftRow(side: String, entries: List<DraftEntry>, color: Color) {
-    val arco = LocalArco.current
     if (entries.isEmpty()) return
+    val arco = LocalArco.current
     val picks = entries.filter { it.isPick }
     val bans = entries.filter { !it.isPick }
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -300,7 +319,6 @@ private fun DraftRow(side: String, entries: List<DraftEntry>, color: Color) {
             }
             if (bans.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("禁用", fontSize = 10.sp, color = arco.text3)
                     bans.forEach { entry ->
                         Box {
                             HeroTile(entry.heroShort, entry.heroColorHex, entry.heroIconUrl, Modifier.alpha(0.4f))
@@ -339,22 +357,76 @@ private fun RelationTags(accountId: String?, localData: LocalStoreData, primaryP
     }
 }
 
-/** 同英雄玩家里的数据百分位（OpenDota benchmarks）：高于 80% 的标蓝 */
+/** 两列的数据条 */
 @Composable
-private fun BenchmarkLine(bench: Map<String, Int>) {
+private fun StatGrid(stats: List<Stat>) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        stats.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { s -> StatBar(s.label, s.value, s.fraction, s.color, Modifier.weight(1f)) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** "输出"页签的数据条。OpenDota 对新对局不再提供承伤数据：没有就不显示这一项 */
+@Composable
+private fun combatStats(p: MatchPlayerDetail, scale: MatchScale): List<Stat> {
     val arco = LocalArco.current
-    val labels = listOf("gold_per_min" to "GPM", "hero_damage_per_min" to "输出", "last_hits_per_min" to "补刀", "xp_per_min" to "XPM")
-    val parts = labels.mapNotNull { (key, label) -> bench[key]?.let { label to it } }
-    if (parts.isEmpty()) return
-    Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("同英雄百分位", fontSize = 10.sp, color = arco.text3)
-        parts.forEach { (label, value) ->
-            Text(
-                "$label $value%",
-                fontSize = 10.sp,
-                fontWeight = if (value >= 80) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (value >= 80) arco.blue else arco.text3
-            )
+    val stats = ArrayList<Stat>()
+    stats.add(Stat("伤害输出", fmtK(p.heroDamage), ratio(p.heroDamage, scale.damage), arco.red))
+    stats.add(Stat("推塔", fmtK(p.towerDamage), ratio(p.towerDamage, scale.tower), arco.green))
+    stats.add(Stat("治疗", fmtK(p.heroHealing), ratio(p.heroHealing, scale.healing), arco.green))
+    stats.add(Stat("真假眼", "${p.senPlaced}/${p.obsPlaced}", ratio(p.obsPlaced + p.senPlaced, scale.wards), arco.purple))
+    p.damageTaken?.let { stats.add(Stat("承受伤害", fmtK(it), ratio(it, scale.taken), arco.orange)) }
+    return stats
+}
+
+/** "经济"页签的数据条 */
+@Composable
+private fun economyStats(p: MatchPlayerDetail, scale: MatchScale): List<Stat> {
+    val arco = LocalArco.current
+    return listOf(
+        Stat("经济", fmtK(p.netWorth), ratio(p.netWorth, scale.net), arco.orange),
+        Stat("GPM", "${p.gpm}", ratio(p.gpm, scale.gpm), arco.orange),
+        Stat("XPM", "${p.xpm}", ratio(p.xpm, scale.xpm), arco.blue),
+        Stat("正反补", "${p.lastHits}/${p.denies}", ratio(p.lastHits, scale.lastHits), arco.text2)
+    )
+}
+
+/** 一位玩家的头部：英雄、名字和标记、段位和关系、KDA */
+@Composable
+private fun PlayerHeader(p: MatchPlayerDetail, localData: LocalStoreData, primaryPeers: List<PeerStatItem>) {
+    val arco = LocalArco.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            HeroTile(p.heroShort, p.heroColorHex, p.heroIconUrl)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        p.name,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (p.isPublic) arco.text1 else arco.text3,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (!p.isPublic) ArcoTag("匿名", "gray")
+                    p.badges.forEach { b -> ArcoTag(b, badgeTone(b)) }
+                }
+                // 段位、开黑分组、与我的关系：看战报时一眼认出熟人
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (p.rankShort.isNotBlank()) ArcoTag(p.rankShort, "gray")
+                    if (p.partySize > 1) ArcoTag("开黑 ${p.partySize}", "orange")
+                    RelationTags(p.accountId, localData, primaryPeers)
+                }
+            }
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text("${p.kills}/${p.deaths}/${p.assists}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.text1)
+            Text("Lv.${p.level}", fontSize = 10.sp, color = arco.text3)
         }
     }
 }
@@ -366,9 +438,7 @@ private fun TeamDetailCardV2(
     isRadiant: Boolean,
     players: List<MatchPlayerDetail>,
     viewTab: String,
-    maxHeroDmg: Int,
-    maxDmgTaken: Int,
-    maxNetWorth: Int,
+    scale: MatchScale,
     localData: LocalStoreData,
     primaryPeers: List<PeerStatItem>,
     onOpenPlayer: (String) -> Unit,
@@ -389,6 +459,7 @@ private fun TeamDetailCardV2(
         }
         Spacer(Modifier.height(6.dp))
         players.forEach { p ->
+            // 整块可以点：公开玩家进入主页
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -396,124 +467,31 @@ private fun TeamDetailCardV2(
                         if (p.isPublic && p.accountId != null) onOpenPlayer(p.accountId)
                         else onToast("该玩家未公开比赛数据")
                     }
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = 6.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
-                        HeroTile(p.heroShort, p.heroColorHex, p.heroIconUrl)
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    p.name,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (p.isPublic) arco.text1 else arco.text3,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                p.badges.forEach { b ->
-                                    val tone = when (b) {
-                                        "MVP" -> "orange"
-                                        "魂" -> "purple"
-                                        "输出王" -> "red"
-                                        "承伤王" -> "green"
-                                        else -> "blue"
-                                    }
-                                    ArcoTag(b, tone)
-                                }
-                            }
-                            // 段位、开黑分组、与我的关系：看战报时一眼认出熟人
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (p.rankShort.isNotBlank()) ArcoTag(p.rankShort, "gray")
-                                if (p.partySize > 1) ArcoTag("开黑 ${p.partySize}", "orange")
-                                RelationTags(p.accountId, localData, primaryPeers)
-                            }
-                            Text(
-                                "Lv.${p.level} · 参战 ${DotaMeta.fmtPct(p.killParticipation)} · 伤占 ${DotaMeta.fmtPct(p.dmgSharePct)}",
-                                fontSize = 10.sp,
-                                color = arco.text3
-                            )
-                        }
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("${p.kills}/${p.deaths}/${p.assists}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.text1)
-                        Text(
-                            if (p.isPublic) "查档案 ›" else "匿名",
-                            fontSize = 10.sp,
-                            color = if (p.isPublic) arco.blue else arco.text3
-                        )
-                    }
-                }
-
+                PlayerHeader(p, localData, primaryPeers)
                 Spacer(Modifier.height(6.dp))
 
+                // 数据都用横条 / 柱状图表示，不写成行的文字
                 when (viewTab) {
                     "overview" -> {
-                        // 身上的装备 + 背包 / 中立物品（另起一行）
-                        ItemBuildRow(items = p.items, backpack = p.backpack, neutral = p.neutralItem)
-                        Spacer(Modifier.height(4.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            // OpenDota 对新对局已经不提供承伤数据：如实说明，而不是显示"未解析"
-                            val takenText = p.damageTaken?.let { "${DotaMeta.fmt1(it / 1000.0)}k" } ?: "暂无"
-                            Text("输出 ${DotaMeta.fmt1(p.heroDamage / 1000.0)}k · 承伤 $takenText", fontSize = 10.sp, color = arco.text3)
-                            Text("经济 ${DotaMeta.fmt1(p.netWorth / 1000.0)}k · 补刀 ${p.lastHits}/${p.denies}", fontSize = 10.sp, color = arco.text3)
+                        ItemBuildRow(items = p.items, backpack = p.backpack, neutral = p.neutralItem, onItemTap = onToast)
+                        Spacer(Modifier.height(6.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StatBar("输出", fmtK(p.heroDamage), ratio(p.heroDamage, scale.damage), arco.red, Modifier.weight(1f))
+                            StatBar("经济", fmtK(p.netWorth), ratio(p.netWorth, scale.net), arco.orange, Modifier.weight(1f))
+                            StatBar("参战", DotaMeta.fmtPct(p.killParticipation), (p.killParticipation / 100.0).toFloat(), arco.blue, Modifier.weight(1f))
                         }
-                        BenchmarkLine(p.benchmarks)
-                    }
-
-                    "combat" -> {
-                        // Hero Damage bar
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("伤害输出 ${DotaMeta.fmt1(p.heroDamage / 1000.0)}k (${DotaMeta.fmtPct(p.dmgSharePct)})", fontSize = 11.sp, color = arco.text2)
-                            Text("推塔 ${DotaMeta.fmt1(p.towerDamage / 1000.0)}k · 治疗 ${DotaMeta.fmt1(p.heroHealing / 1000.0)}k", fontSize = 10.sp, color = arco.text3)
-                        }
-                        Spacer(Modifier.height(3.dp))
-                        LinearProgressIndicator(
-                            progress = { p.heroDamage.toFloat() / maxHeroDmg.toFloat() },
-                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
-                            color = arco.red,
-                            trackColor = arco.fill2
-                        )
-                        Spacer(Modifier.height(5.dp))
-                        // Damage Taken bar
-                        val takenVal = p.damageTaken
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(
-                                takenVal?.let { "承受伤害 ${DotaMeta.fmt1(it / 1000.0)}k" } ?: "承受伤害 暂无（OpenDota 未提供）",
-                                fontSize = 11.sp,
-                                color = arco.text2
-                            )
-                            Text("真/假眼 ${p.senPlaced}/${p.obsPlaced}", fontSize = 10.sp, color = arco.text3)
-                        }
-                        if (takenVal != null) {
-                            Spacer(Modifier.height(3.dp))
-                            LinearProgressIndicator(
-                                progress = { takenVal.toFloat() / maxDmgTaken.toFloat() },
-                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
-                                color = arco.green,
-                                trackColor = arco.fill2
-                            )
+                        val bench = benchmarkParts(p.benchmarks)
+                        if (bench.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            PercentileChart(bench)
                         }
                     }
 
-                    else -> {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("总经济 ${DotaMeta.fmt1(p.netWorth / 1000.0)}k · GPM ${p.gpm} · XPM ${p.xpm}", fontSize = 11.sp, color = arco.text2)
-                            Text("正/反补 ${p.lastHits}/${p.denies}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        LinearProgressIndicator(
-                            progress = { p.netWorth.toFloat() / maxNetWorth.toFloat() },
-                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
-                            color = arco.orange,
-                            trackColor = arco.fill2
-                        )
-                    }
+                    "combat" -> StatGrid(combatStats(p, scale))
+
+                    else -> StatGrid(economyStats(p, scale))
                 }
             }
             HorizontalDivider(color = arco.border, thickness = 0.5.dp)
