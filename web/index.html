@@ -1492,7 +1492,7 @@ function renderHome() {
                 <span class="a-tag ${a.isPrimary?'a-tag-blue':'a-tag-gray'}">${escapeHtml(a.alias)}</span>
               </div>
               <div style="font-size:11px;color:var(--text-3);margin-top:2px;">
-                ${escapeHtml(a.rankShort)} · ${a.displayMmr ?? '--'} 分 · ID ${a.accountId}
+                ${escapeHtml(a.rankShort)} · ${a.displayMmr != null ? `≈${a.displayMmr} 分` : '--'} · ID ${a.accountId}
               </div>
             </div>
           </div>
@@ -1801,9 +1801,9 @@ function renderPlayer() {
       tabBody = `<div style="text-align:center;padding:20px;font-size:12px;color:var(--text-3);line-height:1.7;">暂无可用的段位走势数据。<br/>OpenDota 只为部分玩家保留段位历史，近期也没有足够的天梯对局用来估算。</div>`;
     } else {
       const pts = t.points;
-      const last = pts[pts.length - 1];
-      const mmrs = pts.map((p) => p.mmr || p.estimatedMmr || 0).filter(Boolean);
       const best = pts.reduce((a, b) => ((b.mmr || b.estimatedMmr || 0) > (a.mmr || a.estimatedMmr || 0) ? b : a));
+      // 只有 OpenDota 真的记录到实际天梯分的点（老数据）才需要说明
+      const hasRealMmr = pts.some((p) => Number(p.mmr) > 0);
       tabBody = `
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
           <span style="font-size:12px;color:var(--text-2);">${t.source === 'history' ? '段位变化历史' : '按对局平均段位估算'}</span>
@@ -1813,12 +1813,12 @@ function renderPlayer() {
           <canvas id="rankTrendCanvas" width="320" height="200" style="width:320px;height:200px;"></canvas>
         </div>
         <div class="stat-grid-3" style="margin-top:6px;">
-          <div><div class="stat-lbl">当前段位</div><div class="stat-val" style="font-size:14px;color:var(--arcoblue-6);">${escapeHtml(last.rankShort)}</div></div>
-          <div><div class="stat-lbl">参考分</div><div class="stat-val" style="font-size:14px;">${last.mmr || last.estimatedMmr || '--'}</div></div>
+          <div><div class="stat-lbl">当前段位</div><div class="stat-val" style="font-size:14px;color:var(--arcoblue-6);">${escapeHtml(p.rankShort)}</div></div>
+          <div title="${escapeHtml(mmrHint(p))}"><div class="stat-lbl">天梯分</div><div class="stat-val" style="font-size:14px;">${p.displayMmr != null ? `≈${p.displayMmr}` : '--'}</div></div>
           <div><div class="stat-lbl">期间最高</div><div class="stat-val" style="font-size:14px;color:var(--green-6);">${escapeHtml(best.rankShort)}</div></div>
         </div>
         <div style="font-size:11px;color:var(--text-3);margin-top:8px;line-height:1.6;">
-          参考分按段位估算，不是天梯分数${t.source === 'matches' ? '；每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）' : (mmrs.length ? '；带分数的点为 OpenDota 记录到的实际天梯分' : '')}。
+          走势按段位估算，不是天梯分数${t.source === 'matches' ? '；每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）' : (hasRealMmr ? '；带分数的点为 OpenDota 记录到的实际天梯分' : '')}。
         </div>`;
     }
   } else if (state.playerSubTab === 'radar') {
@@ -1942,9 +1942,9 @@ function renderPlayer() {
       </div>
 
       <div class="stat-grid-4">
-        <div onclick="${mine ? `openMmrDrawer('${d.accountId}', ${p.displayMmr || 0})` : ''}" style="${mine?'cursor:pointer;':''}">
-          <div class="stat-lbl">天梯分 ${mine?'✎':''}</div>
-          <div class="stat-val" style="color:var(--arcoblue-6);">${p.displayMmr ?? '--'}</div>
+        <div title="${escapeHtml(mmrHint(p))}">
+          <div class="stat-lbl">天梯分</div>
+          <div class="stat-val" style="color:var(--arcoblue-6);">${p.displayMmr != null ? `≈${p.displayMmr}` : '--'}</div>
         </div>
         <div><div class="stat-lbl">场次</div><div class="stat-val">${d.stats.total}</div></div>
         <div><div class="stat-lbl">胜率</div><div class="stat-val" style="color:${d.stats.winRate>=50?'var(--green-6)':'var(--red-6)'};">${fmtPct(d.stats.winRate)}</div></div>
@@ -1959,7 +1959,6 @@ function renderPlayer() {
 
       <div style="display:flex;gap:8px;margin-top:10px;">
         ${mine ? `
-          <button class="a-btn a-btn-outline" style="flex:1;" onclick="openMmrDrawer('${d.accountId}', ${p.displayMmr || 0})">更新手动天梯分</button>
           <button class="a-btn a-btn-outline" style="flex:1;" onclick="openBindDrawer()">＋ 再绑一个小号</button>
         ` : `
           <button class="a-btn ${block?'a-btn-danger-soft':'a-btn-outline'}" style="flex:1;" onclick="toggleBlacklist('${d.accountId}','${escapeHtml(p.personaName)}')">${block?'已在黑名单':'加入黑名单'}</button>
@@ -2481,21 +2480,15 @@ async function unbindAccount(accountId) {
   loadDashboardData();
 }
 
-function openMmrDrawer(accountId, cur) {
-  openDrawer(`
-    <h3 style="margin:0 0 4px;font-size:15px;">手动记录天梯分</h3>
-    <label class="f-lbl">当前 MMR</label>
-    <input id="dMmrVal" type="number" class="a-input" value="${cur || ''}" placeholder="如：5325"/>
-    <button class="a-btn a-btn-primary a-btn-block" style="margin-top:14px;" onclick="submitMmr('${accountId}')">保存</button>
-  `);
-}
-async function submitMmr(accountId) {
-  const manualMmr = parseInt(document.getElementById('dMmrVal').value, 10);
-  if (!manualMmr) return showMessage('请输入有效数字');
-  await api(`/api/accounts/${accountId}`, { method: 'PATCH', body: JSON.stringify({ manualMmr }) });
-  closeDrawer();
-  showMessage(`天梯分已更新为 ${manualMmr}`);
-  loadPlayerOverview(accountId, state.playerMode);
+// 天梯分是自动估算的（OpenDota 不提供真实天梯分）：页面上只显示 ≈ 数值，依据写在悬停提示里
+function mmrHint(p) {
+  if (!p || p.displayMmr == null) return '还没有段位，无法估算天梯分';
+  const by = {
+    leaderboard: '按排行榜名次估算',
+    matches: `按段位估算，参考最近 ${p.mmrSample} 场天梯对局的平均段位`,
+    rank: '按段位估算，每颗星对应 154 分'
+  };
+  return `天梯分约 ${p.displayMmr}：${by[p.mmrSource] || '按段位估算'}。不是游戏内的精确分数`;
 }
 
 async function toggleFriend(accountId, name) {
@@ -2728,7 +2721,7 @@ function runAiWeekly() {
   const filtered = state.homeFilter === 'all' ? state.accounts : state.accounts.filter(a => a.accountId === state.homeFilter);
   const summary = filtered.map(a => {
     const t = (a.weekWin || 0) + (a.weekLose || 0);
-    return `- ${a.personaName}(${a.alias}, ${a.rankShort}, 参考分 ${a.displayMmr ?? '--'}): 本周 ${a.weekWin}胜${a.weekLose}负 (胜率 ${fmtPct(calcPct(a.weekWin, t))})`;
+    return `- ${a.personaName}(${a.alias}, ${a.rankShort}, 估算天梯分约 ${a.displayMmr ?? '--'}): 本周 ${a.weekWin}胜${a.weekLose}负 (胜率 ${fmtPct(calcPct(a.weekWin, t))})`;
   }).join('\n');
   callAi('weekly', '你是资深 Dota 2 冠绝教练，语言精炼直接，用中文输出不超过 220 字。',
     `本周已绑定账号战绩：\n${summary}\n\n请给出：1）本周状态定性；2）连胜连败心态建议；3）下阶段上分行动建议（2条）。`);
@@ -2740,7 +2733,7 @@ async function runAiPlayer(accountId) {
   const recentStr = (d.matches || []).slice(0, 10).map(m => `${m.heroName}(${m.win ? '胜' : '负'} ${m.kills}/${m.deaths}/${m.assists}, ${m.party})`).join('；');
   const heroStr = (state.heroesData || []).slice(0, 6).map(h => `${h.name}(${h.games}场 ${fmtPct(h.winRate)})`).join('，') || '未展开';
   const radarStr = state.radarData ? state.radarData.labels.map((l, i) => `${l} ${fmt1(state.radarData.values[i])}`).join('，') : '未展开';
-  const prompt = `玩家：${d.profile.personaName}（ID ${d.accountId}），段位 ${d.profile.rankName}，分数 ${d.profile.displayMmr ?? '未知'}\n模式：${d.modeLabel}，场次 ${d.stats.total}，胜率 ${fmtPct(d.stats.winRate)}\n近20场：${d.evaluation.wins}胜${d.evaluation.losses}负，KDA ${d.evaluation.kda}，评分 ${fmt1(d.evaluation.rating)}/5\n六维：${radarStr}\n常用英雄：${heroStr}\n最近10局：${recentStr}\n\n请给出：1）打法画像与亮点；2）主要短板；3）针对性上分建议。`;
+  const prompt = `玩家：${d.profile.personaName}（ID ${d.accountId}），段位 ${d.profile.rankName}，估算天梯分约 ${d.profile.displayMmr ?? '未知'}\n模式：${d.modeLabel}，场次 ${d.stats.total}，胜率 ${fmtPct(d.stats.winRate)}\n近20场：${d.evaluation.wins}胜${d.evaluation.losses}负，KDA ${d.evaluation.kda}，评分 ${fmt1(d.evaluation.rating)}/5\n六维：${radarStr}\n常用英雄：${heroStr}\n最近10局：${recentStr}\n\n请给出：1）打法画像与亮点；2）主要短板；3）针对性上分建议。`;
   callAi(`player_${accountId}`, '你是资深 Dota 2 冠绝教练，用清晰分点中文复盘，不超过 280 字。', prompt);
 }
 
@@ -2972,8 +2965,10 @@ function drawRankTrend(data) {
     ctx.fillStyle = i === pts.length - 1 ? stroke : textMain; ctx.fill();
   });
 
-  // 首尾日期与末点数值
-  const day = (sec) => { const d = new Date(sec * 1000); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  // 首尾日期与末点数值；首尾不在同一年时带上年份（跨年时只写"12/7 → 11/27"看不出时间跨度）
+  const yearOf = (sec) => new Date(sec * 1000).getFullYear();
+  const crossYear = yearOf(pts[0].time) !== yearOf(pts[pts.length - 1].time);
+  const day = (sec) => { const d = new Date(sec * 1000); return `${crossYear ? `${String(d.getFullYear()).slice(2)}/` : ''}${d.getMonth() + 1}/${d.getDate()}`; };
   ctx.textBaseline = 'top'; ctx.fillStyle = textSub;
   ctx.textAlign = 'left'; ctx.fillText(day(pts[0].time), padL - 28, H - padB + 8);
   ctx.textAlign = 'right'; ctx.fillText(day(pts[pts.length - 1].time), W - padR, H - padB + 8);

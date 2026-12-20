@@ -93,11 +93,11 @@
           <view class="a-seg-item {{mode === 'league' ? 'active' : ''}}" data-mode="league" bindtap="onModeTap">联赛</view>
         </view>
 
-        <!-- 4-Stat KPI Strip -->
+        <!-- 4-Stat KPI Strip（天梯分是自动估算的，显示为 ≈ 数值） -->
         <view class="stat-grid-4">
-          <view bindtap="onEditMmr">
-            <view class="stat-lbl">天梯分 {{overview.relation.isBound ? '✎' : ''}}</view>
-            <view class="stat-val blue-text">{{overview.profile.displayMmr || '--'}}</view>
+          <view>
+            <view class="stat-lbl">天梯分</view>
+            <view class="stat-val blue-text">{{overview.profile.displayMmr != null ? '≈' + overview.profile.displayMmr : '--'}}</view>
           </view>
           <view>
             <view class="stat-lbl">场次</view>
@@ -119,17 +119,12 @@
           <text style="font-weight:700;">{{overview.peerWithMe.wins}}胜 {{overview.peerWithMe.losses}}负 ({{overview.peerWithMe.winRate}}%)</text>
         </view>
 
-        <!-- Secondary Actions -->
-        <view class="row-center" style="margin-top:18rpx;gap:14rpx;">
-          <block wx:if="{{overview.relation.isBound}}">
-            <view class="a-btn a-btn-outline" style="flex:1;" bindtap="onEditMmr">手动记录天梯分</view>
-          </block>
-          <block wx:else>
-            <view class="a-btn {{overview.relation.blacklist ? 'a-btn-danger-soft' : 'a-btn-outline'}}" style="flex:1;" bindtap="onToggleBlacklist">
-              {{overview.relation.blacklist ? '已在黑名单' : '加入黑名单'}}
-            </view>
-            <view class="a-btn a-btn-outline" style="flex:1;" bindtap="onBindCurrent">绑定为我的号</view>
-          </block>
+        <!-- Secondary Actions（已绑定的账号没有额外操作：天梯分是自动估算的，不再手动记录） -->
+        <view wx:if="{{!overview.relation.isBound}}" class="row-center" style="margin-top:18rpx;gap:14rpx;">
+          <view class="a-btn {{overview.relation.blacklist ? 'a-btn-danger-soft' : 'a-btn-outline'}}" style="flex:1;" bindtap="onToggleBlacklist">
+            {{overview.relation.blacklist ? '已在黑名单' : '加入黑名单'}}
+          </view>
+          <view class="a-btn a-btn-outline" style="flex:1;" bindtap="onBindCurrent">绑定为我的号</view>
         </view>
       </view>
 
@@ -289,11 +284,11 @@
             <view class="stat-grid-4" style="grid-template-columns:repeat(3,1fr);margin-top:16rpx;">
               <view>
                 <view class="stat-lbl">当前段位</view>
-                <view class="stat-val blue-text">{{trend.last.rankShort}}</view>
+                <view class="stat-val blue-text">{{overview.profile.rankShort}}</view>
               </view>
               <view>
-                <view class="stat-lbl">参考分</view>
-                <view class="stat-val">{{trend.last.mmr || trend.last.estimatedMmr || '--'}}</view>
+                <view class="stat-lbl">天梯分</view>
+                <view class="stat-val">{{overview.profile.displayMmr != null ? '≈' + overview.profile.displayMmr : '--'}}</view>
               </view>
               <view>
                 <view class="stat-lbl">期间最高</view>
@@ -301,7 +296,7 @@
               </view>
             </view>
             <view class="text-sub" style="margin-top:8rpx;line-height:1.6;">
-              参考分按段位估算，不是天梯分数{{trend.source === 'matches' ? '；每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）' : ''}}。
+              走势按段位估算，不是天梯分数{{trend.source === 'matches' ? '；每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）' : ''}}。
             </view>
           </block>
         </block>

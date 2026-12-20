@@ -6,6 +6,7 @@ import fastifyStatic from '@fastify/static';
 
 import {
   decodeRankTier,
+  estimateMmr,
   formatRelativeTime,
   getHeroMeta,
   HERO_CN_MAP,
@@ -148,18 +149,24 @@ app.get('/api/accounts', cacheAware(async (req) => {
       ]);
 
       const rank = decodeRankTier(profile?.rank_tier, profile?.leaderboard_rank);
+      // 天梯分自动估算：段位为准绳，最近 8 场天梯对局的平均段位修正（见 estimateMmr）
+      const mmr = estimateMmr(profile?.rank_tier, profile?.leaderboard_rank, Array.isArray(recentMatches) ? recentMatches.map((m) => m.average_rank) : []);
       const formattedRecent = Array.isArray(recentMatches)
         ? recentMatches.slice(0, 8).map(formatMatchSummary)
         : [];
+      // manualMmr 是旧版本"手动记录天梯分"留下的字段（数据保留，方便旧备份来回导入），不再下发给页面
+      const { manualMmr: _manual, mmrUpdatedAt: _mmrAt, ...accInfo } = acc;
 
       return {
-        ...acc,
+        ...accInfo,
         personaName: profile?.profile?.personaname || `玩家 ${acc.accountId}`,
         avatarUrl: profile?.profile?.avatarfull || profile?.profile?.avatarmedium || '',
         rankName: rank.rankName,
         rankShort: rank.rankShort,
         rankTag: rank.tag,
-        displayMmr: acc.manualMmr ?? rank.estimatedMmr,
+        displayMmr: mmr.mmr,
+        mmrSource: mmr.source,
+        mmrSample: mmr.sample,
         weekWin: Number(weekWl?.win) || 0,
         weekLose: Number(weekWl?.lose) || 0,
         recentOutcomes: formattedRecent.map(m => m.win)
@@ -311,6 +318,11 @@ app.get('/api/players/:accountId/overview', cacheAware(async (req, reply) => {
   const blacklist = getRelation(userId, accountId, 'BLACKLIST');
 
   const needPeerCheck = primaryAcc && primaryAcc.accountId !== accountId;
+  // 天梯分的自动估算要用天梯对局：天梯页签直接用页面的对局列表，其他模式另外取最近 20 场天梯对局
+  // （和天梯页签同一个请求，有缓存；失败就只按段位估算）
+  const rankedForMmr = modeKey === 'ranked'
+    ? Promise.resolve(null)
+    : safe(fetchPlayerMatches(accountId, { ...MODE_QUERY_MAP.ranked.params, limit: 20 }), null);
 
   // OpenDota 对不存在的账号返回 404：当作"查不到资料"（hasProfile=false）交给前端区分展示，其他错误照常抛出
   const fetchProfileOrNotFound = () => fetchPlayerProfile(accountId).catch((err) => {
@@ -318,7 +330,7 @@ app.get('/api/players/:accountId/overview', cacheAware(async (req, reply) => {
     throw err;
   });
 
-  const [profile, modeWl, allWl, matchesRaw, peerWl] = await Promise.all([
+  const [profile, modeWl, allWl, matchesRaw, peerWl, extraRanked] = await Promise.all([
     fetchProfileOrNotFound(),
     safe(fetchPlayerWL(accountId, modeCfg.params), { win: 0, lose: 0 }),
     safe(fetchPlayerWL(accountId, {}), { win: 0, lose: 0 }),
@@ -328,10 +340,18 @@ app.get('/api/players/:accountId/overview', cacheAware(async (req, reply) => {
     }),
     needPeerCheck
       ? safe(fetchPlayerWL(primaryAcc.accountId, { included_account_id: accountId }), null)
-      : Promise.resolve(null)
+      : Promise.resolve(null),
+    rankedForMmr
   ]);
 
   const rank = decodeRankTier(profile?.rank_tier, profile?.leaderboard_rank);
+  // 天梯分自动估算（见 estimateMmr）：段位为准绳，最近天梯对局的平均段位修正
+  const rankedForEstimate = modeKey === 'ranked' ? matchesRaw : extraRanked;
+  const mmr = estimateMmr(
+    profile?.rank_tier,
+    profile?.leaderboard_rank,
+    Array.isArray(rankedForEstimate) ? rankedForEstimate.map((m) => m.average_rank) : []
+  );
   const hasProfile = Boolean(profile?.profile?.account_id);
   const totalAll = (Number(allWl?.win) || 0) + (Number(allWl?.lose) || 0);
   const modeWin = Number(modeWl?.win) || 0;
@@ -379,9 +399,11 @@ app.get('/api/players/:accountId/overview', cacheAware(async (req, reply) => {
       rankTag: rank.tag,
       rankTier: profile?.rank_tier || null,
       leaderboardRank: profile?.leaderboard_rank || null,
-      manualMmr: bound?.manualMmr ?? null,
       estimatedMmr: rank.estimatedMmr,
-      displayMmr: bound?.manualMmr ?? rank.estimatedMmr
+      // 天梯分是自动估算的：source = leaderboard / matches（用最近天梯对局修正）/ rank（只有段位）/ none（未定级）
+      displayMmr: mmr.mmr,
+      mmrSource: mmr.source,
+      mmrSample: mmr.sample
     },
     stats: {
       total: modeTotal,

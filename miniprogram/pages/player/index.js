@@ -417,10 +417,12 @@ Page({
         ctx.fill();
       });
 
-      // 首尾日期与末点数值
+      // 首尾日期与末点数值；首尾不在同一年时带上年份（跨年时只写"12/7 → 11/27"看不出时间跨度）
+      const yearOf = (sec) => new Date(sec * 1000).getFullYear();
+      const crossYear = yearOf(pts[0].time) !== yearOf(pts[pts.length - 1].time);
       const day = (sec) => {
         const d = new Date(sec * 1000);
-        return `${d.getMonth() + 1}/${d.getDate()}`;
+        return `${crossYear ? `${String(d.getFullYear()).slice(2)}/` : ''}${d.getMonth() + 1}/${d.getDate()}`;
       };
       ctx.textBaseline = 'top';
       ctx.fillStyle = textSub;
@@ -569,22 +571,6 @@ Page({
       this.setData({ peersLoading: false });
     }
     if (token === this._peersReq) this.syncStale();
-  },
-
-  onEditMmr() {
-    if (!this.data.overview || !this.data.overview.relation.isBound) return;
-    wx.showModal({
-      title: '更新手动天梯分',
-      editable: true,
-      placeholderText: '输入当前 MMR（如 5325）',
-      success: async (res) => {
-        const mmr = parseInt(res.content, 10);
-        if (!res.confirm || !mmr) return;
-        await api.patch(`/api/accounts/${this.data.accountId}`, { manualMmr: mmr });
-        wx.showToast({ title: '已保存', icon: 'success' });
-        this.loadOverview();
-      }
-    });
   },
 
   async onToggleFriend() {

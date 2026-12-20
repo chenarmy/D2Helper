@@ -1,4 +1,4 @@
-import { decodeRankTier, formatDuration, formatRelativeTime, getHeroMeta } from '../constants/dotaMeta.js';
+import { decodeRankTier, formatDuration, formatRelativeTime, getHeroMeta, mmrOfTier } from '../constants/dotaMeta.js';
 import { getItemIdByName, getItemMeta } from '../constants/itemTable.js';
 
 function clamp(v, min, max) {
@@ -166,11 +166,13 @@ export function isRecentMatch(raw) {
 
 // ---- 段位 / 参考分走势 ----
 // OpenDota 不提供真实天梯分，只有下面两种来源；每个点：{ time, rankTier, rankShort, estimatedMmr[, mmr] }
+// tierNumber 可以带小数（对局平均段位）：rankTier 取整，estimatedMmr 按小数部分在星内取位置（见 mmrOfTier）
 
-function makeRankPoint(rankTier, timeSec) {
-  if (!Number.isFinite(rankTier) || rankTier < 10 || !timeSec) return null;
+function makeRankPoint(tierNumber, timeSec) {
+  if (!Number.isFinite(tierNumber) || tierNumber < 10 || tierNumber >= 100 || !timeSec) return null;
+  const rankTier = Math.round(tierNumber);
   const rank = decodeRankTier(rankTier);
-  return { time: timeSec, rankTier, rankShort: rank.rankShort, estimatedMmr: rank.estimatedMmr };
+  return { time: timeSec, rankTier, rankShort: rank.rankShort, estimatedMmr: mmrOfTier(tierNumber) };
 }
 
 /** 来源 1：/players/{id}/ratings 的段位变化历史（只有部分玩家有）。老数据里带真实天梯分时一并保留 */
@@ -189,7 +191,7 @@ export function rankPointsFromRatings(history) {
 
 /**
  * 来源 2：天梯对局列表里的 average_rank（对局平均段位）。匹配按分数排队，平均段位接近玩家当时的段位。
- * 同一天的多场取平均，时间记当天最早的一场。
+ * 同一天的多场取平均（保留小数：一天里打了多场时，平均值能反映出在这颗星里的位置），时间记当天最早的一场。
  * 注意：对局详情里玩家的 rank_tier 是"当前"段位而不是当时的快照，不能用来还原历史。
  */
 export function rankPointsFromMatches(recent) {
@@ -203,7 +205,7 @@ export function rankPointsFromMatches(recent) {
     byDay.set(day, cur ? { sum: cur.sum + tier, n: cur.n + 1, time: Math.min(cur.time, timeSec) } : { sum: tier, n: 1, time: timeSec });
   }
   return [...byDay.values()]
-    .map((d) => makeRankPoint(Math.round(d.sum / d.n), d.time))
+    .map((d) => makeRankPoint(d.sum / d.n, d.time))
     .filter(Boolean)
     .sort((a, b) => a.time - b.time);
 }

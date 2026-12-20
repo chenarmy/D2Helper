@@ -216,6 +216,61 @@ export function decodeRankTier(rankTier, leaderboardRank = null) {
   };
 }
 
+// ---- 天梯分的自动估算 ----
+// OpenDota 不再提供真实天梯分。段位只能把分数限定在一颗星的范围内（每颗星 154 分）；
+// 天梯对局的 average_rank 是 10 名玩家段位编号的平均值（取整），匹配按分数排队，可以用它估计在这颗星里的位置。
+
+/** 一颗星对应的分数范围 */
+export const MMR_STAR_SPAN = 154;
+/** 参考最近多少场天梯对局 */
+export const MMR_SAMPLE_SIZE = 10;
+/** 越近的场权重越大：每 5 场权重减半，段位刚变化时估算能更快跟上 */
+export const MMR_HALF_LIFE = 5;
+
+/**
+ * 一个（可以带小数的）段位编号对应的参考分：整数编号就是 decodeRankTier 的星中点，小数部分按比例在星内移动。
+ * 冠绝（Immortal）没有星的划分，不做小数修正。
+ */
+export function mmrOfTier(tierNumber) {
+  const t = Number(tierNumber);
+  // 段位编号最大是 80 多（冠绝），超出这个范围的数不可能是段位
+  if (!Number.isFinite(t) || t < 10 || t >= 100) return null;
+  const whole = Math.floor(t);
+  const base = decodeRankTier(whole);
+  if (base.estimatedMmr == null) return null;
+  if (Math.floor(whole / 10) >= 8) return base.estimatedMmr;
+  return Math.round(base.estimatedMmr + (t - whole) * MMR_STAR_SPAN);
+}
+
+/**
+ * 天梯分自动估算。rankedAvgRanks：最近的天梯对局（越近越靠前）的 average_rank。
+ * 返回 { mmr, source, sample }：
+ *   leaderboard = 冠绝且有排行榜名次；matches = 段位 + 最近天梯对局修正；rank = 只有段位（取星中点）；none = 未定级
+ */
+export function estimateMmr(rankTier, leaderboardRank = null, rankedAvgRanks = []) {
+  const tier = Math.floor(Number(rankTier) || 0);
+  const base = decodeRankTier(tier, leaderboardRank);
+  if (base.estimatedMmr == null) return { mmr: null, source: 'none', sample: 0 };
+  if (Math.floor(tier / 10) === 8) {
+    return { mmr: base.estimatedMmr, source: leaderboardRank ? 'leaderboard' : 'rank', sample: 0 };
+  }
+  const samples = (Array.isArray(rankedAvgRanks) ? rankedAvgRanks : [])
+    .map((v) => Number(v))
+    .filter((v) => Number.isFinite(v) && v >= 10)
+    .slice(0, MMR_SAMPLE_SIZE);
+  if (!samples.length) return { mmr: base.estimatedMmr, source: 'rank', sample: 0 };
+  let weightSum = 0;
+  let weighted = 0;
+  samples.forEach((v, k) => {
+    const w = 0.5 ** (k / MMR_HALF_LIFE);
+    weightSum += w;
+    weighted += v * w;
+  });
+  // 对局平均段位等于本颗星（比如 74）时取星的中点；每高出 0.1 星上移约 15 分。限制在本颗星内
+  const shift = Math.max(-0.45, Math.min(0.5, weighted / weightSum - tier)) * MMR_STAR_SPAN;
+  return { mmr: Math.round(base.estimatedMmr + shift), source: 'matches', sample: samples.length };
+}
+
 export const RANK_TABLE = [
   { name: '先锋 Herald', mmr: '0 ~ 770', tag: 'gray' },
   { name: '卫士 Guardian', mmr: '770 ~ 1540', tag: 'green' },

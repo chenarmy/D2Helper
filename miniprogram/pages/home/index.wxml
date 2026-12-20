@@ -94,7 +94,7 @@
                 <text class="bold-name">{{item.personaName}}</text>
                 <text class="a-tag {{item.isPrimary ? 'a-tag-blue' : 'a-tag-gray'}}">{{item.alias}}</text>
               </view>
-              <view class="text-sub">{{item.rankShort}} · {{item.displayMmr || '--'}} 分 · ID {{item.accountId}}</view>
+              <view class="text-sub">{{item.rankShort}} · {{item.displayMmr != null ? '≈' + item.displayMmr + ' 分' : '--'}} · ID {{item.accountId}}</view>
             </view>
           </view>
           <view style="text-align:right;">
