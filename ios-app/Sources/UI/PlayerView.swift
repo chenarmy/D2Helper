@@ -530,10 +530,10 @@ struct PlayerView: View {
                 let currentRank = overview?.rankShort ?? last.rankShort
                 let currentMmr = MmrEstimator.text(overview?.displayMmr)
                 HStack {
-                    Text(t.source == RankTrend.sourceHistory ? "段位变化历史" : "按对局平均段位估算")
+                    Text(t.source == RankTrend.sourceHistory ? "段位升降记录" : "按对局平均段位估算")
                         .font(.system(size: 12)).foregroundColor(theme.text2)
                     Spacer()
-                    ArcoTagView(text: "\(pts.count) 个记录点", tone: "gray", theme: theme)
+                    ArcoTagView(text: t.source == RankTrend.sourceHistory ? "\(t.changes) 次变化" : "\(pts.count) 个记录点", tone: "gray", theme: theme)
                 }
                 RankTrendChartView(points: pts, theme: theme)
                 HStack {
@@ -544,7 +544,9 @@ struct PlayerView: View {
                 .padding(.vertical, 10)
                 .background(theme.fill1)
                 .cornerRadius(8)
-                Text("走势按段位估算，不是天梯分数。" + (t.source == RankTrend.sourceMatches ? "每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）。" : ""))
+                Text("走势按段位估算，不是天梯分数。" + (t.source == RankTrend.sourceMatches
+                    ? "每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）。"
+                    : (pts.count > t.changes ? "每次升星 / 掉星记一个点；之后段位没变，所以是平线。" : "每次升星 / 掉星记一个点。")))
                     .font(.system(size: 11)).foregroundColor(theme.text3)
             } else if trendLoading {
                 HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 28)

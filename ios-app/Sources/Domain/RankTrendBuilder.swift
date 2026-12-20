@@ -9,7 +9,7 @@ struct RankTrendPoint {
     let mmr: Int?
 }
 
-/// 段位 / 参考分走势。source：history = 段位变化历史；matches = 按对局平均段位估算；none = 没有可用数据
+/// 段位 / 天梯分走势。source：history = 段位升降记录（每次变化一个点，可能补一个"段位未变"的末点）；matches = 按对局平均段位估算；none = 没有可用数据
 struct RankTrend {
     static let sourceHistory = "history"
     static let sourceMatches = "matches"
@@ -17,6 +17,8 @@ struct RankTrend {
 
     let source: String
     let points: [RankTrendPoint]
+    /// history 时 = 段位变化的次数（points 的最后一个可能是补的"段位未变"点）
+    var changes: Int = 0
 
     var hasData: Bool { points.count >= 2 }
 }
@@ -112,10 +114,23 @@ enum RankTrendBuilder {
         .sorted { $0.time < $1.time }
     }
 
-    /// 组合两种来源：至少 2 个点才画得出来
+    /// 段位变化历史只在升星 / 掉星时记一条。最近一次变化之后如果还在打天梯，补一个点（时间 = 最近一场天梯对局，段位不变），
+    /// 折线一直画到最近，而不是停在最后一次变化的那天。
+    static func withUnchangedTail(_ points: [RankTrendPoint], _ matches: [[String: Any]]?) -> [RankTrendPoint] {
+        guard let last = points.last else { return points }
+        var lastMatchTime: Int64 = 0
+        for o in matches ?? [] {
+            if let t = o["start_time"] as? NSNumber, t.int64Value > lastMatchTime { lastMatchTime = t.int64Value }
+        }
+        // 变化当天晚些时候还在打：不需要补点（图本来就算到了那天）
+        guard lastMatchTime >= last.time + daySec else { return points }
+        return points + [RankTrendPoint(time: lastMatchTime, rankTier: last.rankTier, rankShort: last.rankShort, estimatedMmr: last.estimatedMmr, mmr: last.mmr)]
+    }
+
+    /// 组合两种来源：至少 2 个点才画得出来。history 时 changes = 段位变化的次数（points 的最后一个可能是补的"段位未变"点）
     static func build(ratings: [[String: Any]]?, matches: [[String: Any]]?) -> RankTrend {
         let fromRatings = self.fromRatings(ratings)
-        if fromRatings.count >= minPoints { return RankTrend(source: RankTrend.sourceHistory, points: fromRatings) }
+        if fromRatings.count >= minPoints { return RankTrend(source: RankTrend.sourceHistory, points: withUnchangedTail(fromRatings, matches), changes: fromRatings.count) }
         let fromMatches = self.fromMatches(matches)
         if fromMatches.count >= minPoints { return RankTrend(source: RankTrend.sourceMatches, points: fromMatches) }
         return RankTrend(source: RankTrend.sourceNone, points: [])
