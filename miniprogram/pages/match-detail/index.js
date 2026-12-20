@@ -3,7 +3,16 @@ const api = require('../../utils/api');
 // 同英雄玩家里的数据百分位（OpenDota benchmarks）：[字段, 显示名]
 const BENCH_LABELS = [['gold_per_min', 'GPM'], ['hero_damage_per_min', '输出'], ['last_hits_per_min', '补刀'], ['xp_per_min', 'XPM']];
 
+// MVP 等标记的配色（与服务端的 badges 文字对应）
+const BADGE_CLS = { MVP: 'a-tag-orange', '魂': 'a-tag-purple', '输出王': 'a-tag-red', '承伤王': 'a-tag-green' };
+
 const normItem = (it) => ((it && typeof it === 'object') ? it : { name: String(it || ''), iconUrl: '' });
+
+const fmtK = (v) => {
+  const n = Number(v) || 0;
+  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+};
+const fmtPct = (v) => `${(Number(v) || 0).toFixed(1)}%`;
 
 Page({
   data: {
@@ -14,6 +23,8 @@ Page({
     detail: null,
     draftRadiant: [],
     draftDire: [],
+    // 数据页签：overview（出装）| combat（输出）| econ（经济）
+    viewTab: 'overview',
     // 大于 0 表示刷新失败、页面正在显示本地缓存（值 = 缓存时间）
     staleAt: 0,
     staleText: ''
@@ -35,12 +46,39 @@ Page({
     this.loadDetail(true);
   },
 
+  onViewTabTap(e) {
+    const tab = e.currentTarget.dataset.tab;
+    if (tab && tab !== this.data.viewTab) this.setData({ viewTab: tab });
+  },
+
   // force = true（下拉刷新）：让服务端放弃缓存重新向 OpenDota 拉一次
   async loadDetail(force) {
     const path = `/api/matches/${this.data.matchId}`;
     const apply = (d) => {
       const all = [...(d.radiant || []), ...(d.dire || [])];
-      const maxDmg = Math.max(1, ...all.map(p => p.heroDamage || 0));
+      // 横条的刻度：各项数据在本场 10 人里的最大值（最大的人横条拉满）
+      const maxOf = (pick) => Math.max(1, ...all.map((p) => Number(pick(p)) || 0));
+      const max = {
+        damage: maxOf((p) => p.heroDamage),
+        net: maxOf((p) => p.netWorth),
+        tower: maxOf((p) => p.towerDamage),
+        healing: maxOf((p) => p.heroHealing),
+        gpm: maxOf((p) => p.gpm),
+        xpm: maxOf((p) => p.xpm),
+        lastHits: maxOf((p) => p.lastHits),
+        wards: maxOf((p) => (Number(p.obsPlaced) || 0) + (Number(p.senPlaced) || 0)),
+        taken: maxOf((p) => p.damageTaken)
+      };
+      // 一条数据条：名称、数值、占本场最大值的百分比、颜色（非有限值不应该出现，出现时按 0 处理）
+      const bar = (label, value, v, maxValue, tone) => {
+        const n = Number.isFinite(Number(v)) ? Number(v) : 0;
+        return {
+          label,
+          value,
+          pct: Math.max(3, Math.min(100, Math.round((n / maxValue) * 100))),
+          tone
+        };
+      };
       // 好友 / 黑名单 / 与我主号同队记录：看战报时一眼认出熟人。数据来自首页已缓存的接口，没有就不显示
       const rel = this.relationIndex();
       const enrich = (arr) => (arr || []).map(p => {
@@ -48,21 +86,51 @@ Page({
         const bench = p.benchmarks || {};
         // 这名玩家所在开黑组的人数（partySize，1 = 单排；旧缓存没有时按组号现算，注意组号 0 也是合法组号）
         const partyN = Math.max(1, Number(p.partySize) || all.filter((x) => x.partyId === p.partyId).length);
+        // 身上的 6 格装备 + 背包（kind = backpack）+ 中立物品（kind = neutral）；lead 标出背包 / 中立这一段的起点（前面画一条竖线）
+        let led = false;
+        const items = [
+          ...(p.items || []).map(normItem),
+          ...(p.backpack || []).map((it) => ({ ...normItem(it), kind: 'backpack' })),
+          ...(neutral ? [{ ...neutral, kind: 'neutral' }] : [])
+        ].map((it, n) => {
+          const entry = { ...it, key: n };
+          if (it.kind && !led) {
+            entry.lead = true;
+            led = true;
+          }
+          return entry;
+        });
+        const combat = [
+          bar('伤害输出', fmtK(p.heroDamage), p.heroDamage, max.damage, 'red'),
+          bar('推塔', fmtK(p.towerDamage), p.towerDamage, max.tower, 'green'),
+          bar('治疗', fmtK(p.heroHealing), p.heroHealing, max.healing, 'green'),
+          bar('真假眼', `${p.senPlaced || 0}/${p.obsPlaced || 0}`, (Number(p.obsPlaced) || 0) + (Number(p.senPlaced) || 0), max.wards, 'purple')
+        ];
+        // OpenDota 对新对局不再提供承伤数据：没有就不显示这一项
+        if (p.damageTaken != null) combat.push(bar('承受伤害', fmtK(p.damageTaken), p.damageTaken, max.taken, 'orange'));
         return {
           ...p,
-          // 身上的 6 格装备 + 背包（kind = backpack）+ 中立物品（kind = neutral）
-          items: [
-            ...(p.items || []).map(normItem),
-            ...(p.backpack || []).map((it) => ({ ...normItem(it), kind: 'backpack' })),
-            ...(neutral ? [{ ...neutral, kind: 'neutral' }] : [])
-          ],
+          badges: (p.badges || []).map((text) => ({ text, cls: BADGE_CLS[text] || 'a-tag-blue' })),
+          items,
+          tight: items.length > 8,
+          // 同英雄玩家里的百分位：小柱子的高度
           benchItems: BENCH_LABELS
             .filter(([k]) => typeof bench[k] === 'number')
-            .map(([k, label]) => ({ label, pct: bench[k], top: bench[k] >= 80 })),
+            .map(([k, label]) => ({ label, pct: bench[k], top: bench[k] >= 80, h: Math.max(8, Math.min(100, bench[k])) })),
+          bars: [
+            bar('输出', fmtK(p.heroDamage), p.heroDamage, max.damage, 'red'),
+            bar('经济', fmtK(p.netWorth), p.netWorth, max.net, 'orange'),
+            bar('参战', fmtPct(p.killParticipation), Number(p.killParticipation) / 100, 1, 'blue')
+          ],
+          combat,
+          econ: [
+            bar('经济', fmtK(p.netWorth), p.netWorth, max.net, 'orange'),
+            bar('GPM', String(p.gpm || 0), p.gpm, max.gpm, 'orange'),
+            bar('XPM', String(p.xpm || 0), p.xpm, max.xpm, 'blue'),
+            bar('正反补', `${p.lastHits || 0}/${p.denies || 0}`, p.lastHits, max.lastHits, 'gray')
+          ],
           partyN: partyN > 1 ? partyN : 0,
-          relTags: rel.tagsOf(p.accountId),
-          dmgK: ((p.heroDamage || 0) / 1000).toFixed(1),
-          dmgPct: Math.round(((p.heroDamage || 0) / maxDmg) * 100)
+          relTags: rel.tagsOf(p.accountId)
         };
       });
       const draft = d.draft || [];
@@ -126,6 +194,12 @@ Page({
   onItemImgError(e) {
     const { team, p, i } = e.currentTarget.dataset;
     this.setData({ [`detail.${team}[${p}].items[${i}].iconUrl`]: '' });
+  },
+
+  // 点一下装备图标提示名称（图标上不写文字，浅色图标在小尺寸下不容易认出来）；
+  // wxml 里用 catchtap，不会连带触发整行的 onPlayerTap
+  onItemTap(e) {
+    wx.showToast({ title: e.currentTarget.dataset.name || '', icon: 'none' });
   },
 
   onPlayerTap(e) {

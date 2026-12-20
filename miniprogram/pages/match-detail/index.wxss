@@ -17,19 +17,41 @@
 }
 .team-bar.rad { background: var(--green-1); color: var(--green-6); }
 .team-bar.dire { background: var(--red-1); color: var(--red-6); }
+.seg-card { padding: 12rpx 16rpx; }
+.seg-card .a-segmented { margin: 0; }
+
+/* 一位玩家：头部一行，下面是当前页签的数据 */
 .dp-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14rpx;
+  display: block;
   padding: 16rpx 0;
   border-bottom: 1rpx solid var(--border-1);
 }
 .dp-row:last-child { border-bottom: none; }
+.p-head { display: flex; align-items: flex-start; gap: 14rpx; }
+.p-main { flex: 1; min-width: 0; }
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8rpx;
+}
 .p-name { font-size: 25rpx; font-weight: 600; color: var(--text-1); }
 .p-anon { font-size: 25rpx; color: var(--text-3); }
-.item-tags { display: flex; flex-wrap: wrap; gap: 6rpx; margin-top: 8rpx; }
+.p-hero { font-size: 20rpx; color: var(--text-3); }
+.p-kda { flex-shrink: 0; margin-left: 12rpx; text-align: right; }
+.p-kda-num { display: block; font-size: 25rpx; font-weight: 700; color: var(--text-1); }
+
+/* 出装：身上 6 格 | 背包 + 中立物品，只用一条细竖线分隔（不加边框和文字，图标上有 title 提示名称） */
+.item-tags {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6rpx;
+  margin-top: 12rpx;
+  overflow: hidden;
+}
 .it-icon {
+  flex-shrink: 0;
   width: 52rpx;
   height: 52rpx;
   border-radius: 8rpx;
@@ -39,6 +61,7 @@
   justify-content: center;
   overflow: hidden;
 }
+.item-tags.tight .it-icon { width: 46rpx; height: 46rpx; }
 .it-img { width: 100%; height: 100%; display: block; }
 .it-chip {
   font-size: 18rpx;
@@ -47,34 +70,78 @@
   background: var(--fill-2);
   color: var(--text-2);
 }
-.dmg-track {
-  height: 8rpx;
-  background: var(--fill-2);
-  border-radius: 999rpx;
-  overflow: hidden;
-  margin-top: 6rpx;
-}
-.dmg-fill {
-  height: 100%;
-  background: var(--arcoblue-6);
-}
+.item-sep { flex-shrink: 0; width: 2rpx; height: 32rpx; margin: 0 4rpx; background: var(--border-3); }
 
-/* 中立物品（橙色边）/ 背包道具（虚线边）：与身上的 6 格装备区分 */
-.it-icon.neutral { border: 2rpx solid var(--orange-6); }
-.it-icon.backpack { border: 2rpx dashed var(--border-3); }
-
-/* 同英雄玩家里的数据百分位 */
-.bench-line {
+/* 数据条：名称 + 数值 + 横条（长度是本场 10 人里最大值的占比），代替成行的文字数字 */
+.stat-row-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 16rpx;
+  margin-top: 14rpx;
+}
+.stat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16rpx;
+  margin-top: 14rpx;
+}
+.stat-bar { min-width: 0; }
+.sb-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 8rpx;
-  margin-top: 8rpx;
+  justify-content: space-between;
+  gap: 8rpx;
   font-size: 20rpx;
   color: var(--text-3);
+  line-height: 1.3;
 }
-.bench-top { color: var(--arcoblue-6); font-weight: 600; }
-.bench-dot { color: var(--text-3); }
+.sb-val { color: var(--text-1); font-weight: 600; white-space: nowrap; }
+.sb-track {
+  height: 8rpx;
+  border-radius: 999rpx;
+  background: var(--fill-2);
+  margin-top: 6rpx;
+  overflow: hidden;
+}
+.sb-fill { height: 100%; border-radius: 999rpx; }
+.t-red { background: var(--red-6); }
+.t-orange { background: var(--orange-6); }
+.t-green { background: var(--green-6); }
+.t-blue { background: var(--arcoblue-6); }
+.t-purple { background: var(--purple-6); }
+.t-gray { background: var(--border-3); }
+
+/* 同英雄玩家里的数据百分位：四根小柱子，高于 80 的标蓝（不写数字） */
+.bench {
+  display: flex;
+  align-items: flex-end;
+  gap: 24rpx;
+  margin-top: 14rpx;
+}
+.bench-lbl { font-size: 20rpx; color: var(--text-3); align-self: center; }
+.bench-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+}
+.bench-track {
+  position: relative;
+  width: 36rpx;
+  height: 48rpx;
+  border-radius: 4rpx;
+  background: var(--fill-2);
+  overflow: hidden;
+}
+.bench-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 4rpx;
+  background: var(--border-3);
+}
+.bench-col.top .bench-fill { background: var(--arcoblue-6); }
+.bench-name { font-size: 20rpx; color: var(--text-3); line-height: 1; }
 
 /* BP 阵容 */
 .draft-row {

@@ -408,14 +408,28 @@
   }
   .item-icon img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .item-icon.no-icon { font-size: 10px; font-weight: 600; color: var(--text-3); }
-  /* 中立物品（橙色边）/ 背包道具（虚线边）：与身上的 6 格装备区分 */
-  .item-icon.neutral, .item-pill.neutral { border-color: var(--orange-6); }
-  .item-icon.backpack { border-style: dashed; opacity: 0.9; }
+  /* 身上 6 格 | 背包 + 中立物品：只用一条细竖线分隔，不加边框和文字（图标上有 title 提示名称） */
+  .item-icon.neutral, .item-icon.backpack { border-color: var(--border-2); }
+  .item-list.tight .item-icon { width: 24px; height: 24px; }
   .item-sep { display: inline-block; width: 1px; height: 18px; margin: 4px 3px 0; background: var(--border-3); vertical-align: top; }
-  .item-names {
-    font-size: 10px; color: var(--text-3); margin-top: 3px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
+
+  /* 数据条：名称 + 数值 + 横条（长度是本场 10 人里最大值的占比），代替成行的文字数字 */
+  .stat-bar { min-width: 0; }
+  .stat-bar .sb-head { display: flex; justify-content: space-between; gap: 4px; font-size: 10px; color: var(--text-3); line-height: 1.3; }
+  .stat-bar .sb-head b { color: var(--text-1); font-weight: 600; white-space: nowrap; }
+  .stat-bar .sb-track { height: 4px; border-radius: 999px; background: var(--fill-2); margin-top: 3px; overflow: hidden; }
+  .stat-bar .sb-fill { height: 100%; border-radius: 999px; min-width: 3px; }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+  .stat-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 6px; }
+
+  /* 同英雄玩家里的数据百分位：四根小柱子，高于 80 的标蓝（鼠标悬停显示具体百分比） */
+  .bench { display: flex; align-items: flex-end; gap: 12px; margin-top: 6px; }
+  .bench > span { font-size: 10px; color: var(--text-3); align-self: center; }
+  .bench-col { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .bench-col i { display: block; position: relative; width: 18px; height: 24px; border-radius: 2px; background: var(--fill-2); overflow: hidden; }
+  .bench-col i b { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 2px; background: var(--text-4); }
+  .bench-col.top i b { background: var(--arcoblue-6); }
+  .bench-col > span { font-size: 10px; color: var(--text-3); line-height: 1; }
 
   /* 刷新失败提示条：只在"接口失败且页面显示的是本地缓存"时出现 */
   .stale-banner {
@@ -453,14 +467,6 @@
     background: var(--red-6); color: #fff; font-size: 9px; font-style: normal; font-weight: 700;
     display: flex; align-items: center; justify-content: center; line-height: 1;
   }
-
-  /* 同英雄玩家里的数据百分位 */
-  .bench-line {
-    font-size: 10px; color: var(--text-3); margin-top: 4px;
-    display: flex; flex-wrap: wrap; gap: 2px 4px; align-items: center;
-  }
-  .bench-line i { font-style: normal; color: var(--text-4); }
-  .bench-line .bench-top { color: var(--arcoblue-6); font-weight: 600; }
 
   /* AI 回复（Markdown 渲染后的排版） */
   .md-body {
@@ -962,22 +968,30 @@ function normalizeItem(it) {
 
 const itemName = (it) => normalizeItem(it).name || '';
 
-// extraClass: neutral（中立物品）/ backpack（背包道具），只影响外观
+// extraClass: neutral（中立物品）/ backpack（背包道具）
+// 点一下图标会提示装备名称（图标上不写文字；浅色图标在小尺寸下不容易认出来）
 function itemHtml(it, extraClass = '') {
   const item = normalizeItem(it);
   if (!item.name) return '';
   const name = escapeHtml(item.name);
+  const tap = 'event.stopPropagation();showMessage(this.title);';
   if (item.iconUrl) {
-    return `<span class="item-icon ${extraClass}" title="${name}"><img src="${escapeHtml(item.iconUrl)}" alt="${name}" loading="lazy" onerror="onItemImgError(this)"/></span>`;
+    return `<span class="item-icon ${extraClass}" title="${name}" onclick="${tap}"><img src="${escapeHtml(item.iconUrl)}" alt="${name}" loading="lazy" onerror="onItemImgError(this)"/></span>`;
   }
-  return `<span class="item-pill ${extraClass}">${name}</span>`;
+  return `<span class="item-pill ${extraClass}" title="${name}" onclick="${tap}">${name}</span>`;
 }
 
-// 图标下方的一行装备名称（图标加载失败或认不出图标时靠它辨认）
-function itemNamesHtml(items) {
-  const names = (items || []).map(itemName).filter(Boolean);
-  return names.length ? `<div class="item-names">${names.map(escapeHtml).join(' · ')}</div>` : '';
+// 一条数据条：名称、数值、占本场最大值的比例（0~1）、颜色（CSS 颜色值）
+function statBarHtml(label, value, fraction, color) {
+  const pct = Math.round(Math.min(1, Math.max(0, Number(fraction) || 0)) * 100);
+  return `<div class="stat-bar" title="${escapeHtml(label)} ${escapeHtml(value)}">
+    <div class="sb-head"><span>${escapeHtml(label)}</span><b>${escapeHtml(value)}</b></div>
+    <div class="sb-track"><div class="sb-fill" style="width:${Math.max(pct, 3)}%;background:${color};"></div></div>
+  </div>`;
 }
+
+// 两列的数据条
+const statGridHtml = (rows) => `<div class="stat-grid">${rows.map((r) => statBarHtml(...r)).join('')}</div>`;
 
 function heroImgHtml(short, bg, iconUrl, fallbackUrl = '') {
   const safeShort = escapeHtml(short || '?');
@@ -2014,12 +2028,8 @@ function draftHtml(draft) {
         <div class="draft-heroes">${heroes(picks, true)}${bans.length ? '<span class="item-sep"></span>' : ''}${heroes(bans, false)}</div>
       </div>`;
   };
-  return `
-    <div class="a-card">
-      <div class="a-card-head" style="margin-bottom:6px;">
-        <div class="a-card-title">BP 阵容</div>
-        <span style="font-size:11px;color:var(--text-3);">灰色为禁用</span>
-      </div>
+  return `<div class="a-card">
+      <div class="a-card-title" style="margin-bottom:6px;">BP 阵容</div>
       ${row('radiant', '天辉', 'rad')}
       ${row('dire', '夜魇', 'dire')}
     </div>`;
@@ -2037,11 +2047,22 @@ function renderMatchDetail() {
   }
   const d = state.matchDetail;
   const allPlayers = [...(d.radiant || []), ...(d.dire || [])];
-  const maxDmg = Math.max(1, ...allPlayers.map(x => x.heroDamage || 0));
-  const maxTaken = Math.max(1, ...allPlayers.map(x => x.damageTaken || 0));
-  const maxNet = Math.max(1, ...allPlayers.map(x => x.netWorth || 0));
+  // 横条的刻度：各项数据在本场 10 人里的最大值（最大的人横条拉满）
+  const maxOf = (pick) => Math.max(1, ...allPlayers.map((x) => Number(pick(x)) || 0));
+  const maxDmg = maxOf((x) => x.heroDamage);
+  const maxTaken = maxOf((x) => x.damageTaken);
+  const maxNet = maxOf((x) => x.netWorth);
+  const maxTower = maxOf((x) => x.towerDamage);
+  const maxHeal = maxOf((x) => x.heroHealing);
+  const maxGpm = maxOf((x) => x.gpm);
+  const maxXpm = maxOf((x) => x.xpm);
+  const maxLastHits = maxOf((x) => x.lastHits);
+  const maxWards = maxOf((x) => (Number(x.obsPlaced) || 0) + (Number(x.senPlaced) || 0));
+  const num = (v) => Number(v) || 0;
+  const ratio = (v, max) => num(v) / max;
 
   const badgeTagClass = (b) => b === 'MVP' ? 'a-tag-orange' : (b === '魂' ? 'a-tag-purple' : (b === '输出王' ? 'a-tag-red' : (b === '承伤王' ? 'a-tag-blue' : 'a-tag-green')));
+  const smallTag = (text, cls, title = '') => `<span class="a-tag ${cls}" style="font-size:10px;padding:0 5px;"${title ? ` title="${escapeHtml(title)}"` : ''}>${escapeHtml(text)}</span>`;
   const cmpBar = (label, radVal, direVal) => {
     const tot = Math.max(1, (radVal || 0) + (direVal || 0));
     const pct = Math.round(((radVal || 0) / tot) * 100);
@@ -2056,64 +2077,52 @@ function renderMatchDetail() {
 
   const renderSide = (list) => list.map(pl => {
     const clickable = pl.isPublic && pl.accountId;
-    const badgesHtml = (pl.badges || []).map(b => `<span class="a-tag ${badgeTagClass(b)}" style="font-size:10px;padding:0 5px;">${escapeHtml(b)}</span>`).join('');
+    const badgesHtml = (pl.badges || []).map(b => smallTag(b, badgeTagClass(b))).join('');
     // 好友 / 关注 / 黑名单 / 与我主号同队记录：看战报时一眼认出熟人
     const relHtml = relationTagsHtml(pl.accountId);
     // 开黑分组：partySize 是该玩家所在组的人数（1 = 单排）；旧缓存没有这个字段时按组号现算（组号 0 也是合法组号）
     const groupSize = Number(pl.partySize) || allPlayers.filter((x) => x.partyId === pl.partyId).length;
-    const partyHtml = groupSize > 1 ? `<span class="a-tag a-tag-orange" style="font-size:10px;padding:0 5px;" title="这些人是一起排进来的">开黑 ${groupSize}</span>` : '';
-    // 同英雄玩家里的数据百分位（OpenDota benchmarks）
+    const partyHtml = groupSize > 1 ? smallTag(`开黑 ${groupSize}`, 'a-tag-orange', '这些人是一起排进来的') : '';
+    const rankHtml = pl.rankShort ? smallTag(pl.rankShort, 'a-tag-gray') : '';
+    // 同英雄玩家里的数据百分位（OpenDota benchmarks）：小柱状图，高于 80 的标蓝；具体数字放在悬停提示里
     const bench = pl.benchmarks || {};
-    const benchHtml = [['gold_per_min', 'GPM'], ['hero_damage_per_min', '输出'], ['last_hits_per_min', '补刀'], ['xp_per_min', 'XPM']]
+    const benchCols = [['gold_per_min', 'GPM'], ['hero_damage_per_min', '输出'], ['last_hits_per_min', '补刀'], ['xp_per_min', 'XPM']]
       .filter(([k]) => Number.isFinite(bench[k]))
-      .map(([k, label]) => `<span class="${bench[k] >= 80 ? 'bench-top' : ''}">${label} ${bench[k]}%</span>`)
-      .join('<i>·</i>');
-    const extraItems = [...(pl.neutralItem ? [pl.neutralItem] : []), ...(pl.backpack || [])];
+      .map(([k, label]) => `<span class="bench-col ${bench[k] >= 80 ? 'top' : ''}" title="同英雄玩家里超过 ${bench[k]}% 的人"><i><b style="height:${Math.max(8, Math.min(100, bench[k]))}%;"></b></i><span>${label}</span></span>`)
+      .join('');
+    const benchHtml = benchCols ? `<div class="bench"><span>同英雄</span>${benchCols}</div>` : '';
+    // 出装：身上 6 格 | 背包 + 中立物品（超过 8 件时图标缩小，保证一行放得下）
+    const inventory = pl.items || [];
+    const backpack = pl.backpack || [];
+    const extraItems = [...backpack.map(it => itemHtml(it, 'backpack')), ...(pl.neutralItem ? [itemHtml(pl.neutralItem, 'neutral')] : [])];
+    const tight = inventory.length + backpack.length + (pl.neutralItem ? 1 : 0) > 8 ? 'tight' : '';
+    const itemsHtml = `<div class="item-list ${tight}" style="margin-top:5px;">${inventory.map((it) => itemHtml(it)).join('') || '<span style="font-size:10px;color:var(--text-3);">无出装记录</span>'}${extraItems.length ? `<span class="item-sep"></span>${extraItems.join('')}` : ''}</div>`;
     let bodyHtml = '';
     if (state.matchViewTab === 'overview') {
-      bodyHtml = `
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-top:5px;">
-          <div style="flex:1;min-width:0;">
-            <div class="item-list" style="margin-top:0;">${(pl.items || []).map(itemHtml).join('') || '<span style="font-size:10px;color:var(--text-3);">无出装记录</span>'}${extraItems.length ? `<span class="item-sep"></span>${extraItems.map((it) => itemHtml(it, it === pl.neutralItem ? 'neutral' : 'backpack')).join('')}` : ''}</div>
-            ${itemNamesHtml([...(pl.items || []), ...extraItems])}
-            ${benchHtml ? `<div class="bench-line">同英雄百分位：${benchHtml}</div>` : ''}
-          </div>
-          <span style="font-size:10px;color:var(--text-3);margin-left:6px;white-space:nowrap;margin-top:5px;">参战 ${fmtPct(pl.killParticipation)}</span>
-        </div>`;
+      bodyHtml = `${itemsHtml}
+        <div class="stat-row-3">
+          ${statBarHtml('输出', fmtK(pl.heroDamage), ratio(pl.heroDamage, maxDmg), 'var(--red-6)')}
+          ${statBarHtml('经济', fmtK(pl.netWorth), ratio(pl.netWorth, maxNet), 'var(--orange-6)')}
+          ${statBarHtml('参战', fmtPct(pl.killParticipation), num(pl.killParticipation) / 100, 'var(--arcoblue-6)')}
+        </div>
+        ${benchHtml}`;
     } else if (state.matchViewTab === 'combat') {
-      const dmgPct = Math.round(((pl.heroDamage || 0) / maxDmg) * 100);
-      const takenVal = pl.damageTaken;
-      const takenPct = takenVal != null ? Math.round((takenVal / maxTaken) * 100) : 0;
-      bodyHtml = `
-        <div style="margin-top:6px;display:grid;gap:4px;">
-          <div style="display:flex;justify-content:space-between;font-size:10px;">
-            <span style="color:var(--text-2);">英雄伤害 <strong style="color:var(--red-6);">${fmtK(pl.heroDamage)}</strong> (${fmtPct(pl.dmgSharePct)})</span>
-            <span style="color:var(--text-2);">承受伤害 <strong style="color:var(--orange-6);">${fmtK(takenVal)}</strong></span>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-            <div class="a-bar-track" style="height:4px;margin-top:0;"><div class="a-bar-fill" style="width:${dmgPct}%;background:var(--red-6);"></div></div>
-            <div class="a-bar-track" style="height:4px;margin-top:0;"><div class="a-bar-fill" style="width:${takenPct}%;background:var(--orange-6);"></div></div>
-          </div>
-          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-3);">
-            <span>推塔 ${fmtK(pl.towerDamage)}</span>
-            <span>治疗 ${fmtK(pl.heroHealing)}</span>
-            <span>参战率 ${fmtPct(pl.killParticipation)}</span>
-          </div>
-        </div>`;
+      const rows = [
+        ['伤害输出', fmtK(pl.heroDamage), ratio(pl.heroDamage, maxDmg), 'var(--red-6)'],
+        ['推塔', fmtK(pl.towerDamage), ratio(pl.towerDamage, maxTower), 'var(--green-6)'],
+        ['治疗', fmtK(pl.heroHealing), ratio(pl.heroHealing, maxHeal), 'var(--green-6)'],
+        ['真假眼', `${pl.senPlaced || 0}/${pl.obsPlaced || 0}`, ratio(num(pl.obsPlaced) + num(pl.senPlaced), maxWards), 'var(--purple-6)'],
+      ];
+      // OpenDota 对新对局不再提供承伤数据：没有就不显示这一项
+      if (pl.damageTaken != null) rows.push(['承受伤害', fmtK(pl.damageTaken), ratio(pl.damageTaken, maxTaken), 'var(--orange-6)']);
+      bodyHtml = statGridHtml(rows);
     } else {
-      const netPct = Math.round(((pl.netWorth || 0) / maxNet) * 100);
-      bodyHtml = `
-        <div style="margin-top:6px;display:grid;gap:4px;">
-          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-2);">
-            <span>总经济 <strong style="color:var(--orange-6);">${fmtK(pl.netWorth)}</strong></span>
-            <span>GPM ${pl.gpm} / XPM ${pl.xpm || 0}</span>
-            <span>正/反补 ${pl.lastHits || 0}/${pl.denies || 0}</span>
-          </div>
-          <div class="a-bar-track" style="height:4px;margin-top:0;"><div class="a-bar-fill" style="width:${netPct}%;background:var(--orange-6);"></div></div>
-          <div style="font-size:10px;color:var(--text-3);">
-            视野：假眼 ${pl.obsPlaced || 0} / 真眼 ${pl.senPlaced || 0} · Lv.${pl.level || 1}
-          </div>
-        </div>`;
+      bodyHtml = statGridHtml([
+        ['经济', fmtK(pl.netWorth), ratio(pl.netWorth, maxNet), 'var(--orange-6)'],
+        ['GPM', String(pl.gpm || 0), ratio(pl.gpm, maxGpm), 'var(--orange-6)'],
+        ['XPM', String(pl.xpm || 0), ratio(pl.xpm, maxXpm), 'var(--arcoblue-6)'],
+        ['正反补', `${pl.lastHits || 0}/${pl.denies || 0}`, ratio(pl.lastHits, maxLastHits), 'var(--text-4)'],
+      ]);
     }
 
     return `
@@ -2124,17 +2133,20 @@ function renderMatchDetail() {
             <div style="min-width:0;flex:1;">
               <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
                 <strong style="font-size:13px;color:${clickable?'var(--text-1)':'var(--text-3)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px;">${escapeHtml(pl.name)}</strong>
+                ${clickable ? '' : smallTag('匿名', 'a-tag-gray')}
                 ${badgesHtml}
+              </div>
+              <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
+                <span style="font-size:10px;color:var(--text-3);">${escapeHtml(pl.heroName)}</span>
+                ${rankHtml}
                 ${partyHtml}
                 ${relHtml}
-                ${clickable ? '<span style="font-size:10px;color:var(--arcoblue-6);">›</span>' : ''}
               </div>
-              <div style="font-size:10px;color:var(--text-3);margin-top:1px;">${escapeHtml(pl.heroName)} · ${escapeHtml(pl.rankShort || '-')} · Lv.${pl.level || 1}</div>
             </div>
           </div>
           <div style="text-align:right;flex-shrink:0;">
             <div style="font-size:13px;font-weight:700;">${pl.kills}/${pl.deaths}/${pl.assists}</div>
-            <div style="font-size:10px;color:var(--text-3);">伤害 ${fmtK(pl.heroDamage)}</div>
+            <div style="font-size:10px;color:var(--text-3);">Lv.${pl.level || 1}</div>
           </div>
         </div>
         ${bodyHtml}
@@ -2154,34 +2166,32 @@ function renderMatchDetail() {
         <span style="font-size:26px;font-weight:800;color:var(--red-6);">${d.direScore}</span>
       </div>
       <div style="text-align:left;margin-top:8px;padding-top:8px;border-top:1px solid var(--border-1);">
-        ${cmpBar('团队总经济', d.radiantNetWorth, d.direNetWorth)}
-        ${cmpBar('团队英雄伤害', d.radiantHeroDamage, d.direHeroDamage)}
-        ${cmpBar('团队建筑推塔', d.radiantTowerDamage, d.direTowerDamage)}
+        ${cmpBar('经济', d.radiantNetWorth, d.direNetWorth)}
+        ${cmpBar('伤害', d.radiantHeroDamage, d.direHeroDamage)}
+        ${cmpBar('推塔', d.radiantTowerDamage, d.direTowerDamage)}
       </div>
-      <div style="font-size:11px;color:var(--text-3);cursor:pointer;margin-top:8px;" onclick="copyText('${d.matchId}')">
-        Match ID: ${d.matchId}（点击复制） · 点击公开玩家直达主页
-      </div>
+      <div style="font-size:11px;color:var(--text-3);cursor:pointer;margin-top:8px;" title="点击复制" onclick="copyText('${d.matchId}')">Match ID ${d.matchId}</div>
     </div>
 
     ${draftHtml(d.draft)}
 
     <div class="a-card" style="padding:8px 10px;">
       <div class="a-segmented">
-        <button class="a-seg-item ${state.matchViewTab==='overview'?'active':''}" onclick="state.matchViewTab='overview';render();">综合与出装</button>
-        <button class="a-seg-item ${state.matchViewTab==='combat'?'active':''}" onclick="state.matchViewTab='combat';render();">输出与承伤</button>
-        <button class="a-seg-item ${state.matchViewTab==='econ'?'active':''}" onclick="state.matchViewTab='econ';render();">经济与补刀</button>
+        <button class="a-seg-item ${state.matchViewTab==='overview'?'active':''}" onclick="state.matchViewTab='overview';render();">出装</button>
+        <button class="a-seg-item ${state.matchViewTab==='combat'?'active':''}" onclick="state.matchViewTab='combat';render();">输出</button>
+        <button class="a-seg-item ${state.matchViewTab==='econ'?'active':''}" onclick="state.matchViewTab='econ';render();">经济</button>
       </div>
     </div>
 
-    ${renderAiCard(`match_${d.matchId}`, 'AI 复盘本局战报', '复盘本局', `runAiMatch('${d.matchId}')`)}
+    ${renderAiCard(`match_${d.matchId}`, 'AI 复盘', '复盘本局', `runAiMatch('${d.matchId}')`, '重新复盘')}
 
     <div class="a-card">
-      <div class="team-bar rad"><span>天辉方 Radiant</span><span>${d.radiantWin?'胜利':'失败'} · 经济 ${fmtK(d.radiantNetWorth)}</span></div>
+      <div class="team-bar rad"><span>天辉方 Radiant</span><span>${d.radiantWin?'胜利':'失败'}</span></div>
       ${renderSide(d.radiant)}
     </div>
 
     <div class="a-card">
-      <div class="team-bar dire"><span>夜魇方 Dire</span><span>${!d.radiantWin?'胜利':'失败'} · 经济 ${fmtK(d.direNetWorth)}</span></div>
+      <div class="team-bar dire"><span>夜魇方 Dire</span><span>${!d.radiantWin?'胜利':'失败'}</span></div>
       ${renderSide(d.dire)}
     </div>
   `;
@@ -2662,12 +2672,13 @@ function markdownToHtml(src) {
   return out.join('');
 }
 
-function renderAiCard(boxKey, title, btnLabel, onclickCode) {
+// rerunLabel：已有结果（本地保存的或本次刚生成的）时按钮上的文字，例如"重新复盘"
+function renderAiCard(boxKey, title, btnLabel, onclickCode, rerunLabel = '重新分析') {
   const prof = getActiveAiProfile();
   const hasKey = Boolean((prof.apiKey || '').trim());
-  // 之前分析过的结果保存在本地，没有新的分析时直接显示它
+  // 之前分析过的结果保存在本地：没有新的分析时直接显示它，想重来点按钮
   const saved = aiGet(boxKey);
-  const box = state.aiBox[boxKey] || (saved ? { loading: false, error: '', text: saved.text, saved: true } : {});
+  const box = state.aiBox[boxKey] || (saved ? { loading: false, error: '', text: saved.text } : {});
   return `
     <div class="a-card">
       <div class="a-card-head" style="margin-bottom:6px;">
@@ -2676,7 +2687,7 @@ function renderAiCard(boxKey, title, btnLabel, onclickCode) {
           <span class="a-tag ${hasKey ? 'a-tag-purple' : 'a-tag-gray'}">${escapeHtml(prof.model)}</span>
         </div>
         ${hasKey
-          ? `<button class="a-btn a-btn-blue-soft" style="padding:4px 10px;font-size:11px;" ${box.loading ? 'disabled' : ''} onclick="${onclickCode}">${box.loading ? '分析中...' : (box.text ? '重新分析' : btnLabel)}</button>`
+          ? `<button class="a-btn a-btn-blue-soft" style="padding:4px 10px;font-size:11px;" ${box.loading ? 'disabled' : ''} onclick="${onclickCode}">${box.loading ? '分析中...' : (box.text ? escapeHtml(rerunLabel) : escapeHtml(btnLabel))}</button>`
           : `<button class="a-link" onclick="openAiSettingsDrawer()">去配置 Key ›</button>`}
       </div>
       ${box.loading
@@ -2684,9 +2695,8 @@ function renderAiCard(boxKey, title, btnLabel, onclickCode) {
         : box.error
           ? `<div style="font-size:12px;color:var(--red-6);">${escapeHtml(box.error)}</div>`
           : box.text
-            ? `<div class="md-body">${markdownToHtml(box.text)}</div>
-               ${box.saved ? `<div style="font-size:11px;color:var(--text-3);margin-top:6px;">这是上次保存的分析结果（${escapeHtml(relativeTime(Math.floor(saved.at / 1000)))}）${hasKey ? '· 点「重新分析」更新' : '· 配置 API Key 后可以重新分析'}</div>` : ''}`
-            : `<div style="font-size:12px;color:var(--text-3);">${hasKey ? '点击右上角按钮，由 AI 教练基于真实战绩生成复盘建议' : '支持 DeepSeek / 智谱 GLM Coding Plan，API Key 仅保存在本机浏览器'}</div>`}
+            ? `<div class="md-body">${markdownToHtml(box.text)}</div>`
+            : `<div style="font-size:12px;color:var(--text-3);">${hasKey ? '点右上角按钮生成' : '配置 API Key 后可用'}</div>`}
     </div>`;
 }
 
