@@ -1,8 +1,8 @@
 import Foundation
 
-// 对局详情的缓存时长：已解析的对局结果不会再变，可以缓存很久；未解析的（刚打完、OpenDota 还在排队解析）很快重取
-private let parsedMatchTTL: TimeInterval = 30 * 24 * 3600
-private let unparsedMatchTTL: TimeInterval = 10 * 60
+// 对局结果不会变，缓存很久；刚结束的对局 OpenDota 可能在几分钟后才补齐字段，只缓存 10 分钟
+private let matchTTL: TimeInterval = 30 * 24 * 3600
+private let recentMatchTTL: TimeInterval = 10 * 60
 
 // 是否为单场对局详情（/matches/{id}），区别于 /players/{id}/matches 列表
 private func isMatchDetail(_ url: URL) -> Bool {
@@ -10,11 +10,61 @@ private func isMatchDetail(_ url: URL) -> Bool {
     return parts.count >= 2 && parts[parts.count - 2] == "matches"
 }
 
+// 对局详情的缓存时长取决于"什么时候结束"，而不是有没有某个字段：
+// OpenDota 对新对局已经不返回 teamfights，按字段判断会让每场对局在 10 分钟后被反复重取
 private func freshDuration(url: URL, data: Data, fallback: TimeInterval) -> TimeInterval {
     guard isMatchDetail(url),
           let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return fallback }
-    if obj["teamfights"] is [Any] { return parsedMatchTTL }
-    return unparsedMatchTTL
+    let start = int64Val(obj["start_time"]) ?? 0
+    let duration = int64Val(obj["duration"]) ?? 0
+    return DotaMeta.isRecentMatch(startTime: start, duration: duration) ? recentMatchTTL : matchTTL
+}
+
+// 从 Any 里读整数 / 长整数 / 小数（JSON 里数字都是 NSNumber）
+private func intVal(_ any: Any?) -> Int? {
+    if let v = any as? Int { return v }
+    if let v = any as? NSNumber { return v.intValue }
+    if let s = any as? String { return Int(s) }
+    return nil
+}
+
+private func int64Val(_ any: Any?) -> Int64? {
+    if let v = any as? Int64 { return v }
+    if let v = any as? Int { return Int64(v) }
+    if let v = any as? NSNumber { return v.int64Value }
+    if let s = any as? String { return Int64(s) }
+    return nil
+}
+
+private func doubleVal(_ any: Any?) -> Double? {
+    if let v = any as? Double { return v }
+    if let v = any as? NSNumber { return v.doubleValue }
+    if let s = any as? String { return Double(s) }
+    return nil
+}
+
+/// 一次加载里数据的"新鲜程度"，页面据此在顶部给出提示：
+/// - stale：先返回了过期缓存，正在后台刷新；
+/// - refreshed：返回的是最新数据（或后台刷新成功）；
+/// - refreshFailed：刷新失败，页面仍在显示旧数据。
+/// ageMs = 这份数据是多久以前保存的。
+enum LoadStatus {
+    case stale(ageMs: Double)
+    case refreshed
+    case refreshFailed(ageMs: Double)
+}
+
+// OpenDota 对不存在（或还没收录）的账号返回 404。资料 / 对局列表的请求结果分三种：拿到、账号不存在（404）、其他错误。
+// async let 的初始化表达式不能抛错，所以用结果类型把错误带出来
+private enum FetchResult<T> {
+    case ok(T)
+    case notFound
+    case failed(Error)
+}
+
+private func classify<T>(_ error: Error) -> FetchResult<T> {
+    if (error as NSError).code == 404 { return .notFound }
+    return .failed(error)
 }
 
 actor OpenDotaClient {
@@ -30,6 +80,9 @@ actor OpenDotaClient {
         private let lock = NSLock()
         private var staleUsed = false
         private var digests: [String: Int] = [:]
+        // 用到的过期缓存里最早的一份保存于何时；网络失败后退回缓存时记 usedFallback
+        private var oldestSavedAt: Date? = nil
+        private var usedFallback = false
 
         init(allowStale: Bool) {
             self.allowStale = allowStale
@@ -41,10 +94,36 @@ actor OpenDotaClient {
             return staleUsed
         }
 
-        func markStale() {
+        func markStale(savedAt: Date) {
             lock.lock()
             staleUsed = true
+            if let cur = oldestSavedAt {
+                if savedAt < cur { oldestSavedAt = savedAt }
+            } else {
+                oldestSavedAt = savedAt
+            }
             lock.unlock()
+        }
+
+        func markFallback(savedAt: Date) {
+            lock.lock()
+            usedFallback = true
+            lock.unlock()
+            markStale(savedAt: savedAt)
+        }
+
+        var fallbackUsed: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return usedFallback
+        }
+
+        /// 这份数据是多久以前保存的（毫秒）；没用到过期缓存时为 0
+        var ageMs: Double {
+            lock.lock()
+            defer { lock.unlock() }
+            guard let savedAt = oldestSavedAt else { return 0 }
+            return max(0, Date().timeIntervalSince(savedAt) * 1000.0)
         }
 
         func record(_ key: String, digest: Int) {
@@ -131,16 +210,17 @@ actor OpenDotaClient {
 
     /**
      读接口：新鲜缓存 → 过期缓存（允许时）→ 网络；网络失败再退回过期缓存。
+     force=true 时跳过缓存直接请求（例如下拉刷新）。
      */
-    private func fetchJSON(base: String, apiKey: String, path: String, query: [String: String] = [:], ttl: TimeInterval = 240, scope: LoadScope? = nil) async throws -> Any {
+    private func fetchJSON(base: String, apiKey: String, path: String, query: [String: String] = [:], ttl: TimeInterval = 240, scope: LoadScope? = nil, force: Bool = false) async throws -> Any {
         let url = try buildUrl(base: base, apiKey: apiKey, path: path, query: query)
         let key = url.absoluteString
         let now = Date()
-        if let hit = cache[key], now < hit.expiresAt {
+        if !force, let hit = cache[key], now < hit.expiresAt {
             scope?.record(key, digest: hit.data.hashValue)
             return try JSONSerialization.jsonObject(with: hit.data)
         }
-        if let hit = disk.get(key) {
+        if !force, let hit = disk.get(key) {
             if now < hit.freshUntil {
                 cache[key] = CacheEntry(data: hit.data, expiresAt: hit.freshUntil)
                 scope?.record(key, digest: hit.data.hashValue)
@@ -149,7 +229,7 @@ actor OpenDotaClient {
             if let scope = scope, scope.allowStale {
                 // 过期数据先返回，页面立即显示。调用方（refreshInBackground）随后会再请求一遍，
                 // 数据确有变化时通过 onRefreshed 写回，所以这里不再另起后台请求，避免同一接口并发两次
-                scope.markStale()
+                scope.markStale(savedAt: hit.savedAt)
                 scope.record(key, digest: hit.data.hashValue)
                 return try JSONSerialization.jsonObject(with: hit.data)
             }
@@ -159,9 +239,14 @@ actor OpenDotaClient {
             scope?.record(key, digest: data.hashValue)
             return try JSONSerialization.jsonObject(with: data)
         } catch {
+            if force {
+                // 下拉刷新失败：页面仍显示着旧数据，把错误交给调用方提示
+                throw error
+            }
             // 网络失败：有过期缓存就先用着（离线也能看）
             if let hit = disk.get(key) {
                 scope?.record(key, digest: hit.data.hashValue)
+                scope?.markFallback(savedAt: hit.savedAt)
                 return try JSONSerialization.jsonObject(with: hit.data)
             }
             throw error
@@ -172,11 +257,42 @@ actor OpenDotaClient {
     /// 1. 本地有缓存就立即返回（过期的也算），页面先显示；
     /// 2. 如果用到了过期数据，随后后台重新请求一遍，数据确有变化时通过 onRefreshed 交给调用方。
     /// 不传 onRefreshed 时，过期数据只在网络失败时兜底使用。
-    private func refreshInBackground<T>(scope: LoadScope, onRefreshed: @escaping (T) -> Void, loader: @escaping (LoadScope?) async throws -> T) {
+    /// onStatus 用来告诉页面"现在显示的数据有多旧 / 刷新是否失败"。
+    private func report(_ status: LoadStatus, to onStatus: ((LoadStatus) -> Void)?) {
+        guard let onStatus = onStatus else { return }
+        Task { @MainActor in onStatus(status) }
+    }
+
+    private func finish<T>(scope: LoadScope, onRefreshed: ((T) -> Void)?, onStatus: ((LoadStatus) -> Void)?, loader: @escaping (LoadScope?) async throws -> T) {
+        if scope.fallbackUsed {
+            // 没开"先旧后新"时网络失败：直接返回了旧数据，也不会再刷新
+            report(.refreshFailed(ageMs: scope.ageMs), to: onStatus)
+            return
+        }
+        guard scope.usedStale else {
+            report(.refreshed, to: onStatus)
+            return
+        }
+        report(.stale(ageMs: scope.ageMs), to: onStatus)
+        guard let onRefreshed = onRefreshed else { return }
+        refreshInBackground(scope: scope, onRefreshed: onRefreshed, onStatus: onStatus, loader: loader)
+    }
+
+    private func refreshInBackground<T>(scope: LoadScope, onRefreshed: @escaping (T) -> Void, onStatus: ((LoadStatus) -> Void)?, loader: @escaping (LoadScope?) async throws -> T) {
         Task {
             let refreshScope = LoadScope(allowStale: false)
-            if let fresh = try? await loader(refreshScope), !refreshScope.hasSameDigests(as: scope) {
-                onRefreshed(fresh)
+            do {
+                let fresh = try await loader(refreshScope)
+                if refreshScope.fallbackUsed {
+                    // 刷新阶段有接口失败：页面仍含有旧数据，但成功取回的那部分照样交给页面
+                    report(.refreshFailed(ageMs: refreshScope.ageMs), to: onStatus)
+                    if !refreshScope.hasSameDigests(as: scope) { onRefreshed(fresh) }
+                } else {
+                    report(.refreshed, to: onStatus)
+                    if !refreshScope.hasSameDigests(as: scope) { onRefreshed(fresh) }
+                }
+            } catch {
+                report(.refreshFailed(ageMs: scope.ageMs), to: onStatus)
             }
         }
     }
@@ -211,92 +327,111 @@ actor OpenDotaClient {
 
     // MARK: - 公开接口（本地缓存 + 后台刷新）
 
-    func loadBoundCards(base: String, apiKey: String, accounts: [BoundAccount], onRefreshed: (([BoundAccountCard]) -> Void)? = nil) async -> [BoundAccountCard] {
+    func loadBoundCards(base: String, apiKey: String, accounts: [BoundAccount], onRefreshed: (([BoundAccountCard]) -> Void)? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async -> [BoundAccountCard] {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = await fetchBoundCards(base: base, apiKey: apiKey, accounts: accounts, scope: scope)
-        if let onRefreshed = onRefreshed, scope.usedStale {
-            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
-                await self.fetchBoundCards(base: base, apiKey: apiKey, accounts: accounts, scope: scope)
-            }
+        finish(scope: scope, onRefreshed: onRefreshed, onStatus: onStatus) { scope in
+            await self.fetchBoundCards(base: base, apiKey: apiKey, accounts: accounts, scope: scope)
         }
         return result
     }
 
-    func loadRelationsEnriched(base: String, apiKey: String, items: [RelationItem], onRefreshed: (([EnrichedRelation]) -> Void)? = nil) async -> [EnrichedRelation] {
+    func loadRelationsEnriched(base: String, apiKey: String, items: [RelationItem], onRefreshed: (([EnrichedRelation]) -> Void)? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async -> [EnrichedRelation] {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = await fetchRelationsEnriched(base: base, apiKey: apiKey, items: items, scope: scope)
-        if let onRefreshed = onRefreshed, scope.usedStale {
-            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
-                await self.fetchRelationsEnriched(base: base, apiKey: apiKey, items: items, scope: scope)
-            }
+        finish(scope: scope, onRefreshed: onRefreshed, onStatus: onStatus) { scope in
+            await self.fetchRelationsEnriched(base: base, apiKey: apiKey, items: items, scope: scope)
         }
         return result
     }
 
-    func loadPlayerOverview(base: String, apiKey: String, accountId: String, mode: GameModeFilter, boundAccount: BoundAccount?, primaryId: String?, onRefreshed: ((PlayerOverview) -> Void)? = nil) async throws -> PlayerOverview {
+    func loadPlayerOverview(base: String, apiKey: String, accountId: String, mode: GameModeFilter, boundAccount: BoundAccount?, primaryId: String?, onRefreshed: ((PlayerOverview) -> Void)? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async throws -> PlayerOverview {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = try await fetchPlayerOverview(base: base, apiKey: apiKey, accountId: accountId, mode: mode, boundAccount: boundAccount, primaryId: primaryId, scope: scope)
-        if let onRefreshed = onRefreshed, scope.usedStale {
-            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
-                try await self.fetchPlayerOverview(base: base, apiKey: apiKey, accountId: accountId, mode: mode, boundAccount: boundAccount, primaryId: primaryId, scope: scope)
-            }
+        finish(scope: scope, onRefreshed: onRefreshed, onStatus: onStatus) { scope in
+            try await self.fetchPlayerOverview(base: base, apiKey: apiKey, accountId: accountId, mode: mode, boundAccount: boundAccount, primaryId: primaryId, scope: scope)
         }
         return result
     }
 
-    func loadRadar(base: String, apiKey: String, accountId: String, mode: GameModeFilter, range: String, onRefreshed: ((RadarData) -> Void)? = nil) async -> RadarData {
+    func loadRadar(base: String, apiKey: String, accountId: String, mode: GameModeFilter, range: String, onRefreshed: ((RadarData) -> Void)? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async -> RadarData {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = await fetchRadar(base: base, apiKey: apiKey, accountId: accountId, mode: mode, range: range, scope: scope)
-        if let onRefreshed = onRefreshed, scope.usedStale {
-            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
-                await self.fetchRadar(base: base, apiKey: apiKey, accountId: accountId, mode: mode, range: range, scope: scope)
-            }
+        finish(scope: scope, onRefreshed: onRefreshed, onStatus: onStatus) { scope in
+            await self.fetchRadar(base: base, apiKey: apiKey, accountId: accountId, mode: mode, range: range, scope: scope)
         }
         return result
     }
 
-    func loadHeroes(base: String, apiKey: String, accountId: String, mode: GameModeFilter, onRefreshed: (([HeroStatItem]) -> Void)? = nil) async throws -> [HeroStatItem] {
+    func loadHeroes(base: String, apiKey: String, accountId: String, mode: GameModeFilter, onRefreshed: (([HeroStatItem]) -> Void)? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async throws -> [HeroStatItem] {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = try await fetchHeroes(base: base, apiKey: apiKey, accountId: accountId, mode: mode, scope: scope)
-        if let onRefreshed = onRefreshed, scope.usedStale {
-            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
-                try await self.fetchHeroes(base: base, apiKey: apiKey, accountId: accountId, mode: mode, scope: scope)
-            }
+        finish(scope: scope, onRefreshed: onRefreshed, onStatus: onStatus) { scope in
+            try await self.fetchHeroes(base: base, apiKey: apiKey, accountId: accountId, mode: mode, scope: scope)
         }
         return result
     }
 
-    func loadPeers(base: String, apiKey: String, accountId: String, onRefreshed: (([PeerStatItem]) -> Void)? = nil) async throws -> [PeerStatItem] {
+    func loadPeers(base: String, apiKey: String, accountId: String, onRefreshed: (([PeerStatItem]) -> Void)? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async throws -> [PeerStatItem] {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = try await fetchPeers(base: base, apiKey: apiKey, accountId: accountId, scope: scope)
-        if let onRefreshed = onRefreshed, scope.usedStale {
-            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
-                try await self.fetchPeers(base: base, apiKey: apiKey, accountId: accountId, scope: scope)
-            }
+        finish(scope: scope, onRefreshed: onRefreshed, onStatus: onStatus) { scope in
+            try await self.fetchPeers(base: base, apiKey: apiKey, accountId: accountId, scope: scope)
         }
         return result
     }
 
-    func loadMatchDetail(base: String, apiKey: String, matchId: String, onRefreshed: ((MatchDetail) -> Void)? = nil) async throws -> MatchDetail {
-        let scope = LoadScope(allowStale: onRefreshed != nil)
-        let result = try await fetchMatchDetail(base: base, apiKey: apiKey, matchId: matchId, scope: scope)
-        if let onRefreshed = onRefreshed, scope.usedStale {
-            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
-                try await self.fetchMatchDetail(base: base, apiKey: apiKey, matchId: matchId, scope: scope)
-            }
+    /// 对局详情。force=true（下拉刷新）时跳过本地缓存重新向 OpenDota 拉取
+    func loadMatchDetail(base: String, apiKey: String, matchId: String, force: Bool = false, onRefreshed: ((MatchDetail) -> Void)? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async throws -> MatchDetail {
+        let scope = LoadScope(allowStale: onRefreshed != nil && !force)
+        let result = try await fetchMatchDetail(base: base, apiKey: apiKey, matchId: matchId, scope: scope, force: force)
+        finish(scope: scope, onRefreshed: onRefreshed, onStatus: onStatus) { scope in
+            try await self.fetchMatchDetail(base: base, apiKey: apiKey, matchId: matchId, scope: scope, force: false)
         }
         return result
     }
 
-    func loadMetaHeroes(base: String, apiKey: String, roleFilter: String, onRefreshed: (([MetaHeroItem]) -> Void)? = nil) async throws -> [MetaHeroItem] {
+    func loadMetaHeroes(base: String, apiKey: String, roleFilter: String, onRefreshed: (([MetaHeroItem]) -> Void)? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async throws -> [MetaHeroItem] {
         let scope = LoadScope(allowStale: onRefreshed != nil)
         let result = try await fetchMetaHeroes(base: base, apiKey: apiKey, roleFilter: roleFilter, scope: scope)
-        if let onRefreshed = onRefreshed, scope.usedStale {
-            refreshInBackground(scope: scope, onRefreshed: onRefreshed) { scope in
-                try await self.fetchMetaHeroes(base: base, apiKey: apiKey, roleFilter: roleFilter, scope: scope)
-            }
+        finish(scope: scope, onRefreshed: onRefreshed, onStatus: onStatus) { scope in
+            try await self.fetchMetaHeroes(base: base, apiKey: apiKey, roleFilter: roleFilter, scope: scope)
         }
         return result
+    }
+
+    /// 对局列表的一页：按模式 / 英雄 / 天数筛选，offset 分页。
+    /// OpenDota 不支持按开黑人数筛选，那一项由调用方在结果里过滤。
+    func loadMatchList(base: String, apiKey: String, accountId: String, mode: GameModeFilter, offset: Int, limit: Int = 20, heroId: Int? = nil, days: Int? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async throws -> MatchPage {
+        let scope = LoadScope(allowStale: false)
+        let safeLimit = min(100, max(1, limit))
+        var q = modeQuery(mode)
+        q["limit"] = String(safeLimit)
+        q["offset"] = String(max(0, offset))
+        if let heroId = heroId { q["hero_id"] = String(heroId) }
+        if let days = days { q["date"] = String(days) }
+        let arr = (try await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/matches", query: q, scope: scope)) as? [[String: Any]] ?? []
+        let list = arr.compactMap { parseMatchSummary($0) }
+        let page = MatchPage(matches: list, offset: offset, hasMore: list.count >= safeLimit)
+        finish(scope: scope, onRefreshed: nil, onStatus: onStatus) { _ in page }
+        return page
+    }
+
+    /// 段位 / 参考分走势（见 RankTrendBuilder）：有段位变化历史就用它，否则用最近天梯对局的平均段位估算
+    func loadRankTrend(base: String, apiKey: String, accountId: String, onStatus: ((LoadStatus) -> Void)? = nil) async throws -> RankTrend {
+        let scope = LoadScope(allowStale: false)
+        // 段位历史一天内不会变，缓存 1 小时；大多数玩家没有历史，OpenDota 返回空数组，不算失败
+        async let ratingsTask: Any? = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/ratings", ttl: 3600, scope: scope)
+        async let matchesTask: Any? = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/matches", query: ["lobby_type": "7", "limit": "100"], scope: scope)
+        let ratings = await ratingsTask as? [[String: Any]]
+        let matches = await matchesTask as? [[String: Any]]
+        // 两个都失败（没有段位历史的玩家靠对局估算，对局列表也拿不到就真的没数据可画）：把错误抛给页面
+        if ratings == nil && matches == nil {
+            throw NSError(domain: "D2Pulse", code: 502, userInfo: [NSLocalizedDescriptionKey: "段位走势获取失败，请稍后再试"])
+        }
+        let trend = RankTrendBuilder.build(ratings: ratings, matches: matches)
+        finish(scope: scope, onRefreshed: nil, onStatus: onStatus) { _ in trend }
+        return trend
     }
 
     // MARK: - 内部实现
@@ -361,12 +496,38 @@ actor OpenDotaClient {
         return out
     }
 
+    // 账号资料：拿到 / 404（账号不存在或未收录）/ 其他错误
+    private func fetchProfile(base: String, apiKey: String, accountId: String, scope: LoadScope?) async -> FetchResult<[String: Any]> {
+        do {
+            guard let prof = try await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)", scope: scope) as? [String: Any] else {
+                return .failed(NSError(domain: "D2Pulse", code: 502, userInfo: [NSLocalizedDescriptionKey: "账号资料格式错误"]))
+            }
+            return .ok(prof)
+        } catch {
+            return classify(error)
+        }
+    }
+
+    // 玩家的对局列表：拿到 / 404 / 其他错误
+    private func fetchMatchSummaries(base: String, apiKey: String, accountId: String, query: [String: String], scope: LoadScope?) async -> FetchResult<[[String: Any]]> {
+        do {
+            guard let list = try await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/matches", query: query, scope: scope) as? [[String: Any]] else {
+                return .failed(NSError(domain: "D2Pulse", code: 502, userInfo: [NSLocalizedDescriptionKey: "对局列表格式错误"]))
+            }
+            return .ok(list)
+        } catch {
+            return classify(error)
+        }
+    }
+
     private func fetchPlayerOverview(base: String, apiKey: String, accountId: String, mode: GameModeFilter, boundAccount: BoundAccount?, primaryId: String?, scope: LoadScope?) async throws -> PlayerOverview {
         let q = modeQuery(mode)
-        async let profAny = fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)", scope: scope)
+        // 账号不存在时 OpenDota 对资料和对局列表都返回 404：当作"查不到资料"交给页面区分展示，其他错误照常抛出。
+        // 对局列表拉取失败不能当成"没有对局"（页面会把它当成真相），所以不用 try? 吞掉错误
+        async let profTask: FetchResult<[String: Any]> = fetchProfile(base: base, apiKey: apiKey, accountId: accountId, scope: scope)
         async let modeWlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/wl", query: q, scope: scope)
         async let allWlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/wl", scope: scope)
-        async let matchesAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/matches", query: q.merging(["limit": "20"], uniquingKeysWith: { _, b in b }), scope: scope)
+        async let matchesTask: FetchResult<[[String: Any]]> = fetchMatchSummaries(base: base, apiKey: apiKey, accountId: accountId, query: q.merging(["limit": "20"], uniquingKeysWith: { _, b in b }), scope: scope)
         async let peerAny: Any? = {
             if let pid = primaryId, !pid.isEmpty, pid != accountId {
                 return try? await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(pid)/wl", query: ["included_account_id": accountId], scope: scope)
@@ -374,7 +535,13 @@ actor OpenDotaClient {
             return nil
         }()
 
-        let prof = (try await profAny as? [String: Any]) ?? [:]
+        let profResult = await profTask
+        let prof: [String: Any]
+        switch profResult {
+        case .ok(let p): prof = p
+        case .notFound: prof = [:]
+        case .failed(let error): throw error
+        }
         let profileObj = prof["profile"] as? [String: Any]
         let rank = DotaMeta.decodeRankTier(intVal(prof["rank_tier"]), leaderboardRank: intVal(prof["leaderboard_rank"]))
 
@@ -386,7 +553,13 @@ actor OpenDotaClient {
         let modeWr = modeTotal > 0 ? ((Double(modeWin) * 1000.0 / Double(modeTotal)).rounded() / 10.0) : 0.0
         let allTotal = (intVal(aWl?["win"]) ?? 0) + (intVal(aWl?["lose"]) ?? 0)
 
-        let rawMatches = (await matchesAny as? [[String: Any]]) ?? []
+        let matchesResult = await matchesTask
+        let rawMatches: [[String: Any]]
+        switch matchesResult {
+        case .ok(let list): rawMatches = list
+        case .notFound: rawMatches = []
+        case .failed(let error): throw error
+        }
         let matches = rawMatches.compactMap { parseMatchSummary($0) }
         let eval = DotaMeta.evaluateRecent(matches)
 
@@ -405,6 +578,7 @@ actor OpenDotaClient {
         return PlayerOverview(
             accountId: accountId,
             isPublic: isPublic,
+            hasProfile: hasProfile,
             personaName: (profileObj?["personaname"] as? String) ?? "玩家 \(accountId)",
             rankName: rank.rankName,
             rankShort: rank.rankShort,
@@ -465,9 +639,9 @@ actor OpenDotaClient {
         }
     }
 
-    private func fetchMatchDetail(base: String, apiKey: String, matchId: String, scope: LoadScope?) async throws -> MatchDetail {
+    private func fetchMatchDetail(base: String, apiKey: String, matchId: String, scope: LoadScope?, force: Bool = false) async throws -> MatchDetail {
         // 对局详情和装备清单并行取；清单拿不到（离线且从未缓存过）也不影响对局展示
-        async let detailAny = fetchJSON(base: base, apiKey: apiKey, path: "/matches/\(matchId)", scope: scope)
+        async let detailAny = fetchJSON(base: base, apiKey: apiKey, path: "/matches/\(matchId)", scope: scope, force: force)
         async let catalogAny = itemCatalog(base: base, apiKey: apiKey, scope: scope)
         let o = (try await detailAny as? [String: Any]) ?? [:]
         let catalog = await catalogAny
@@ -485,14 +659,31 @@ actor OpenDotaClient {
             let heroId = intVal(p["hero_id"]) ?? 0
             let hero = DotaMeta.getHero(heroId)
             let accId = int64Val(p["account_id"]).map(String.init)
+            func itemOf(_ id: Int) -> MatchItem {
+                let meta = DotaMeta.getItemMeta(id, catalog: catalog)
+                return MatchItem(id: meta.id, name: meta.name, iconUrl: DotaMeta.itemIconUrl(meta.icon))
+            }
             // 空格为 0；A 杖 / 魔晶不占装备格，用玩家身上的标记补上（108 = A杖，609 = 魔晶）
             var itemIds = Array(["item_0", "item_1", "item_2", "item_3", "item_4", "item_5"].compactMap { intVal(p[$0]) }.filter { $0 > 0 }.prefix(6))
             if (intVal(p["aghanims_scepter"]) ?? 0) > 0 { itemIds.append(108) }
             if (intVal(p["aghanims_shard"]) ?? 0) > 0 { itemIds.append(609) }
-            let items: [MatchItem] = itemIds.map { id in
-                let meta = DotaMeta.getItemMeta(id, catalog: catalog)
-                return MatchItem(id: meta.id, name: meta.name, iconUrl: DotaMeta.itemIconUrl(meta.icon))
+            let items: [MatchItem] = itemIds.map { itemOf($0) }
+            // 中立物品和背包道具不占身上的 6 格
+            let neutralItem: MatchItem? = (intVal(p["item_neutral"]) ?? 0) > 0 ? itemOf(intVal(p["item_neutral"])!) : nil
+            let backpack: [MatchItem] = ["backpack_0", "backpack_1", "backpack_2"].compactMap { intVal(p[$0]) }.filter { $0 > 0 }.map { itemOf($0) }
+            // 同英雄玩家里的数据百分位（OpenDota benchmarks，0~1 → 0~100 的整数）
+            var benchmarks: [String: Int] = [:]
+            if let bench = p["benchmarks"] as? [String: Any] {
+                for key in ["gold_per_min", "xp_per_min", "kills_per_min", "assists_per_min", "last_hits_per_min", "hero_damage_per_min", "tower_damage"] {
+                    if let pct = (bench[key] as? [String: Any]).flatMap({ doubleVal($0["pct"]) }) {
+                        benchmarks[key] = min(100, max(0, Int((pct * 100.0).rounded())))
+                    }
+                }
             }
+            // 段位是玩家"当前"的段位（OpenDota 查询时关联出来的）；party_size 是所在开黑组的人数
+            let rankTier = intVal(p["rank_tier"])
+            let rank = DotaMeta.decodeRankTier(rankTier, leaderboardRank: intVal(p["leaderboard_rank"]))
+            let hasRank = (rankTier ?? 0) >= 10
 
             var dmgTaken: Int? = nil
             if let dtDict = p["damage_taken"] as? [String: Any] {
@@ -527,7 +718,14 @@ actor OpenDotaClient {
                 obsPlaced: intVal(p["obs_placed"]) ?? 0,
                 senPlaced: intVal(p["sen_placed"]) ?? 0,
                 badges: [],
-                items: items
+                items: items,
+                rankTier: rankTier,
+                rankShort: hasRank ? rank.rankShort : "",
+                estimatedMmr: hasRank ? rank.estimatedMmr : nil,
+                partySize: max(1, intVal(p["party_size"]) ?? 1),
+                neutralItem: neutralItem,
+                backpack: backpack,
+                benchmarks: benchmarks
             ))
         }
 
@@ -538,21 +736,28 @@ actor OpenDotaClient {
         let radTotalDmg = max(1, radRaw.reduce(0) { $0 + $1.detail.heroDamage })
         let direTotalDmg = max(1, direRaw.reduce(0) { $0 + $1.detail.heroDamage })
 
-        let enriched: [(Int, MatchPlayerDetail)] = rawList.map { tp in
-            let p = tp.detail
-            let tScore = max(1, tp.slot < 128 ? radScore : direScore)
-            let tDmg = tp.slot < 128 ? radTotalDmg : direTotalDmg
-            let kp = tp.tfp ?? min(100.0, Double(p.kills + p.assists) * 100.0 / Double(tScore))
-            let share = Double(p.heroDamage) * 100.0 / Double(tDmg)
-            return (tp.slot, MatchPlayerDetail(
+        // 新字段在两次"复制并改写"里原样带过去
+        func extras(_ p: MatchPlayerDetail, badges: [String], kp: Double, share: Double) -> MatchPlayerDetail {
+            MatchPlayerDetail(
                 accountId: p.accountId, isPublic: p.isPublic, name: p.name,
                 heroName: p.heroName, heroShort: p.heroShort, heroColorHex: p.heroColorHex, heroIconUrl: p.heroIconUrl,
                 level: p.level, kills: p.kills, deaths: p.deaths, assists: p.assists,
                 gpm: p.gpm, xpm: p.xpm, netWorth: p.netWorth, lastHits: p.lastHits, denies: p.denies,
                 heroDamage: p.heroDamage, damageTaken: p.damageTaken, towerDamage: p.towerDamage, heroHealing: p.heroHealing,
                 killParticipation: kp, dmgSharePct: share, obsPlaced: p.obsPlaced, senPlaced: p.senPlaced,
-                badges: [], items: p.items
-            ))
+                badges: badges, items: p.items,
+                rankTier: p.rankTier, rankShort: p.rankShort, estimatedMmr: p.estimatedMmr, partySize: p.partySize,
+                neutralItem: p.neutralItem, backpack: p.backpack, benchmarks: p.benchmarks
+            )
+        }
+
+        let enriched: [(Int, MatchPlayerDetail)] = rawList.map { tp in
+            let p = tp.detail
+            let tScore = max(1, tp.slot < 128 ? radScore : direScore)
+            let tDmg = tp.slot < 128 ? radTotalDmg : direTotalDmg
+            let kp = tp.tfp ?? min(100.0, Double(p.kills + p.assists) * 100.0 / Double(tScore))
+            let share = Double(p.heroDamage) * 100.0 / Double(tDmg)
+            return (tp.slot, extras(p, badges: [], kp: kp, share: share))
         }
 
         let maxHD = enriched.map(\.1.heroDamage).max() ?? 0
@@ -573,15 +778,7 @@ actor OpenDotaClient {
             if maxHD > 0 && p.heroDamage == maxHD { b.append("输出王") }
             if maxDT > 0 && p.damageTaken == maxDT { b.append("承伤王") }
             if maxTD > 1500 && p.towerDamage == maxTD { b.append("推塔王") }
-            return (slot, MatchPlayerDetail(
-                accountId: p.accountId, isPublic: p.isPublic, name: p.name,
-                heroName: p.heroName, heroShort: p.heroShort, heroColorHex: p.heroColorHex, heroIconUrl: p.heroIconUrl,
-                level: p.level, kills: p.kills, deaths: p.deaths, assists: p.assists,
-                gpm: p.gpm, xpm: p.xpm, netWorth: p.netWorth, lastHits: p.lastHits, denies: p.denies,
-                heroDamage: p.heroDamage, damageTaken: p.damageTaken, towerDamage: p.towerDamage, heroHealing: p.heroHealing,
-                killParticipation: p.killParticipation, dmgSharePct: p.dmgSharePct, obsPlaced: p.obsPlaced, senPlaced: p.senPlaced,
-                badges: Array(b.prefix(2)), items: p.items
-            ))
+            return (slot, extras(p, badges: Array(b.prefix(2)), kp: p.killParticipation, share: p.dmgSharePct))
         }
 
         let rad = finalList.filter { $0.0 < 128 }.map(\.1)
@@ -589,6 +786,24 @@ actor OpenDotaClient {
         let lobby = intVal(o["lobby_type"]) ?? 0
         let gm = intVal(o["game_mode"]) ?? 0
         let mode = lobby == 7 ? "天梯匹配" : (gm == 23 ? "加速模式" : "普通对局")
+
+        // BP：OpenDota 的 picks_bans 按顺序给出选人和禁用（team 0 = 天辉）
+        let draft: [DraftEntry] = ((o["picks_bans"] as? [[String: Any]]) ?? []).enumerated().compactMap { index, e in
+            guard let heroId = intVal(e["hero_id"]) else { return nil }
+            let hero = DotaMeta.getHero(heroId)
+            let isPick = (e["is_pick"] as? Bool) ?? ((intVal(e["is_pick"]) ?? 0) == 1)
+            return DraftEntry(
+                isPick: isPick,
+                radiant: (intVal(e["team"]) ?? 0) == 0,
+                order: intVal(e["order"]) ?? index,
+                heroId: hero.id,
+                heroName: hero.name,
+                heroShort: hero.short,
+                heroColorHex: hero.colorHex,
+                heroIconUrl: DotaMeta.heroIconUrl(hero.id)
+            )
+        }
+        .sorted { $0.order < $1.order }
 
         return MatchDetail(
             matchId: matchId,
@@ -598,6 +813,7 @@ actor OpenDotaClient {
             duration: DotaMeta.formatDuration(intVal(o["duration"]) ?? 0),
             ago: DotaMeta.formatRelativeTime(int64Val(o["start_time"]) ?? 0),
             mode: mode,
+            startTime: int64Val(o["start_time"]) ?? 0,
             radiantNetWorth: rad.reduce(0) { $0 + $1.netWorth },
             direNetWorth: dire.reduce(0) { $0 + $1.netWorth },
             radiantHeroDamage: rad.reduce(0) { $0 + $1.heroDamage },
@@ -605,7 +821,8 @@ actor OpenDotaClient {
             radiantTowerDamage: rad.reduce(0) { $0 + $1.towerDamage },
             direTowerDamage: dire.reduce(0) { $0 + $1.towerDamage },
             radiant: rad,
-            dire: dire
+            dire: dire,
+            draft: draft
         )
     }
 
@@ -662,8 +879,9 @@ actor OpenDotaClient {
         let a = intVal(o["assists"]) ?? 0
         let kda = Double(k + a) / Double(max(d, 1))
         let hero = DotaMeta.getHero(intVal(o["hero_id"]) ?? 0)
-        let partySize = intVal(o["party_size"]) ?? 1
+        let partySize = max(1, intVal(o["party_size"]) ?? 1)
         let avgRank = DotaMeta.decodeRankTier(intVal(o["average_rank"]))
+        let startTime = int64Val(o["start_time"]) ?? 0
         return MatchSummary(
             matchId: String(mid),
             win: win,
@@ -675,32 +893,12 @@ actor OpenDotaClient {
             kills: k, deaths: d, assists: a,
             kdaText: String(format: "%.1f", kda),
             duration: DotaMeta.formatDuration(intVal(o["duration"]) ?? 0),
-            ago: DotaMeta.formatRelativeTime(int64Val(o["start_time"]) ?? 0),
+            ago: DotaMeta.formatRelativeTime(startTime),
             party: partySize <= 1 ? "单排" : "\(partySize)人开黑",
             avgRankShort: avgRank.rankShort == "未定级" ? "-" : avgRank.rankShort,
-            mvp: win && kda >= 6.5 && (k + a) >= 16
+            mvp: win && kda >= 6.5 && (k + a) >= 16,
+            startTime: startTime,
+            partySize: partySize
         )
-    }
-
-    private func intVal(_ any: Any?) -> Int? {
-        if let v = any as? Int { return v }
-        if let v = any as? NSNumber { return v.intValue }
-        if let s = any as? String { return Int(s) }
-        return nil
-    }
-
-    private func int64Val(_ any: Any?) -> Int64? {
-        if let v = any as? Int64 { return v }
-        if let v = any as? Int { return Int64(v) }
-        if let v = any as? NSNumber { return v.int64Value }
-        if let s = any as? String { return Int64(s) }
-        return nil
-    }
-
-    private func doubleVal(_ any: Any?) -> Double? {
-        if let v = any as? Double { return v }
-        if let v = any as? NSNumber { return v.doubleValue }
-        if let s = any as? String { return Double(s) }
-        return nil
     }
 }

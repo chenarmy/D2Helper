@@ -101,4 +101,32 @@ final class LocalStore: ObservableObject {
         data.settings = cleaned
         save()
     }
+
+    /// 记录"刚刚为已绑定账号提交过自动刷新"，用于 10 分钟节流
+    func markAutoRefreshed() {
+        data.lastAutoRefreshAt = Date().timeIntervalSince1970
+        save()
+    }
+
+    /// 保存 AI 分析结果；超过上限时淘汰最旧的
+    func saveAiResult(key: String, text: String, model: String) {
+        data.aiResults[key] = AiResultEntry(text: text, model: model, savedAt: Date().timeIntervalSince1970)
+        if data.aiResults.count > LocalStore.maxAiResults {
+            let oldest = data.aiResults.sorted { $0.value.savedAt < $1.value.savedAt }
+            for entry in oldest.prefix(data.aiResults.count - LocalStore.maxAiResults) {
+                data.aiResults.removeValue(forKey: entry.key)
+            }
+        }
+        save()
+    }
+
+    /// 导入备份（合并，不覆盖现有数据）
+    func importBackup(_ file: BackupFile) -> ImportResult {
+        let (next, result) = BackupCodec.merge(data, file)
+        data = next
+        save()
+        return result
+    }
+
+    static let maxAiResults = 50
 }

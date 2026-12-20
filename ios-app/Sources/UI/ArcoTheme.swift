@@ -124,10 +124,13 @@ struct HeroTileView: View {
     }
 }
 
-/// 出装：一排装备图标，下面一行名称。没有图标地址、或图标加载失败时，格子回退为装备名称的前两个字
+/// 出装：一排装备图标，下面一行名称。没有图标地址、或图标加载失败时，格子回退为装备名称的前两个字。
+/// 背包道具和中立物品不占身上的 6 格，另起一行显示；中立物品用橙色边框区分。
 struct ItemBuildRowView: View {
     let items: [MatchItem]
     let theme: ArcoTheme
+    var backpack: [MatchItem] = []
+    var neutral: MatchItem? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -137,17 +140,39 @@ struct ItemBuildRowView: View {
                     ItemIconView(item: items[index], theme: theme)
                 }
             }
-            Text(items.map(\.name).joined(separator: " · "))
+            if !backpack.isEmpty || neutral != nil {
+                HStack(spacing: 4) {
+                    if !backpack.isEmpty {
+                        Text("背包").font(.system(size: 9)).foregroundColor(theme.text3)
+                        ForEach(backpack.indices, id: \.self) { index in
+                            ItemIconView(item: backpack[index], theme: theme)
+                        }
+                    }
+                    if let neutral = neutral {
+                        Text("中立").font(.system(size: 9)).foregroundColor(theme.orange)
+                        ItemIconView(item: neutral, theme: theme, borderColor: theme.orange)
+                    }
+                }
+            }
+            Text(names.joined(separator: " · "))
                 .font(.system(size: 10))
                 .foregroundColor(theme.text3)
                 .lineLimit(1)
         }
+    }
+
+    private var names: [String] {
+        var out = items.map(\.name)
+        if !backpack.isEmpty { out.append("背包 " + backpack.map(\.name).joined(separator: " ")) }
+        if let neutral = neutral { out.append("中立 " + neutral.name) }
+        return out
     }
 }
 
 struct ItemIconView: View {
     let item: MatchItem
     let theme: ArcoTheme
+    var borderColor: Color? = nil
 
     var body: some View {
         ZStack {
@@ -165,6 +190,7 @@ struct ItemIconView: View {
         }
         .frame(width: 30, height: 30)
         .clipShape(RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5).stroke(borderColor ?? Color.clear, lineWidth: 1))
     }
 }
 
@@ -269,6 +295,8 @@ struct AiAnalysisCardView: View {
     let theme: ArcoTheme
     let onAnalyze: () -> Void
     let onOpenSettings: () -> Void
+    // result 是上次保存的分析结果时，用这句话说明；为空表示是本次刚生成的
+    var savedNote: String? = nil
 
     @State private var copied = false
 
@@ -310,6 +338,9 @@ struct AiAnalysisCardView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(theme.fill1)
                     .cornerRadius(8)
+                if let note = savedNote, !note.isEmpty {
+                    Text(note).font(.system(size: 11)).foregroundColor(theme.text3)
+                }
                 HStack {
                     Spacer()
                     Button(copied ? "已复制 ✓" : "复制分析结果") {
@@ -328,5 +359,232 @@ struct AiAnalysisCardView: View {
                     .foregroundColor(theme.text3)
             }
         }
+    }
+}
+
+// MARK: - 数据新鲜程度（页面正在显示本地缓存时的提示）
+
+/// 页面正在显示的数据有多旧；failed = 刷新已经失败（否则是仍在后台刷新）
+struct StaleNotice: Equatable {
+    let ageMs: Double
+    let failed: Bool
+}
+
+extension LoadStatus {
+    /// 不需要提示的状态（数据是最新的）返回 nil
+    var notice: StaleNotice? {
+        switch self {
+        case .stale(let ageMs): return StaleNotice(ageMs: ageMs, failed: false)
+        case .refreshFailed(let ageMs): return StaleNotice(ageMs: ageMs, failed: true)
+        case .refreshed: return nil
+        }
+    }
+}
+
+/// 汇总一个页面上多个加载器的新鲜程度：任何一个刷新失败就算失败，否则任何一个还在刷新就算刷新中。
+/// 网络层的回调来自后台线程，这里统一切回主线程再写入。
+@MainActor
+final class NoticeBoard: ObservableObject {
+    @Published private(set) var parts: [String: StaleNotice] = [:]
+
+    func set(_ key: String, _ notice: StaleNotice?) {
+        if let notice = notice {
+            parts[key] = notice
+        } else {
+            parts.removeValue(forKey: key)
+        }
+    }
+
+    func clear() {
+        parts.removeAll()
+    }
+
+    var overall: StaleNotice? {
+        let all = Array(parts.values)
+        return all.first(where: { $0.failed }) ?? all.first
+    }
+}
+
+/// 顶部提示条：页面正在显示本地缓存（刷新中 / 刷新失败）时出现，失败时给出重试入口
+struct StaleBannerView: View {
+    let notice: StaleNotice
+    let theme: ArcoTheme
+    let onRetry: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(notice.failed
+                 ? "刷新失败，当前显示的是本地缓存（更新于 \(DotaMeta.cacheAgeText(notice.ageMs))）"
+                 : "正在刷新，当前显示的是 \(DotaMeta.cacheAgeText(notice.ageMs))的数据")
+                .font(.system(size: 12))
+                .foregroundColor(theme.orange)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if notice.failed {
+                Button("重试", action: onRetry)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(theme.orange)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.orange, lineWidth: 1))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(theme.orangeBg)
+        .cornerRadius(8)
+    }
+}
+
+/// 加载失败且没有缓存可显示时的占位：错误说明 + 重试
+struct ErrorStateView: View {
+    let message: String
+    let theme: ArcoTheme
+    let onRetry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(message)
+                .font(.system(size: 13))
+                .foregroundColor(theme.text2)
+                .multilineTextAlignment(.center)
+            Button("重试", action: onRetry)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 7)
+                .background(theme.blue)
+                .cornerRadius(6)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 48)
+        .padding(.horizontal, 24)
+    }
+}
+
+// MARK: - 段位 / 参考分走势
+
+/// 段位 / 参考分走势折线图：纵轴是参考分（带实际天梯分的点用实际分数），横轴是时间；升绿降红。
+/// 纵轴范围取整到 100 的倍数，几乎没变化时也留出可见的起伏空间。
+struct RankTrendChartView: View {
+    let points: [RankTrendPoint]
+    let theme: ArcoTheme
+
+    var body: some View {
+        Canvas { ctx, size in
+            guard points.count >= 2 else { return }
+            let values = points.map { CGFloat($0.mmr ?? $0.estimatedMmr) }
+            guard var lo = values.min(), var hi = values.max() else { return }
+            if hi - lo < 200 {
+                let mid = (hi + lo) / 2
+                lo = mid - 100
+                hi = mid + 100
+            }
+            lo = (lo / 100).rounded(.down) * 100
+            hi = (hi / 100).rounded(.up) * 100
+
+            let padL: CGFloat = 40
+            let padR: CGFloat = 12
+            let padT: CGFloat = 16
+            let padB: CGFloat = 26
+            let w = size.width
+            let h = size.height
+            func x(_ i: Int) -> CGFloat { padL + CGFloat(i) * (w - padL - padR) / CGFloat(points.count - 1) }
+            func y(_ v: CGFloat) -> CGFloat { padT + (hi - v) * (h - padT - padB) / max(hi - lo, 1) }
+
+            // 横向网格线 + 纵轴刻度
+            for step in 0...4 {
+                let v = lo + (hi - lo) * CGFloat(step) / 4
+                let yy = y(v)
+                var line = Path()
+                line.move(to: CGPoint(x: padL, y: yy))
+                line.addLine(to: CGPoint(x: w - padR, y: yy))
+                ctx.stroke(line, with: .color(theme.border), lineWidth: 1)
+                let label = Text(String(Int(v.rounded()))).font(.system(size: 10)).foregroundColor(theme.text3)
+                ctx.draw(label, in: CGRect(x: 0, y: yy - 7, width: padL - 6, height: 14), alignment: .trailing)
+            }
+
+            // 折线：逐段上色
+            for i in 1..<points.count {
+                var seg = Path()
+                seg.move(to: CGPoint(x: x(i - 1), y: y(values[i - 1])))
+                seg.addLine(to: CGPoint(x: x(i), y: y(values[i])))
+                ctx.stroke(seg, with: .color(values[i] >= values[i - 1] ? theme.green : theme.red), lineWidth: 2)
+            }
+
+            // 数据点：末点突出
+            let last = values.count - 1
+            for (i, v) in values.enumerated() {
+                let r: CGFloat = i == last ? 4 : 2.5
+                let px = x(i)
+                let py = y(v)
+                ctx.fill(Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)), with: .color(i == last ? theme.blue : theme.text1))
+            }
+
+            // 首尾日期与末点数值
+            func dayText(_ sec: Int64) -> String {
+                let comps = Calendar.current.dateComponents([.month, .day], from: Date(timeIntervalSince1970: TimeInterval(sec)))
+                return "\(comps.month ?? 0)/\(comps.day ?? 0)"
+            }
+            let firstLabel = Text(dayText(points[0].time)).font(.system(size: 10)).foregroundColor(theme.text3)
+            ctx.draw(firstLabel, at: CGPoint(x: padL - 30, y: h - padB + 10), anchor: .leading)
+            let lastLabel = Text(dayText(points[last].time)).font(.system(size: 10)).foregroundColor(theme.text3)
+            ctx.draw(lastLabel, at: CGPoint(x: w - padR, y: h - padB + 10), anchor: .trailing)
+            let lastValue = Text(String(Int(values[last].rounded()))).font(.system(size: 11, weight: .bold)).foregroundColor(theme.blue)
+            let lastX = min(max(x(last), padL + 30), w - padR - 30)
+            ctx.draw(lastValue, at: CGPoint(x: lastX, y: y(values[last]) - 10))
+        }
+        .frame(height: 200)
+    }
+}
+
+// MARK: - 英雄选择（对局列表按英雄筛选）
+
+struct HeroPickerSheet: View {
+    let heroes: [HeroMeta]
+    let selected: Int?
+    let theme: ArcoTheme
+    let onSelect: (Int?) -> Void
+    let onClose: () -> Void
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: 8) {
+                    cell(id: nil, name: "全部英雄", short: "全", colorHex: 0x4E5969, iconUrl: "")
+                    ForEach(heroes, id: \.id) { h in
+                        cell(id: h.id, name: h.name, short: h.short, colorHex: h.colorHex, iconUrl: DotaMeta.heroIconUrl(h.id))
+                    }
+                }
+                .padding(12)
+            }
+            .background(theme.canvas)
+            .navigationTitle("按英雄筛选")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("关闭", action: onClose)
+                }
+            }
+        }
+    }
+
+    private func cell(id: Int?, name: String, short: String, colorHex: UInt32, iconUrl: String) -> some View {
+        let active = selected == id
+        return Button {
+            onSelect(id)
+        } label: {
+            VStack(spacing: 3) {
+                HeroTileView(short: short, colorHex: colorHex, iconUrl: iconUrl)
+                Text(name).font(.system(size: 10)).foregroundColor(theme.text2).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .background(active ? theme.blueBg : theme.card)
+            .cornerRadius(8)
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(active ? theme.blue : theme.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 }

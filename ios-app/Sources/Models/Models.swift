@@ -50,6 +50,13 @@ struct LlmProfile: Codable, Equatable {
     var model: String
 }
 
+/// 保存下来的 AI 分析结果（同一个对象再次打开时直接显示，不必重新调用模型）
+struct AiResultEntry: Codable, Equatable {
+    var text: String
+    var model: String
+    var savedAt: Double
+}
+
 struct AppSettings: Codable, Equatable {
     var darkMode: Bool = false
     var openDotaBaseUrl: String = "https://api.opendota.com/api"
@@ -93,6 +100,23 @@ struct LocalStoreData: Codable, Equatable {
     var relations: [RelationItem] = []
     var viewHistory: [ViewHistoryItem] = []
     var settings: AppSettings = AppSettings()
+    /// 上次为已绑定账号自动提交 OpenDota 刷新的时间（秒），用于 10 分钟节流
+    var lastAutoRefreshAt: Double = 0
+    /// AI 分析结果，键 = 分析对象（如 match:123 / player:456:ranked）；超出上限时淘汰最旧的
+    var aiResults: [String: AiResultEntry] = [:]
+
+    init() {}
+
+    // 老版本的存档没有后两个键：缺的按默认值处理
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        boundAccounts = (try? c.decode([BoundAccount].self, forKey: .boundAccounts)) ?? []
+        relations = (try? c.decode([RelationItem].self, forKey: .relations)) ?? []
+        viewHistory = (try? c.decode([ViewHistoryItem].self, forKey: .viewHistory)) ?? []
+        settings = (try? c.decode(AppSettings.self, forKey: .settings)) ?? AppSettings()
+        lastAutoRefreshAt = (try? c.decode(Double.self, forKey: .lastAutoRefreshAt)) ?? 0
+        aiResults = (try? c.decode([String: AiResultEntry].self, forKey: .aiResults)) ?? [:]
+    }
 }
 
 enum GameModeFilter: String, CaseIterable, Identifiable {
@@ -158,6 +182,9 @@ struct MatchSummary: Identifiable {
     let party: String
     let avgRankShort: String
     let mvp: Bool
+    /// 解析数据时的时间戳（秒）与开黑人数：界面上的"xx前"和按人数筛选都用它们现算，不依赖解析时写死的文字
+    var startTime: Int64 = 0
+    var partySize: Int = 1
 }
 
 struct RecentEvaluation {
@@ -178,6 +205,8 @@ struct PeerWithMe {
 struct PlayerOverview {
     let accountId: String
     let isPublic: Bool
+    /// OpenDota 是否有这个账号的资料。false = 账号不存在（或 OpenDota 还没收录），和"没开公开比赛数据"是两回事
+    var hasProfile: Bool = true
     let personaName: String
     let rankName: String
     let rankShort: String
@@ -259,6 +288,16 @@ struct MatchPlayerDetail: Identifiable {
     let senPlaced: Int
     let badges: [String]
     let items: [MatchItem]
+    /// 段位（OpenDota 给的是玩家"当前"的段位）与所在开黑组的人数（1 = 单排）
+    var rankTier: Int? = nil
+    var rankShort: String = ""
+    var estimatedMmr: Int? = nil
+    var partySize: Int = 1
+    /// 中立物品和背包道具不占身上的 6 格，单独给出
+    var neutralItem: MatchItem? = nil
+    var backpack: [MatchItem] = []
+    /// 同英雄玩家里的数据百分位（0~100），键如 gold_per_min / hero_damage_per_min
+    var benchmarks: [String: Int] = [:]
 }
 
 /// 一件装备：name 用于显示，iconUrl 为空或加载失败时界面回退成文字
@@ -266,6 +305,19 @@ struct MatchItem {
     let id: Int
     let name: String
     let iconUrl: String
+}
+
+/// BP 阵容里的一条：选人或禁用
+struct DraftEntry: Identifiable {
+    var id: Int { order }
+    let isPick: Bool
+    let radiant: Bool
+    let order: Int
+    let heroId: Int
+    let heroName: String
+    let heroShort: String
+    let heroColorHex: UInt32
+    let heroIconUrl: String
 }
 
 struct MatchDetail {
@@ -276,14 +328,25 @@ struct MatchDetail {
     let duration: String
     let ago: String
     let mode: String
-    let radiantNetWorth: Int
-    let direNetWorth: Int
-    let radiantHeroDamage: Int
-    let direHeroDamage: Int
-    let radiantTowerDamage: Int
-    let direTowerDamage: Int
+    /// 开赛时间戳（秒）：界面上的"xx前"按它现算
+    var startTime: Int64 = 0
+    var radiantNetWorth: Int = 0
+    var direNetWorth: Int = 0
+    var radiantHeroDamage: Int = 0
+    var direHeroDamage: Int = 0
+    var radiantTowerDamage: Int = 0
+    var direTowerDamage: Int = 0
     let radiant: [MatchPlayerDetail]
     let dire: [MatchPlayerDetail]
+    /// 双方的选人与禁用（OpenDota 的 picks_bans），已按顺序排好
+    var draft: [DraftEntry] = []
+}
+
+/// 一页对局列表
+struct MatchPage {
+    let matches: [MatchSummary]
+    let offset: Int
+    let hasMore: Bool
 }
 
 struct MetaHeroItem: Identifiable {

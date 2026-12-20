@@ -287,6 +287,26 @@ enum DotaMeta {
         return "\(diff / (86400 * 30))月前"
     }
 
+    /// 界面上显示的"xx前"：有开始时间就按当前时间现算，没有才退回解析数据时写好的文字。
+    /// 数据来自缓存、或在页面上停留了很久时，写死的文字会过期。
+    static func whenText(_ startTime: Int64, fallback: String) -> String {
+        startTime > 0 ? formatRelativeTime(startTime) : fallback
+    }
+
+    /// 缓存时长文案（N 分钟前 / N 小时前…），用于"当前显示的是多久以前的数据"
+    static func cacheAgeText(_ ageMs: Double) -> String {
+        if ageMs <= 0 { return "刚刚" }
+        return formatRelativeTime(Int64(Date().timeIntervalSince1970) - Int64(ageMs / 1000.0))
+    }
+
+    /// 全部英雄（按编号排序），对局列表按英雄筛选时用
+    static let allHeroes: [HeroMeta] = heroMap.values.sorted { $0.id < $1.id }
+
+    /// 对局是否刚结束不久（OpenDota 可能在几分钟后才补齐部分字段）
+    static func isRecentMatch(startTime: Int64, duration: Int64, now: Int64 = Int64(Date().timeIntervalSince1970)) -> Bool {
+        startTime + duration > now - 15 * 60
+    }
+
     private static func clamp(_ v: Double, _ lo: Double, _ hi: Double) -> Double {
         max(lo, min(hi, v))
     }

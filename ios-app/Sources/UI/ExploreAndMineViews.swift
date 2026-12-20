@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct ExploreView: View {
     @EnvironmentObject var store: LocalStore
@@ -10,18 +11,28 @@ struct ExploreView: View {
     @State private var heroes: [MetaHeroItem] = []
     @State private var loading = true
     @State private var showRank = false
+    // 版本分析的 AI 结果按定位保存：再次打开时直接显示上次的结果
     @State private var aiResult: String? = nil
+    @State private var aiIsSaved = false
     @State private var aiLoading = false
     @State private var aiError: String? = nil
     @State private var showAiSettings = false
+    // 这份数据的新鲜程度：是否正在显示缓存、刷新是否失败（顶部提示条用）
+    @StateObject private var notices = NoticeBoard()
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
     private var aiProfile: LlmProfile { store.data.settings.currentAiProfile }
+    private var aiKey: String { "meta:\(role)" }
+    private var savedAnalysis: AiResultEntry? { store.data.aiResults[aiKey] }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 10) {
+                    if let n = notices.overall {
+                        StaleBannerView(notice: n, theme: theme, onRetry: { Task { await loadMeta() } })
+                    }
+
                     ArcoCard(theme: theme) {
                         HStack {
                             Text("公开职业选手体验").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
@@ -58,12 +69,16 @@ struct ExploreView: View {
                                 aiLoading = true; aiError = nil
                                 Task {
                                     do {
-                                        aiResult = try await aiClient.analyzeMeta(profile: aiProfile, roleLabel: roleLabel, list: heroes)
+                                        let text = try await aiClient.analyzeMeta(profile: aiProfile, roleLabel: roleLabel, list: heroes)
+                                        aiResult = text
+                                        aiIsSaved = false
+                                        store.saveAiResult(key: aiKey, text: text, model: aiProfile.model)
                                     } catch { aiError = error.localizedDescription }
                                     aiLoading = false
                                 }
                             },
-                            onOpenSettings: { showAiSettings = true }
+                            onOpenSettings: { showAiSettings = true },
+                            savedNote: aiIsSaved ? savedAiNote(savedAnalysis) : nil
                         )
                     }
 
@@ -79,7 +94,12 @@ struct ExploreView: View {
                             Text("辅助").tag("support")
                         }
                         .pickerStyle(.segmented)
-                        .onChange(of: role) { _ in Task { await loadMeta() } }
+                        .onChange(of: role) { _ in
+                            // 切换定位后显示对应的那份保存结果
+                            aiResult = savedAnalysis?.text
+                            aiIsSaved = aiResult != nil
+                            Task { await loadMeta() }
+                        }
 
                         if loading {
                             HStack { Spacer(); ProgressView().padding(.vertical, 24); Spacer() }
@@ -123,7 +143,12 @@ struct ExploreView: View {
             .navigationDestination(isPresented: $showAiSettings) {
                 AiSettingsView(aiClient: aiClient)
             }
-            .task { await loadMeta() }
+            .refreshable { await loadMeta() }
+            .task {
+                aiResult = savedAnalysis?.text
+                aiIsSaved = aiResult != nil
+                await loadMeta()
+            }
             .sheet(isPresented: $showRank) { RankTableSheet(theme: theme) }
         }
     }
@@ -137,6 +162,9 @@ struct ExploreView: View {
             base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, roleFilter: role,
             onRefreshed: { fresh in
                 Task { @MainActor in if self.role == reqRole { self.heroes = fresh } }
+            },
+            onStatus: { status in
+                Task { @MainActor in if self.role == reqRole { self.notices.set("meta", status.notice) } }
             }
         )) ?? []
         loading = false
@@ -154,6 +182,11 @@ struct MineView: View {
     @State private var checkingUpdate = false
     @State private var updateStatus = ""
     @State private var foundRelease: AppReleaseInfo? = nil
+    // 数据备份与恢复
+    @State private var backupUrl: URL? = nil
+    @State private var showImporter = false
+    @State private var pendingImport: BackupFile? = nil
+    @State private var importStatus = ""
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
     private var aiProfile: LlmProfile { store.data.settings.currentAiProfile }
@@ -259,6 +292,40 @@ struct MineView: View {
                             menuRow("检查应用更新", checkingUpdate ? "检查中..." : (updateStatus.isEmpty ? "当前 v\(UpdateChecker.currentAppVersion) ›" : updateStatus))
                         }
                     }
+
+                    // 数据备份与恢复：四端共用的 JSON 格式，可以和 Android / 网页 / 小程序互相导入
+                    ArcoCard(theme: theme) {
+                        HStack {
+                            Text("数据备份与恢复").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                            Spacer()
+                            Text("\(store.data.boundAccounts.count) 个账号 · \(store.data.relations.count) 条关系")
+                                .font(.system(size: 11)).foregroundColor(theme.text3)
+                        }
+                        Text("把已绑定账号、好友 / 关注 / 黑名单导出成一个 JSON 文件，换设备后导入即可恢复（与现有数据合并，不会覆盖）。备份不含 AI 的 API Key，iOS / Android / 网页 / 小程序之间可以互相导入。")
+                            .font(.system(size: 12)).foregroundColor(theme.text3)
+                        HStack(spacing: 8) {
+                            if let url = backupUrl {
+                                ShareLink(item: url) {
+                                    Text("导出备份")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(theme.blue)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 7)
+                                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.blue, lineWidth: 1))
+                                }
+                            }
+                            Button("导入备份") { showImporter = true }
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 7)
+                                .background(theme.blue)
+                                .cornerRadius(6)
+                        }
+                        if !importStatus.isEmpty {
+                            Text(importStatus).font(.system(size: 12)).foregroundColor(theme.text2)
+                        }
+                    }
                 }
                 .padding(12)
             }
@@ -281,6 +348,47 @@ struct MineView: View {
             }
             .sheet(isPresented: $showRank) { RankTableSheet(theme: theme) }
             .sheet(item: $foundRelease) { rel in UpdateReleaseSheet(release: rel, theme: theme) }
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json, .plainText, .data]) { result in
+                switch result {
+                case .success(let url): importBackup(from: url)
+                case .failure(let error): importStatus = "备份文件读取失败：\(error.localizedDescription)"
+                }
+            }
+            .confirmationDialog(
+                "导入备份",
+                isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("导入") {
+                    if let file = pendingImport {
+                        let r = store.importBackup(file)
+                        importStatus = "导入完成：账号 \(r.importedAccounts) 个，好友 / 关注 / 黑名单 \(r.importedRelations) 条" + (r.skipped > 0 ? "，跳过无效条目 \(r.skipped) 条" : "")
+                        pendingImport = nil
+                    }
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("将导入 \(pendingImport?.accounts.count ?? 0) 个账号、\(pendingImport?.relations.count ?? 0) 条好友 / 关注 / 黑名单，与现有数据合并（不会覆盖）。继续？")
+            }
+            .task { prepareBackup() }
+            .onChange(of: store.data) { _ in prepareBackup() }
+        }
+    }
+
+    /// 把当前数据写成临时文件，供系统分享面板 / 隔空投送导出
+    private func prepareBackup() {
+        backupUrl = BackupCodec.writeTemporaryFile(store.data)
+    }
+
+    private func importBackup(from url: URL) {
+        // 用户从"文件"里选的文件需要先申请访问权限
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            pendingImport = try BackupCodec.decode(text)
+        } catch {
+            importStatus = error.localizedDescription
         }
     }
 

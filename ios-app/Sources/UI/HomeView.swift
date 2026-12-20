@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject var store: LocalStore
+    @Environment(\.scenePhase) private var scenePhase
     let client: OpenDotaClient
     let aiClient: AiClient
     let onSwitchToExplore: () -> Void
@@ -18,8 +19,14 @@ struct HomeView: View {
     @State private var loading = false
     // 首页加载的批次号：只让最新一次 reload 的结果（含后台刷新）写回，避免旧的刷新结果覆盖新数据
     @State private var reloadToken = 0
+    // 首页各加载器的数据新鲜程度（是否正在显示缓存、刷新是否失败）
+    @StateObject private var notices = NoticeBoard()
+    // 上次重新加载的时间：回到前台时离开超过一分钟才重新校验
+    @State private var lastReloadAt = Date.distantPast
 
     @State private var aiResult: String? = nil
+    // 当前显示的周报是不是之前保存的结果（是的话卡片上说明，并提示可以重新分析）
+    @State private var aiIsSaved = false
     @State private var aiLoading = false
     @State private var aiError: String? = nil
     @State private var showAiSettings = false
@@ -31,30 +38,44 @@ struct HomeView: View {
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
     private var aiProfile: LlmProfile { store.data.settings.currentAiProfile }
+    // AI 周报按"账号筛选"保存：切换筛选后各自显示上次的结果
+    private var aiKey: String { "weekly:\(activeFilter)" }
+    private var savedWeekly: AiResultEntry? { store.data.aiResults[aiKey] }
+
+    /// 回到前台后，离开不足这么久不重新校验数据
+    private static let foregroundReloadGap: TimeInterval = 60
+    /// 已绑定账号的自动刷新间隔：打完对局后 OpenDota 通常要收到一次刷新请求才会尽快解析
+    private static let autoRefreshInterval: TimeInterval = 10 * 60
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 10) {
-                    // Search Card
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundColor(theme.text3)
-                        TextField("输入 32位ID / Steam64 / 昵称", text: $query)
-                            .font(.system(size: 13))
-                            .submitLabel(.search)
-                            .onSubmit { runSearch() }
-                        Button(searching ? "..." : "查询") { runSearch() }
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(theme.blue)
-                            .cornerRadius(6)
+                    Group {
+                        // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
+                        if let n = notices.overall {
+                            StaleBannerView(notice: n, theme: theme, onRetry: { Task { await pullToRefresh() } })
+                        }
+                        // Search Card
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").foregroundColor(theme.text3)
+                            TextField("输入 32位ID / Steam64 / 昵称", text: $query)
+                                .font(.system(size: 13))
+                                .submitLabel(.search)
+                                .onSubmit { runSearch() }
+                            Button(searching ? "..." : "查询") { runSearch() }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(theme.blue)
+                                .cornerRadius(6)
+                        }
+                        .padding(10)
+                        .background(theme.card)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.border, lineWidth: 1))
                     }
-                    .padding(10)
-                    .background(theme.card)
-                    .cornerRadius(8)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.border, lineWidth: 1))
 
                     // Search Results
                     if !searchResults.isEmpty {
@@ -115,12 +136,16 @@ struct HomeView: View {
                                 aiLoading = true; aiError = nil
                                 Task {
                                     do {
-                                        aiResult = try await aiClient.analyzeWeekly(profile: aiProfile, cards: filteredForAi)
+                                        let text = try await aiClient.analyzeWeekly(profile: aiProfile, cards: filteredForAi)
+                                        aiResult = text
+                                        aiIsSaved = false
+                                        store.saveAiResult(key: aiKey, text: text, model: aiProfile.model)
                                     } catch { aiError = error.localizedDescription }
                                     aiLoading = false
                                 }
                             },
-                            onOpenSettings: { showAiSettings = true }
+                            onOpenSettings: { showAiSettings = true },
+                            savedNote: aiIsSaved ? savedAiNote(savedWeekly) : nil
                         )
                     }
 
@@ -264,9 +289,30 @@ struct HomeView: View {
                     PlayerView(accountId: pid, client: client, aiClient: aiClient)
                 }
             }
-            .refreshable { await reloadDashboard() }
+            .refreshable { await pullToRefresh() }
             .task(id: store.data.boundAccounts.count + store.data.relations.count) {
+                aiResult = savedWeekly?.text
+                aiIsSaved = aiResult != nil
                 await reloadDashboard()
+            }
+            .onChange(of: activeFilter) { _ in
+                // 切换账号筛选后显示对应的那份保存结果
+                aiResult = savedWeekly?.text
+                aiIsSaved = aiResult != nil
+            }
+            // 回到前台：离开超过一分钟就重新校验数据，并顺带触发绑定账号的自动刷新（10 分钟节流）
+            .onChange(of: scenePhase) { phase in
+                guard phase == .active else { return }
+                let gap = Date().timeIntervalSince(lastReloadAt)
+                guard gap >= HomeView.foregroundReloadGap else { return }
+                Task {
+                    let refreshed = await autoRefreshBoundAccounts()
+                    await reloadDashboard()
+                    if refreshed {
+                        try? await Task.sleep(nanoseconds: 4_000_000_000)
+                        await reloadDashboard()
+                    }
+                }
             }
             .sheet(isPresented: $showBindSheet) {
                 BindAccountSheet(defaultAlias: store.data.boundAccounts.isEmpty ? "主号" : "小号") { id, alias in
@@ -440,41 +486,87 @@ struct HomeView: View {
         }
     }
 
+    /// 为已绑定的账号向 OpenDota 提交刷新（标记本地缓存过期，页面先显示旧数据再后台更新）。
+    /// 每 10 分钟最多一次；返回这次是否真的提交了。
+    private func autoRefreshBoundAccounts() async -> Bool {
+        let accounts = store.data.boundAccounts
+        let now = Date().timeIntervalSince1970
+        if accounts.isEmpty || now - store.data.lastAutoRefreshAt < HomeView.autoRefreshInterval { return false }
+        store.markAutoRefreshed()
+        let s = store.data.settings
+        for acc in accounts {
+            await client.refreshPlayer(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: acc.accountId)
+        }
+        return true
+    }
+
+    /// 下拉刷新 / 提示条上的重试：向 OpenDota 提交刷新 → 重新加载；稍后再拉一次让刚打完的对局显示出来
+    private func pullToRefresh() async {
+        let started = Date()
+        let s = store.data.settings
+        for acc in store.data.boundAccounts {
+            await client.refreshPlayer(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: acc.accountId)
+        }
+        store.markAutoRefreshed()
+        await reloadDashboard()
+        // 转圈至少停留 800ms，避免一闪而过
+        let elapsed = Date().timeIntervalSince(started)
+        if elapsed < 0.8 {
+            try? await Task.sleep(nanoseconds: UInt64((0.8 - elapsed) * 1_000_000_000))
+        }
+        Task {
+            try? await Task.sleep(nanoseconds: 3_200_000_000)
+            await reloadDashboard()
+        }
+    }
+
     private func reloadDashboard() async {
         // 请求令牌：多次触发时只让最新一次的结果（含后台刷新）写回，避免旧数据覆盖新数据
         reloadToken += 1
         let token = reloadToken
+        lastReloadAt = Date()
         loading = true
         let s = store.data.settings
         let friendItems = store.data.relations.filter { $0.type == "FRIEND" }
         let followItems = store.data.relations.filter { $0.type == "FOLLOW" }
         let primaryId = store.data.boundAccounts.first(where: { $0.isPrimary })?.accountId ?? store.data.boundAccounts.first?.accountId
+        func status(_ key: String) -> ((LoadStatus) -> Void) {
+            return { st in
+                Task { @MainActor in
+                    if self.reloadToken == token { self.notices.set(key, st.notice) }
+                }
+            }
+        }
 
         // 本地有缓存时各部分会先秒开，后台刷新的结果通过 onRefreshed 回调写回
         accountCards = await client.loadBoundCards(
             base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accounts: store.data.boundAccounts,
             onRefreshed: { fresh in
                 Task { @MainActor in if self.reloadToken == token { self.accountCards = fresh } }
-            }
+            },
+            onStatus: status("accounts")
         )
         friends = await client.loadRelationsEnriched(
             base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: friendItems,
             onRefreshed: { fresh in
                 Task { @MainActor in if self.reloadToken == token { self.friends = fresh } }
-            }
+            },
+            onStatus: status("friends")
         )
         follows = await client.loadRelationsEnriched(
             base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, items: followItems,
             onRefreshed: { fresh in
                 Task { @MainActor in if self.reloadToken == token { self.follows = fresh } }
-            }
+            },
+            onStatus: status("follows")
         )
         if let pid = primaryId {
             peers = (try? await client.loadPeers(
                 base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: pid,
                 onRefreshed: { fresh in
                     Task { @MainActor in if self.reloadToken == token { self.peers = fresh } }
-                }
+                },
+                onStatus: status("peers")
             )) ?? []
         } else {
             peers = []
