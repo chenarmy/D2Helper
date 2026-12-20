@@ -1,6 +1,10 @@
 package com.d2pulse.app.data
 
 import android.content.Context
+import com.d2pulse.app.domain.BackupCodec
+import com.d2pulse.app.domain.BackupFile
+import com.d2pulse.app.domain.ImportResult
+import com.d2pulse.app.model.AiResultEntry
 import com.d2pulse.app.model.AppSettings
 import com.d2pulse.app.model.BoundAccount
 import com.d2pulse.app.model.LocalStoreData
@@ -101,5 +105,29 @@ class LocalStore(context: Context) {
 
     fun updateSettings(patch: (AppSettings) -> AppSettings): LocalStoreData {
         return save(cache.copy(settings = patch(cache.settings)))
+    }
+
+    /** 记录"刚刚为已绑定账号提交过自动刷新"，用于 10 分钟节流 */
+    fun markAutoRefreshed(at: Long = System.currentTimeMillis()): LocalStoreData =
+        save(cache.copy(lastAutoRefreshAt = at))
+
+    /** 保存 AI 分析结果；超过上限时淘汰最旧的 */
+    fun saveAiResult(key: String, text: String, model: String): LocalStoreData {
+        // LinkedHashMap 保持插入顺序，最旧的排在最前
+        val next = LinkedHashMap(cache.aiResults)
+        next.remove(key)
+        next[key] = AiResultEntry(text, model)
+        while (next.size > MAX_AI_RESULTS) next.remove(next.keys.first())
+        return save(cache.copy(aiResults = next))
+    }
+
+    /** 导入备份（合并，不覆盖现有数据）。返回导入结果用于提示 */
+    fun importBackup(file: BackupFile): Pair<LocalStoreData, ImportResult> {
+        val (next, result) = BackupCodec.merge(cache, file)
+        return save(next) to result
+    }
+
+    companion object {
+        const val MAX_AI_RESULTS = 50
     }
 }

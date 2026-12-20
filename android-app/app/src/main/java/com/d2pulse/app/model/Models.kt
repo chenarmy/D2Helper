@@ -37,6 +37,14 @@ data class LlmProfile(
     val model: String
 )
 
+/** 保存下来的 AI 分析结果（同一个对象再次打开时直接显示，不必重新调用模型） */
+@Serializable
+data class AiResultEntry(
+    val text: String,
+    val model: String,
+    val savedAt: Long = System.currentTimeMillis()
+)
+
 @Serializable
 data class AppSettings(
     val darkMode: Boolean = false,
@@ -66,7 +74,11 @@ data class LocalStoreData(
     val boundAccounts: List<BoundAccount> = emptyList(),
     val relations: List<RelationItem> = emptyList(),
     val viewHistory: List<ViewHistoryItem> = emptyList(),
-    val settings: AppSettings = AppSettings()
+    val settings: AppSettings = AppSettings(),
+    // 上次为已绑定账号自动提交 OpenDota 刷新的时间（毫秒），用于 10 分钟节流
+    val lastAutoRefreshAt: Long = 0L,
+    // AI 分析结果，键 = 分析对象（如 match:123 / player:456:ranked）；插入顺序即保存顺序，超出上限时淘汰最旧的
+    val aiResults: Map<String, AiResultEntry> = emptyMap()
 )
 
 enum class GameModeFilter(val key: String, val label: String) {
@@ -117,7 +129,10 @@ data class MatchSummary(
     val ago: String,
     val party: String,
     val avgRankShort: String,
-    val mvp: Boolean
+    val mvp: Boolean,
+    // 解析数据时的时间戳（秒）与开黑人数：界面上的"xx前"和按人数筛选都用它们现算，不依赖解析时写死的文字
+    val startTime: Long = 0L,
+    val partySize: Int = 1
 )
 
 data class RecentEvaluation(
@@ -138,6 +153,8 @@ data class PeerWithMe(
 data class PlayerOverview(
     val accountId: String,
     val isPublic: Boolean,
+    // OpenDota 是否有这个账号的资料。false = 账号不存在（或 OpenDota 还没收录），和"没开公开比赛数据"是两回事
+    val hasProfile: Boolean = true,
     val personaName: String,
     val rankName: String,
     val rankShort: String,
@@ -222,7 +239,29 @@ data class MatchPlayerDetail(
     val obsPlaced: Int = 0,
     val senPlaced: Int = 0,
     val badges: List<String> = emptyList(),
-    val items: List<MatchItem>
+    val items: List<MatchItem>,
+    // 段位（OpenDota 给的是玩家"当前"的段位）与所在开黑组的人数（1 = 单排）
+    val rankTier: Int? = null,
+    val rankShort: String = "",
+    val estimatedMmr: Int? = null,
+    val partySize: Int = 1,
+    // 中立物品和背包道具不占身上的 6 格，单独给出
+    val neutralItem: MatchItem? = null,
+    val backpack: List<MatchItem> = emptyList(),
+    // 同英雄玩家里的数据百分位（0~100），键如 gold_per_min / hero_damage_per_min
+    val benchmarks: Map<String, Int> = emptyMap()
+)
+
+/** BP 阵容里的一条：选人或禁用 */
+data class DraftEntry(
+    val isPick: Boolean,
+    val radiant: Boolean,
+    val order: Int,
+    val heroId: Int,
+    val heroName: String,
+    val heroShort: String,
+    val heroColorHex: Long,
+    val heroIconUrl: String = ""
 )
 
 data class MatchDetail(
@@ -233,6 +272,8 @@ data class MatchDetail(
     val duration: String,
     val ago: String,
     val mode: String,
+    // 开赛时间戳（秒）：界面上的"xx前"按它现算
+    val startTime: Long = 0L,
     val radiantNetWorth: Int = 0,
     val direNetWorth: Int = 0,
     val radiantHeroDamage: Int = 0,
@@ -240,8 +281,27 @@ data class MatchDetail(
     val radiantTowerDamage: Int = 0,
     val direTowerDamage: Int = 0,
     val radiant: List<MatchPlayerDetail>,
-    val dire: List<MatchPlayerDetail>
+    val dire: List<MatchPlayerDetail>,
+    // 双方的选人与禁用（OpenDota 的 picks_bans）
+    val draft: List<DraftEntry> = emptyList()
 )
+
+/** 段位走势的一个点。mmr 只在 OpenDota 记录到真实天梯分时才有 */
+data class RankTrendPoint(
+    val time: Long,
+    val rankTier: Int,
+    val rankShort: String,
+    val estimatedMmr: Int,
+    val mmr: Int? = null
+)
+
+/** 段位 / 参考分走势。source：history = 段位变化历史；matches = 按对局平均段位估算；none = 没有可用数据 */
+data class RankTrend(val source: String, val points: List<RankTrendPoint>) {
+    val hasData: Boolean get() = points.size >= 2
+}
+
+/** 一页对局列表 */
+data class MatchPage(val matches: List<MatchSummary>, val offset: Int, val hasMore: Boolean)
 
 data class MetaHeroItem(
     val heroId: Int,

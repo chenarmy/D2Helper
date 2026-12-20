@@ -290,6 +290,23 @@ object DotaMeta {
         }
     }
 
+    /**
+     * 界面上显示的"xx前"：有开始时间就按当前时间现算，没有才退回解析数据时写好的文字。
+     * 数据来自缓存、或在页面上停留了很久时，写死的文字会过期。
+     */
+    fun whenText(startTimeSec: Long, fallback: String): String =
+        if (startTimeSec > 0L) formatRelativeTime(startTimeSec) else fallback
+
+    /** 缓存时长文案（N 分钟前 / N 小时前…），用于"当前显示的是多久以前的数据" */
+    fun cacheAgeText(ageMs: Long): String = if (ageMs <= 0L) "刚刚" else formatRelativeTime(System.currentTimeMillis() / 1000L - ageMs / 1000L)
+
+    /** 全部英雄（按编号排序），对局列表按英雄筛选时用 */
+    val ALL_HEROES: List<HeroMeta> = HERO_MAP.values.sortedBy { it.id }
+
+    /** 对局是否刚结束不久（OpenDota 可能在几分钟后才补齐部分字段） */
+    fun isRecentMatch(startTimeSec: Long, durationSec: Long, nowSec: Long = System.currentTimeMillis() / 1000L): Boolean =
+        startTimeSec + durationSec > nowSec - 15 * 60L
+
     private fun clamp(v: Double, lo: Double, hi: Double): Double = max(lo, min(hi, v))
     private fun round1(v: Double): Double = (v * 10.0).roundToInt() / 10.0
 

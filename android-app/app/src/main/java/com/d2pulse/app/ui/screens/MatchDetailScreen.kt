@@ -4,24 +4,31 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.d2pulse.app.domain.DotaMeta
+import com.d2pulse.app.model.AiResultEntry
+import com.d2pulse.app.model.DraftEntry
 import com.d2pulse.app.model.LocalStoreData
 import com.d2pulse.app.model.MatchDetail
 import com.d2pulse.app.model.MatchPlayerDetail
+import com.d2pulse.app.model.PeerStatItem
 import com.d2pulse.app.network.AiClient
 import com.d2pulse.app.network.OpenDotaClient
 import com.d2pulse.app.ui.components.*
 import com.d2pulse.app.ui.theme.LocalArco
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -30,33 +37,78 @@ fun MatchDetailScreenV2(
     localData: LocalStoreData,
     client: OpenDotaClient,
     aiClient: AiClient,
+    primaryPeers: List<PeerStatItem> = emptyList(),
     onOpenPlayer: (String) -> Unit,
     onOpenAiSettings: () -> Unit,
     onCopyText: (String) -> Unit,
-    onToast: (String) -> Unit
+    onToast: (String) -> Unit,
+    aiRecall: (String) -> AiResultEntry? = { null },
+    aiRemember: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     val arco = LocalArco.current
     val scope = rememberCoroutineScope()
     var detail by remember { mutableStateOf<MatchDetail?>(null) }
     var loading by remember { mutableStateOf(true) }
+    // 没有缓存且加载失败时的错误文案；非空时页面显示失败态 + 重试，而不是一直转圈
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
+    // 这份数据的新鲜程度：是否正在显示缓存、刷新是否失败（顶部提示条用）
+    val notices = rememberNoticeBoard()
     // 本地缓存命中时加载瞬间完成，转圈延迟出现，避免一闪而过
     val showLoading = rememberDelayedLoading(loading || detail == null)
     var viewTab by remember { mutableStateOf("overview") } // overview | combat | economy
-    var aiResult by remember { mutableStateOf<String?>(null) }
+
+    // AI 复盘按对局保存在本机：再次打开同一场时直接显示上次的结果
+    val aiKey = "match:$matchId"
+    val savedAnalysis = remember(aiKey) { aiRecall(aiKey) }
+    var aiResult by remember(aiKey) { mutableStateOf(savedAnalysis?.text) }
+    var aiIsSaved by remember(aiKey) { mutableStateOf(savedAnalysis != null) }
     var aiLoading by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }
     val aiProfile = localData.settings.currentAiProfile()
 
-    LaunchedEffect(matchId) {
-        loading = true
-        // 对局详情基本不变：本地有缓存会立即显示，onRefreshed 只在后台拿到更新的数据时回调
-        runCatching {
-            detail = client.loadMatchDetail(matchId, onRefreshed = { fresh -> if (fresh.matchId == matchId) detail = fresh })
-        }.onFailure { onToast(it.message ?: "对局加载失败") }
-        loading = false
+    fun load(force: Boolean) {
+        scope.launch {
+            if (detail == null) loading = true
+            loadError = null
+            runCatching {
+                detail = client.loadMatchDetail(
+                    matchId,
+                    force = force,
+                    onRefreshed = { fresh -> if (fresh.matchId == matchId) detail = fresh },
+                    onStatus = { s -> notices.set("match", s.toNotice()) }
+                )
+            }.onFailure { e ->
+                // 没有可显示的数据才进入失败态；已有数据时继续显示
+                if (detail == null) loadError = e.message ?: "对局加载失败" else onToast(e.message ?: "刷新失败")
+            }
+            loading = false
+        }
     }
 
-    if (loading || detail == null) {
+    // 下拉刷新 / 提示条上的重试：跳过本地缓存重新向 OpenDota 拉取
+    fun refreshAll() {
+        if (refreshing) return
+        refreshing = true
+        scope.launch {
+            val started = System.currentTimeMillis()
+            load(force = true)
+            // 转圈至少停留 800ms，避免一闪而过
+            delay((800L - (System.currentTimeMillis() - started)).coerceAtLeast(0L))
+            refreshing = false
+        }
+    }
+
+    LaunchedEffect(matchId) { load(force = false) }
+
+    if (detail == null) {
+        val err = loadError
+        if (err != null) {
+            ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
+                ErrorBox(err, onRetry = { load(force = true) })
+            }
+            return
+        }
         if (showLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
@@ -65,24 +117,28 @@ fun MatchDetailScreenV2(
         return
     }
 
-    val d = detail!!
+    val d = detail ?: return
     val allPlayers = d.radiant + d.dire
     val maxHeroDmg = allPlayers.maxOfOrNull { it.heroDamage }?.coerceAtLeast(1) ?: 1
     val maxDmgTaken = allPlayers.mapNotNull { it.damageTaken }.maxOrNull()?.coerceAtLeast(1) ?: 1
     val maxNetWorth = allPlayers.maxOfOrNull { it.netWorth }?.coerceAtLeast(1) ?: 1
 
+    ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
+
         // Scoreboard + Team Totals Comparison (MAX+ / 小黑盒 style)
         item {
             ArcoCard {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ArcoTag(d.mode, "gray")
-                        ArcoTag(d.ago, "gray")
+                        // "xx前"按当前时间现算，数据来自缓存时也不会显示过期的文字
+                        ArcoTag(DotaMeta.whenText(d.startTime, d.ago), "gray")
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -115,6 +171,22 @@ fun MatchDetailScreenV2(
             }
         }
 
+        // BP 阵容：双方的选人与禁用
+        if (d.draft.isNotEmpty()) {
+            item {
+                ArcoCard {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("BP 阵容", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
+                        Text("选人在前 · 灰色为禁用", fontSize = 11.sp, color = arco.text3)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    DraftRow("天辉", d.draft.filter { it.radiant }, if (d.radiantWin) arco.green else arco.red)
+                    Spacer(Modifier.height(6.dp))
+                    DraftRow("夜魇", d.draft.filter { !it.radiant }, if (d.radiantWin) arco.red else arco.green)
+                }
+            }
+        }
+
         // AI Match Review Card
         item {
             AiAnalysisCard(
@@ -130,13 +202,18 @@ fun MatchDetailScreenV2(
                         aiLoading = true
                         aiError = null
                         runCatching { aiClient.analyzeMatch(aiProfile, d) }
-                            .onSuccess { aiResult = it }
+                            .onSuccess {
+                                aiResult = it
+                                aiIsSaved = false
+                                aiRemember(aiKey, it, aiProfile.model)
+                            }
                             .onFailure { aiError = it.message ?: "AI 复盘失败" }
                         aiLoading = false
                     }
                 },
                 onOpenSettings = onOpenAiSettings,
-                onCopy = onCopyText
+                onCopy = onCopyText,
+                savedNote = if (aiIsSaved) savedAiNote(savedAnalysis) else null
             )
         }
 
@@ -165,6 +242,8 @@ fun MatchDetailScreenV2(
                 maxHeroDmg = maxHeroDmg,
                 maxDmgTaken = maxDmgTaken,
                 maxNetWorth = maxNetWorth,
+                localData = localData,
+                primaryPeers = primaryPeers,
                 onOpenPlayer = onOpenPlayer,
                 onToast = onToast
             )
@@ -180,10 +259,13 @@ fun MatchDetailScreenV2(
                 maxHeroDmg = maxHeroDmg,
                 maxDmgTaken = maxDmgTaken,
                 maxNetWorth = maxNetWorth,
+                localData = localData,
+                primaryPeers = primaryPeers,
                 onOpenPlayer = onOpenPlayer,
                 onToast = onToast
             )
         }
+    }
     }
 }
 
@@ -201,6 +283,82 @@ private fun TeamCompareStrip(label: String, rad: Int, dire: Int) {
     }
 }
 
+/** BP 里一方的英雄：选人一排，禁用一排（灰色 + 红色 ✕） */
+@Composable
+private fun DraftRow(side: String, entries: List<DraftEntry>, color: Color) {
+    val arco = LocalArco.current
+    if (entries.isEmpty()) return
+    val picks = entries.filter { it.isPick }
+    val bans = entries.filter { !it.isPick }
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(side, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = color, modifier = Modifier.width(30.dp).padding(top = 5.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+            if (picks.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    picks.forEach { HeroTile(it.heroShort, it.heroColorHex, it.heroIconUrl) }
+                }
+            }
+            if (bans.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("禁用", fontSize = 10.sp, color = arco.text3)
+                    bans.forEach { entry ->
+                        Box {
+                            HeroTile(entry.heroShort, entry.heroColorHex, entry.heroIconUrl, Modifier.alpha(0.4f))
+                            Text(
+                                "✕",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .clip(CircleShape)
+                                    .background(arco.red)
+                                    .padding(horizontal = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 玩家名字旁的关系标记：黑名单 / 好友 / 关注，以及和我的主号同队过多少场 */
+@Composable
+private fun RelationTags(accountId: String?, localData: LocalStoreData, primaryPeers: List<PeerStatItem>) {
+    if (accountId == null) return
+    val tags = ArrayList<Pair<String, String>>()
+    if (localData.relations.any { it.accountId == accountId && it.type == "BLACKLIST" }) tags.add("避坑" to "red")
+    if (localData.relations.any { it.accountId == accountId && it.type == "FRIEND" }) tags.add("好友" to "green")
+    if (localData.relations.any { it.accountId == accountId && it.type == "FOLLOW" }) tags.add("关注" to "purple")
+    val peer = primaryPeers.find { it.accountId == accountId }
+    if (peer != null && peer.withGames > 0) tags.add("与我同队 ${peer.withGames} 场" to "blue")
+    if (tags.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        tags.forEach { (text, tone) -> ArcoTag(text, tone) }
+    }
+}
+
+/** 同英雄玩家里的数据百分位（OpenDota benchmarks）：高于 80% 的标蓝 */
+@Composable
+private fun BenchmarkLine(bench: Map<String, Int>) {
+    val arco = LocalArco.current
+    val labels = listOf("gold_per_min" to "GPM", "hero_damage_per_min" to "输出", "last_hits_per_min" to "补刀", "xp_per_min" to "XPM")
+    val parts = labels.mapNotNull { (key, label) -> bench[key]?.let { label to it } }
+    if (parts.isEmpty()) return
+    Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("同英雄百分位", fontSize = 10.sp, color = arco.text3)
+        parts.forEach { (label, value) ->
+            Text(
+                "$label $value%",
+                fontSize = 10.sp,
+                fontWeight = if (value >= 80) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (value >= 80) arco.blue else arco.text3
+            )
+        }
+    }
+}
+
 @Composable
 private fun TeamDetailCardV2(
     title: String,
@@ -211,6 +369,8 @@ private fun TeamDetailCardV2(
     maxHeroDmg: Int,
     maxDmgTaken: Int,
     maxNetWorth: Int,
+    localData: LocalStoreData,
+    primaryPeers: List<PeerStatItem>,
     onOpenPlayer: (String) -> Unit,
     onToast: (String) -> Unit
 ) {
@@ -267,6 +427,12 @@ private fun TeamDetailCardV2(
                                     ArcoTag(b, tone)
                                 }
                             }
+                            // 段位、开黑分组、与我的关系：看战报时一眼认出熟人
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (p.rankShort.isNotBlank()) ArcoTag(p.rankShort, "gray")
+                                if (p.partySize > 1) ArcoTag("开黑 ${p.partySize}", "orange")
+                                RelationTags(p.accountId, localData, primaryPeers)
+                            }
                             Text(
                                 "Lv.${p.level} · 参战 ${DotaMeta.fmtPct(p.killParticipation)} · 伤占 ${DotaMeta.fmtPct(p.dmgSharePct)}",
                                 fontSize = 10.sp,
@@ -288,15 +454,16 @@ private fun TeamDetailCardV2(
 
                 when (viewTab) {
                     "overview" -> {
-                        if (p.items.isNotEmpty()) {
-                            ItemBuildRow(items = p.items)
-                            Spacer(Modifier.height(4.dp))
-                        }
+                        // 身上的装备 + 背包 / 中立物品（另起一行）
+                        ItemBuildRow(items = p.items, backpack = p.backpack, neutral = p.neutralItem)
+                        Spacer(Modifier.height(4.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            val takenText = p.damageTaken?.let { "${DotaMeta.fmt1(it / 1000.0)}k" } ?: "--"
+                            // OpenDota 对新对局已经不提供承伤数据：如实说明，而不是显示"未解析"
+                            val takenText = p.damageTaken?.let { "${DotaMeta.fmt1(it / 1000.0)}k" } ?: "暂无"
                             Text("输出 ${DotaMeta.fmt1(p.heroDamage / 1000.0)}k · 承伤 $takenText", fontSize = 10.sp, color = arco.text3)
                             Text("经济 ${DotaMeta.fmt1(p.netWorth / 1000.0)}k · 补刀 ${p.lastHits}/${p.denies}", fontSize = 10.sp, color = arco.text3)
                         }
+                        BenchmarkLine(p.benchmarks)
                     }
 
                     "combat" -> {
@@ -317,7 +484,7 @@ private fun TeamDetailCardV2(
                         val takenVal = p.damageTaken
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
-                                "承受伤害 ${takenVal?.let { "${DotaMeta.fmt1(it / 1000.0)}k" } ?: "未解析(--)"}",
+                                takenVal?.let { "承受伤害 ${DotaMeta.fmt1(it / 1000.0)}k" } ?: "承受伤害 暂无（OpenDota 未提供）",
                                 fontSize = 11.sp,
                                 color = arco.text2
                             )

@@ -111,4 +111,38 @@ class DotaMetaTest {
         assertTrue(eval.rating >= 4.0)
         assertTrue(eval.comment.contains("5 连胜"))
     }
+
+    @Test
+    fun isRecentMatch_onlyMatchesThatJustEnded() {
+        val now = 1_800_000_000L
+        val duration = 1800L
+        // 结束不到 15 分钟
+        assertTrue(DotaMeta.isRecentMatch(now - 2000, duration, now))
+        // 结束 40 分钟
+        assertTrue(!DotaMeta.isRecentMatch(now - 1800 - 2400, duration, now))
+        // 正在进行（结束时间在未来）
+        assertTrue(DotaMeta.isRecentMatch(now - 600, 0L, now))
+        // 没有时间信息
+        assertTrue(!DotaMeta.isRecentMatch(0L, 0L, now))
+    }
+
+    @Test
+    fun whenText_isComputedFromTheStartTime_andFallsBackToTheStoredText() {
+        val now = System.currentTimeMillis() / 1000
+        assertEquals("5分钟前", DotaMeta.whenText(now - 300, "9月前"))
+        // 没有开始时间（旧缓存）才用解析时写好的文字
+        assertEquals("9月前", DotaMeta.whenText(0L, "9月前"))
+        // 缓存年龄
+        assertEquals("刚刚", DotaMeta.cacheAgeText(0L))
+        assertTrue(Regex("^\\d+分钟前$").matches(DotaMeta.cacheAgeText(3 * 60_000L + 500L)))
+        assertTrue(Regex("^\\d+小时前$").matches(DotaMeta.cacheAgeText(5 * 3600_000L)))
+    }
+
+    @Test
+    fun allHeroes_areUniqueAndSortedById() {
+        assertTrue("内置英雄表应覆盖全部英雄", DotaMeta.ALL_HEROES.size >= 120)
+        assertEquals(DotaMeta.ALL_HEROES.map { it.id }, DotaMeta.ALL_HEROES.map { it.id }.distinct().sorted())
+        assertTrue(DotaMeta.ALL_HEROES.all { it.name.isNotBlank() && it.short.isNotBlank() })
+        assertTrue(DotaMeta.ALL_HEROES.any { it.id == 145 && it.name == "凯" })
+    }
 }

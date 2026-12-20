@@ -1,6 +1,8 @@
 package com.d2pulse.app.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,11 +31,16 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.d2pulse.app.ForegroundSignal
 import com.d2pulse.app.data.LocalStore
+import com.d2pulse.app.domain.BackupCodec
+import com.d2pulse.app.domain.BackupFile
 import com.d2pulse.app.domain.DotaMeta
+import com.d2pulse.app.domain.RankTrendBuilder
 import com.d2pulse.app.model.*
 import com.d2pulse.app.network.AiClient
 import com.d2pulse.app.network.OpenDotaClient
@@ -44,7 +52,24 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
+
+/** 已绑定账号的自动刷新间隔：打完对局后 OpenDota 通常要收到一次刷新请求才会尽快解析 */
+private const val AUTO_REFRESH_INTERVAL_MS = 10 * 60_000L
+/** 回到前台后，离开不足这么久不重新校验数据 */
+private const val FOREGROUND_RELOAD_MIN_GAP_MS = 60_000L
+
+/** 对局列表的筛选条件（OpenDota 不支持按开黑人数查询，那一项在本地过滤） */
+private data class MatchFilters(val hero: Int? = null, val days: Int? = null, val party: Int = 0) {
+    val active: Boolean get() = hero != null || days != null || party > 0
+}
+
+/** AI 卡片上的说明：当前显示的是上次保存的分析结果 */
+internal fun savedAiNote(entry: AiResultEntry?): String? =
+    entry?.let { "这是上次保存的分析结果（${DotaMeta.formatRelativeTime(it.savedAt / 1000L)}）" }
 
 sealed interface Route {
     data object Home : Route
@@ -105,6 +130,13 @@ fun D2PulseRoot(store: LocalStore) {
     var homeFilter by remember { mutableStateOf("all") }
     // 首页加载的批次号：只让最新一次 reload 的结果（含后台刷新）写回，避免旧的刷新结果覆盖新数据
     val dashboardReq = remember { AtomicInteger(0) }
+    // 首页各加载器的数据新鲜程度（是否正在显示缓存、刷新是否失败）
+    val dashboardNotices = rememberNoticeBoard()
+    // 下拉刷新中：至少显示一小会儿转圈
+    var pullRefreshing by remember { mutableStateOf(false) }
+    // 待确认导入的备份
+    var pendingBackup by remember { mutableStateOf<BackupFile?>(null) }
+    var lastReloadAt by remember { mutableStateOf(System.currentTimeMillis()) }
 
     // Dialog states
     var showBindDialog by remember { mutableStateOf(false) }
@@ -127,9 +159,23 @@ fun D2PulseRoot(store: LocalStore) {
         }
     }
 
+    // 为已绑定的账号向 OpenDota 提交刷新（标记本地缓存过期，页面先显示旧数据再后台更新）。
+    // 每 10 分钟最多一次；返回这次是否真的提交了。
+    fun autoRefreshBoundAccounts(): Boolean {
+        val data = store.read()
+        val now = System.currentTimeMillis()
+        if (data.boundAccounts.isEmpty() || now - data.lastAutoRefreshAt < AUTO_REFRESH_INTERVAL_MS) return false
+        localData = store.markAutoRefreshed(now)
+        data.boundAccounts.forEach { acc ->
+            scope.launch { runCatching { client.refreshPlayer(acc.accountId) } }
+        }
+        return true
+    }
+
     fun reloadDashboard() {
         val data = store.read()
         localData = data
+        lastReloadAt = System.currentTimeMillis()
         val req = dashboardReq.incrementAndGet()
         fun <T> deliver(set: (T) -> Unit): (T) -> Unit = { value -> if (dashboardReq.get() == req) set(value) }
         scope.launch {
@@ -138,22 +184,26 @@ fun D2PulseRoot(store: LocalStore) {
             coroutineScope {
                 launch {
                     val set: (List<BoundAccountCard>) -> Unit = deliver { accountCards = it }
-                    runCatching { set(client.loadBoundAccountCards(data.boundAccounts, onRefreshed = set)) }
+                    val status: (StaleNotice?) -> Unit = deliver { dashboardNotices.set("accounts", it) }
+                    runCatching { set(client.loadBoundAccountCards(data.boundAccounts, onRefreshed = set, onStatus = { status(it.toNotice()) })) }
                         .onFailure { toast(it.message ?: "刷新失败") }
                 }
                 launch {
                     val set: (List<EnrichedRelation>) -> Unit = deliver { friendsEnriched = it }
-                    runCatching { set(client.loadRelationsEnriched(data.relations.filter { it.type == "FRIEND" }, onRefreshed = set)) }
+                    val status: (StaleNotice?) -> Unit = deliver { dashboardNotices.set("friends", it) }
+                    runCatching { set(client.loadRelationsEnriched(data.relations.filter { it.type == "FRIEND" }, onRefreshed = set, onStatus = { status(it.toNotice()) })) }
                         .onFailure { toast(it.message ?: "刷新失败") }
                 }
                 launch {
                     val set: (List<EnrichedRelation>) -> Unit = deliver { followsEnriched = it }
-                    runCatching { set(client.loadRelationsEnriched(data.relations.filter { it.type == "FOLLOW" }, onRefreshed = set)) }
+                    val status: (StaleNotice?) -> Unit = deliver { dashboardNotices.set("follows", it) }
+                    runCatching { set(client.loadRelationsEnriched(data.relations.filter { it.type == "FOLLOW" }, onRefreshed = set, onStatus = { status(it.toNotice()) })) }
                         .onFailure { toast(it.message ?: "刷新失败") }
                 }
                 launch {
                     val set: (List<EnrichedRelation>) -> Unit = deliver { blacklistEnriched = it }
-                    runCatching { set(client.loadRelationsEnriched(data.relations.filter { it.type == "BLACKLIST" }, onRefreshed = set)) }
+                    val status: (StaleNotice?) -> Unit = deliver { dashboardNotices.set("blacklist", it) }
+                    runCatching { set(client.loadRelationsEnriched(data.relations.filter { it.type == "BLACKLIST" }, onRefreshed = set, onStatus = { status(it.toNotice()) })) }
                         .onFailure { toast(it.message ?: "刷新失败") }
                 }
             }
@@ -164,7 +214,9 @@ fun D2PulseRoot(store: LocalStore) {
             scope.launch {
                 peersLoading = true
                 val set: (List<PeerStatItem>) -> Unit = deliver { primaryPeers = it }
-                runCatching { set(client.loadPlayerPeers(primaryId, onRefreshed = set)) }
+                val status: (StaleNotice?) -> Unit = deliver { dashboardNotices.set("peers", it) }
+                runCatching { set(client.loadPlayerPeers(primaryId, onRefreshed = set, onStatus = { status(it.toNotice()) })) }
+                    .onFailure { dashboardNotices.set("peers", StaleNotice(0L, failed = true)) }
                 peersLoading = false
             }
         } else {
@@ -172,9 +224,77 @@ fun D2PulseRoot(store: LocalStore) {
         }
     }
 
+    // 首页 / 我的页面下拉刷新：向 OpenDota 提交刷新 → 重新加载；转圈至少停留 800ms，避免一闪而过
+    fun pullToRefresh() {
+        if (pullRefreshing) return
+        pullRefreshing = true
+        scope.launch {
+            val started = System.currentTimeMillis()
+            val data = store.read()
+            data.boundAccounts.forEach { acc -> runCatching { client.refreshPlayer(acc.accountId) } }
+            localData = store.markAutoRefreshed(started)
+            reloadDashboard()
+            // OpenDota 解析需要几秒：稍后再拉一次，让刚打完的对局显示出来
+            delay((800L - (System.currentTimeMillis() - started)).coerceAtLeast(0L))
+            pullRefreshing = false
+            delay(3200L)
+            reloadDashboard()
+        }
+    }
+
+    // 回到前台：离开超过一分钟就重新校验数据，并顺带触发绑定账号的自动刷新（10 分钟节流）
+    val foregroundTick by ForegroundSignal.ticks.collectAsState()
+    LaunchedEffect(foregroundTick) {
+        if (foregroundTick == 0) return@LaunchedEffect
+        if (System.currentTimeMillis() - lastReloadAt < FOREGROUND_RELOAD_MIN_GAP_MS) return@LaunchedEffect
+        val refreshed = autoRefreshBoundAccounts()
+        reloadDashboard()
+        if (refreshed) {
+            delay(4000L)
+            reloadDashboard()
+        }
+    }
+
     LaunchedEffect(Unit) {
         reloadDashboard()
         checkAppUpdate(manual = false)
+    }
+
+    // ---- 数据备份与恢复（四端共用的 JSON 格式）----
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(BackupCodec.encode(store.read()).toByteArray(Charsets.UTF_8))
+                } ?: error("无法打开文件")
+            }.onSuccess { toast("备份已导出") }
+                .onFailure { toast("导出失败：${it.message}") }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                }.getOrNull()
+                if (text == null) {
+                    toast("备份文件读取失败")
+                } else {
+                    runCatching { BackupCodec.decode(text) }
+                        .onSuccess { pendingBackup = it }
+                        .onFailure { toast(it.message ?: "备份文件无法识别") }
+                }
+            }
+        }
+    }
+    fun exportBackup() {
+        exportLauncher.launch("d2pulse-backup-${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.json")
+    }
+
+    // AI 分析结果按对象保存在本机：再次打开时直接显示，不必重新调用模型
+    fun aiRecall(key: String): AiResultEntry? = store.read().aiResults[key]
+    fun aiRemember(key: String, text: String, model: String) {
+        localData = store.saveAiResult(key, text, model)
     }
 
     D2PulseTheme(darkMode = localData.settings.darkMode) {
@@ -265,8 +385,12 @@ fun D2PulseRoot(store: LocalStore) {
                             peers = primaryPeers,
                             loading = dashboardLoading,
                             activeFilter = homeFilter,
+                            refreshing = pullRefreshing,
+                            notice = dashboardNotices.overall,
                             aiClient = aiClient,
                             onSelectFilter = { homeFilter = it },
+                            onRefresh = ::pullToRefresh,
+                            onRetry = { reloadDashboard() },
                             onOpenBind = { showBindDialog = true },
                             onOpenRank = { showRankDialog = true },
                             onOpenSocial = { tab -> push(Route.Social(tab)) },
@@ -277,7 +401,9 @@ fun D2PulseRoot(store: LocalStore) {
                             onAddRelation = { type -> relationDialogState = Triple(type, "", "") },
                             onSearch = { q -> client.searchPlayers(q) },
                             onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
-                            onToast = ::toast
+                            onToast = ::toast,
+                            aiRecall = ::aiRecall,
+                            aiRemember = ::aiRemember
                         )
 
                         Route.Explore -> ExploreScreen(
@@ -288,7 +414,9 @@ fun D2PulseRoot(store: LocalStore) {
                             onOpenRank = { showRankDialog = true },
                             onOpenAiSettings = { push(Route.AiSettings) },
                             onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
-                            onToast = ::toast
+                            onToast = ::toast,
+                            aiRecall = ::aiRecall,
+                            aiRemember = ::aiRemember
                         )
 
                         Route.Mine -> MineScreen(
@@ -299,7 +427,13 @@ fun D2PulseRoot(store: LocalStore) {
                             blacklistCount = localData.relations.count { it.type == "BLACKLIST" },
                             currentVersion = currentVersion,
                             checkingUpdate = checkingUpdate,
+                            notice = dashboardNotices.overall,
+                            refreshing = pullRefreshing,
                             onToggleTheme = { localData = store.updateSettings { it.copy(darkMode = !it.darkMode) } },
+                            onRefresh = ::pullToRefresh,
+                            onRetry = { reloadDashboard() },
+                            onExportBackup = ::exportBackup,
+                            onImportBackup = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                             onOpenBind = { showBindDialog = true },
                             onOpenPlayer = { push(Route.Player(it)) },
                             onSetPrimary = {
@@ -337,7 +471,10 @@ fun D2PulseRoot(store: LocalStore) {
                             onEditMmr = { id, cur -> mmrDialogAccount = id to cur },
                             onAddRelation = { type, id, name -> relationDialogState = Triple(type, id, name) },
                             onOpenBind = { showBindDialog = true },
-                            onToast = ::toast
+                            onBack = { pop() },
+                            onToast = ::toast,
+                            aiRecall = ::aiRecall,
+                            aiRemember = ::aiRemember
                         )
 
                         is Route.Match -> MatchDetailScreenV2(
@@ -345,13 +482,16 @@ fun D2PulseRoot(store: LocalStore) {
                             localData = localData,
                             client = client,
                             aiClient = aiClient,
+                            primaryPeers = primaryPeers,
                             onOpenPlayer = { push(Route.Player(it)) },
                             onOpenAiSettings = { push(Route.AiSettings) },
                             onCopyText = {
                                 clipboard.setText(AnnotatedString(it))
                                 toast("已复制")
                             },
-                            onToast = ::toast
+                            onToast = ::toast,
+                            aiRecall = ::aiRecall,
+                            aiRemember = ::aiRemember
                         )
 
                         is Route.Social -> SocialCenterScreen(
@@ -460,6 +600,35 @@ fun D2PulseRoot(store: LocalStore) {
             RankTableDialog(onDismiss = { showRankDialog = false })
         }
 
+        // 导入备份前确认：说明会导入多少条，且是"合并"而不是覆盖
+        pendingBackup?.let { backup ->
+            val accCount = backup.accounts.size
+            val relCount = backup.relations.size
+            AlertDialog(
+                onDismissRequest = { pendingBackup = null },
+                title = { Text("导入备份", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "将导入 $accCount 个账号、$relCount 条好友 / 关注 / 黑名单，与现有数据合并（不会覆盖）。继续？",
+                        fontSize = 13.sp
+                    )
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        val (next, result) = store.importBackup(backup)
+                        localData = next
+                        pendingBackup = null
+                        reloadDashboard()
+                        toast(
+                            "导入完成：账号 ${result.importedAccounts} 个，好友 / 关注 / 黑名单 ${result.importedRelations} 条" +
+                                if (result.skipped > 0) "，跳过无效条目 ${result.skipped} 条" else ""
+                        )
+                    }) { Text("导入") }
+                },
+                dismissButton = { TextButton(onClick = { pendingBackup = null }) { Text("取消") } }
+            )
+        }
+
         pendingRelease?.let { rel ->
             AppUpdateDialog(
                 release = rel,
@@ -500,8 +669,12 @@ private fun HomeScreen(
     peers: List<PeerStatItem>,
     loading: Boolean,
     activeFilter: String,
+    refreshing: Boolean,
+    notice: StaleNotice?,
     aiClient: AiClient,
     onSelectFilter: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onRetry: () -> Unit,
     onOpenBind: () -> Unit,
     onOpenRank: () -> Unit,
     onOpenSocial: (String) -> Unit,
@@ -512,7 +685,9 @@ private fun HomeScreen(
     onAddRelation: (String) -> Unit,
     onSearch: suspend (String) -> List<SearchCandidate>,
     onCopyText: (String) -> Unit,
-    onToast: (String) -> Unit
+    onToast: (String) -> Unit,
+    aiRecall: (String) -> AiResultEntry?,
+    aiRemember: (String, String, String) -> Unit
 ) {
     val arco = LocalArco.current
     val scope = rememberCoroutineScope()
@@ -521,9 +696,14 @@ private fun HomeScreen(
     var searching by remember { mutableStateOf(false) }
     var candidates by remember { mutableStateOf<List<SearchCandidate>>(emptyList()) }
     var socialTab by remember { mutableStateOf("FRIEND") }
-    var aiWeeklyText by remember { mutableStateOf<String?>(null) }
-    var aiWeeklyLoading by remember { mutableStateOf(false) }
-    var aiWeeklyError by remember { mutableStateOf<String?>(null) }
+    // AI 周报按"账号筛选"保存：切换筛选后各自显示上次的结果
+    val aiKey = "weekly:$activeFilter"
+    val savedWeekly = remember(aiKey) { aiRecall(aiKey) }
+    var aiWeeklyText by remember(aiKey) { mutableStateOf(savedWeekly?.text) }
+    // 当前显示的是不是之前保存的结果（是的话卡片上说明，并提示可以重新分析）
+    var aiWeeklyIsSaved by remember(aiKey) { mutableStateOf(savedWeekly != null) }
+    var aiWeeklyLoading by remember(aiKey) { mutableStateOf(false) }
+    var aiWeeklyError by remember(aiKey) { mutableStateOf<String?>(null) }
     val aiProfile = localData.settings.currentAiProfile()
 
     fun doSearch() {
@@ -554,11 +734,17 @@ private fun HomeScreen(
     val sumT = sumW + sumL
     val sumWr = DotaMeta.calcPct(sumW, sumT)
 
+    ArcoPullRefresh(refreshing = refreshing, onRefresh = onRefresh) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
+        notice?.let { n ->
+            item { StaleBanner(n, onRetry = onRetry) }
+        }
+
         // Search Bar
         item {
             ArcoCard(padding = 8.dp) {
@@ -724,13 +910,18 @@ private fun HomeScreen(
                             aiWeeklyLoading = true
                             aiWeeklyError = null
                             runCatching { aiClient.analyzeWeekly(aiProfile, filtered) }
-                                .onSuccess { aiWeeklyText = it }
+                                .onSuccess {
+                                    aiWeeklyText = it
+                                    aiWeeklyIsSaved = false
+                                    aiRemember(aiKey, it, aiProfile.model)
+                                }
                                 .onFailure { aiWeeklyError = it.message ?: "AI 分析失败" }
                             aiWeeklyLoading = false
                         }
                     },
                     onOpenSettings = onOpenAiSettings,
-                    onCopy = onCopyText
+                    onCopy = onCopyText,
+                    savedNote = if (aiWeeklyIsSaved) savedAiNote(savedWeekly) else null
                 )
             }
         }
@@ -852,6 +1043,7 @@ private fun HomeScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -934,18 +1126,23 @@ private fun PlayerScreen(
     onEditMmr: (String, Int?) -> Unit,
     onAddRelation: (String, String, String) -> Unit,
     onOpenBind: () -> Unit,
-    onToast: (String) -> Unit
+    onBack: () -> Unit,
+    onToast: (String) -> Unit,
+    aiRecall: (String) -> AiResultEntry?,
+    aiRemember: (String, String, String) -> Unit
 ) {
     val arco = LocalArco.current
     val scope = rememberCoroutineScope()
 
     var mode by remember { mutableStateOf(GameModeFilter.RANKED) }
-    var subTab by remember { mutableStateOf("matches") } // matches | radar | heroes | peers
+    var subTab by remember { mutableStateOf("matches") } // matches | radar | heroes | trend | peers
     var resultFilter by remember { mutableStateOf("all") }
     var radarRange by remember { mutableStateOf("20") }
 
     var overview by remember { mutableStateOf<PlayerOverview?>(null) }
     var loading by remember { mutableStateOf(true) }
+    // 没有缓存且加载失败时的错误文案；非空时页面显示失败态 + 重试，而不是一直转圈
+    var loadError by remember { mutableStateOf<String?>(null) }
     var radar by remember { mutableStateOf<RadarData?>(null) }
     var heroes by remember { mutableStateOf<List<HeroStatItem>>(emptyList()) }
     var peers by remember { mutableStateOf<List<PeerStatItem>>(emptyList()) }
@@ -953,8 +1150,30 @@ private fun PlayerScreen(
     // 本地缓存命中时加载瞬间完成，转圈延迟出现，避免一闪而过
     val showLoading = rememberDelayedLoading(loading && overview == null)
     val subShowLoading = rememberDelayedLoading(subLoading)
+    // 这个页面上各块数据的新鲜程度：是否正在显示缓存、刷新是否失败（顶部提示条用）
+    val notices = rememberNoticeBoard()
+    var refreshing by remember { mutableStateOf(false) }
 
-    var aiResult by remember { mutableStateOf<String?>(null) }
+    // 对局列表的筛选与分页：不筛选时前 20 场来自概览，"加载更多"从第 21 场开始；有筛选时全部来自对局列表接口
+    var filters by remember { mutableStateOf(MatchFilters()) }
+    var extraMatches by remember { mutableStateOf<List<MatchSummary>>(emptyList()) }
+    var listOffset by remember { mutableStateOf(20) }
+    var hasMore by remember { mutableStateOf(true) }
+    var listLoading by remember { mutableStateOf(false) }
+    var listReq by remember { mutableStateOf(0) }
+    var showHeroPicker by remember { mutableStateOf(false) }
+    var showDaysDialog by remember { mutableStateOf(false) }
+    var showPartyDialog by remember { mutableStateOf(false) }
+
+    // 段位 / 参考分走势
+    var trend by remember { mutableStateOf<RankTrend?>(null) }
+    var trendLoading by remember { mutableStateOf(false) }
+
+    // AI 分析结果按"玩家 + 模式"保存在本机：再次打开时直接显示上次的结果
+    val aiKey = "player:$accountId:${mode.key}"
+    val savedAnalysis = remember(aiKey) { aiRecall(aiKey) }
+    var aiResult by remember(aiKey) { mutableStateOf(savedAnalysis?.text) }
+    var aiIsSaved by remember(aiKey) { mutableStateOf(savedAnalysis != null) }
     var aiLoading by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }
     val aiProfile = localData.settings.currentAiProfile()
@@ -970,21 +1189,89 @@ private fun PlayerScreen(
         val reqMode = mode
         scope.launch {
             loading = true
+            loadError = null
             runCatching {
                 client.loadPlayerOverview(
                     accountId,
                     mode,
                     boundAccount,
                     primaryId,
-                    onRefreshed = { fresh -> if (mode == reqMode) overview = fresh }
+                    onRefreshed = { fresh -> if (mode == reqMode) overview = fresh },
+                    onStatus = { s -> if (mode == reqMode) notices.set("overview", s.toNotice()) }
                 ).let { ov ->
                     if (mode == reqMode) {
                         overview = ov
                         if (ov.isPublic) store.recordHistory(accountId, ov.personaName, ov.rankShort)
                     }
                 }
-            }.onFailure { onToast(it.message ?: "加载玩家数据失败") }
+            }.onFailure { e ->
+                if (mode == reqMode) {
+                    // 没有可显示的数据才进入失败态；已有数据时继续显示，由提示条说明刷新失败
+                    if (overview == null) loadError = e.message ?: "加载玩家数据失败"
+                }
+            }
             loading = false
+        }
+    }
+
+    fun resetMatchList() {
+        // 作正在进行中的加载
+        listReq++
+        extraMatches = emptyList()
+        listOffset = if (filters.active) 0 else 20
+        hasMore = true
+        listLoading = false
+    }
+
+    fun loadMatchList(reset: Boolean) {
+        if (listLoading) return
+        if (!reset && !hasMore) return
+        val req = ++listReq
+        val reqMode = mode
+        val reqFilters = filters
+        scope.launch {
+            listLoading = true
+            runCatching {
+                var offset = if (reset) (if (reqFilters.active) 0 else 20) else listOffset
+                var collected = emptyList<MatchSummary>()
+                var more = false
+                // 开黑人数 OpenDota 不支持筛选：某一页被过滤空了就继续取下一页（最多 5 页）
+                for (hop in 0 until 5) {
+                    val page = client.loadMatchList(
+                        accountId,
+                        reqMode,
+                        offset,
+                        heroId = reqFilters.hero,
+                        days = reqFilters.days,
+                        onStatus = { s -> if (req == listReq) notices.set("list", s.toNotice()) }
+                    )
+                    if (req != listReq) return@launch
+                    offset += page.matches.size
+                    more = page.hasMore
+                    collected = collected + page.matches.filter { reqFilters.party == 0 || it.partySize == reqFilters.party }
+                    if (collected.isNotEmpty() || !more) break
+                }
+                extraMatches = if (reset) collected else extraMatches + collected
+                listOffset = offset
+                hasMore = more
+            }.onFailure { e -> if (req == listReq) onToast(e.message ?: "对局列表加载失败") }
+            if (req == listReq) listLoading = false
+        }
+    }
+
+    fun applyFilters(next: MatchFilters) {
+        filters = next
+        resetMatchList()
+        if (next.active) loadMatchList(reset = true)
+    }
+
+    fun loadTrend() {
+        scope.launch {
+            trendLoading = true
+            runCatching { client.loadRankTrend(accountId, onStatus = { s -> notices.set("trend", s.toNotice()) }) }
+                .onSuccess { trend = it }
+                .onFailure { onToast(it.message ?: "段位走势获取失败") }
+            trendLoading = false
         }
     }
 
@@ -997,8 +1284,15 @@ private fun PlayerScreen(
         }
         scope.launch {
             subLoading = true
-            runCatching { deliver(client.loadPlayerRadar(accountId, mode, radarRange, onRefreshed = { fresh -> deliver(fresh) })) }
-                .onFailure { onToast(it.message ?: "雷达计算失败") }
+            runCatching {
+                deliver(
+                    client.loadPlayerRadar(
+                        accountId, mode, radarRange,
+                        onRefreshed = { fresh -> deliver(fresh) },
+                        onStatus = { s -> if (mode == reqMode && radarRange == reqRange) notices.set("radar", s.toNotice()) }
+                    )
+                )
+            }.onFailure { onToast(it.message ?: "雷达计算失败") }
             subLoading = false
         }
     }
@@ -1010,8 +1304,15 @@ private fun PlayerScreen(
         }
         scope.launch {
             subLoading = true
-            runCatching { deliver(client.loadPlayerHeroes(accountId, mode, onRefreshed = { fresh -> deliver(fresh) })) }
-                .onFailure { onToast(it.message ?: "英雄统计加载失败") }
+            runCatching {
+                deliver(
+                    client.loadPlayerHeroes(
+                        accountId, mode,
+                        onRefreshed = { fresh -> deliver(fresh) },
+                        onStatus = { s -> if (mode == reqMode) notices.set("heroes", s.toNotice()) }
+                    )
+                )
+            }.onFailure { onToast(it.message ?: "英雄统计加载失败") }
             subLoading = false
         }
     }
@@ -1019,21 +1320,56 @@ private fun PlayerScreen(
     fun loadPeers() {
         scope.launch {
             subLoading = true
-            runCatching { peers = client.loadPlayerPeers(accountId, onRefreshed = { fresh -> peers = fresh }) }
-                .onFailure { onToast(it.message ?: "开黑战友加载失败") }
+            runCatching {
+                peers = client.loadPlayerPeers(
+                    accountId,
+                    onRefreshed = { fresh -> peers = fresh },
+                    onStatus = { s -> notices.set("peers", s.toNotice()) }
+                )
+            }.onFailure { onToast(it.message ?: "开黑战友加载失败") }
             subLoading = false
+        }
+    }
+
+    // 下拉刷新 / 提示条上的重试：向 OpenDota 提交刷新，然后把当前页面的数据全部重新拉一遍
+    fun refreshAll() {
+        if (refreshing) return
+        refreshing = true
+        scope.launch {
+            val started = System.currentTimeMillis()
+            runCatching { client.refreshPlayer(accountId) }
+            loadOverview()
+            resetMatchList()
+            if (filters.active) loadMatchList(reset = true)
+            if (subTab == "trend") loadTrend()
+            if (subTab == "radar") loadRadar()
+            if (subTab == "heroes") loadHeroes()
+            if (subTab == "peers") loadPeers()
+            // 转圈至少停留 800ms，避免一闪而过
+            delay((800L - (System.currentTimeMillis() - started)).coerceAtLeast(0L))
+            refreshing = false
         }
     }
 
     LaunchedEffect(accountId, mode, localData.boundAccounts) {
         radar = null
         heroes = emptyList()
+        trend = null
+        resetMatchList()
         loadOverview()
         if (subTab == "radar") loadRadar()
         if (subTab == "heroes") loadHeroes()
+        if (subTab == "trend") loadTrend()
     }
 
-    if (loading && overview == null) {
+    if (overview == null) {
+        val err = loadError
+        if (err != null) {
+            ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
+                ErrorBox(err, onRetry = { loadOverview() })
+            }
+            return
+        }
         if (showLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1048,11 +1384,114 @@ private fun PlayerScreen(
 
     val ov = overview ?: return
 
+    if (showHeroPicker) {
+        HeroPickerDialog(
+            selected = filters.hero,
+            onSelect = { id -> applyFilters(filters.copy(hero = id)) },
+            onDismiss = { showHeroPicker = false }
+        )
+    }
+    if (showDaysDialog) {
+        AlertDialog(
+            onDismissRequest = { showDaysDialog = false },
+            title = { Text("时间范围", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    val options = listOf(null to "全部时间", 7 to "近 7 天", 30 to "近 30 天", 90 to "近 90 天", 365 to "近一年")
+                    options.forEach { (days, label) ->
+                        val active = filters.days == days
+                        Text(
+                            label,
+                            fontSize = 13.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (active) arco.blue else arco.text1,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showDaysDialog = false
+                                    applyFilters(filters.copy(days = days))
+                                }
+                                .padding(vertical = 10.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showDaysDialog = false }) { Text("关闭") } }
+        )
+    }
+    if (showPartyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPartyDialog = false },
+            title = { Text("开黑人数", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    val options = listOf(0 to "不限", 1 to "单排", 2 to "2 人", 3 to "3 人", 4 to "4 人", 5 to "5 人")
+                    options.forEach { (party, label) ->
+                        val active = filters.party == party
+                        Text(
+                            label,
+                            fontSize = 13.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (active) arco.blue else arco.text1,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showPartyDialog = false
+                                    applyFilters(filters.copy(party = party))
+                                }
+                                .padding(vertical = 10.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text("OpenDota 不支持按开黑人数查询，这一项会在已加载的对局里过滤。", fontSize = 11.sp, color = arco.text3)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPartyDialog = false }) { Text("关闭") } }
+        )
+    }
+
+    ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
+        notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
+
+        // OpenDota 查不到这个账号：和"没开公开比赛数据"是两回事，提示要区分开
+        if (!ov.hasProfile) {
+            item {
+                ArcoCard {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AvatarBadge("未找到", size = 44.dp)
+                        Column {
+                            Text("未找到该账号", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1)
+                            Text("ID: ${ov.accountId}", fontSize = 12.sp, color = arco.text3)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        "OpenDota 没有这个账号的资料。可能是 ID 不对（支持 32 位游戏 ID，如 898754153；或 17 位 Steam64 ID），" +
+                            "也可能是 OpenDota 还没收录——点「尝试刷新」让它去 Steam 查一次，稍后再看。",
+                        fontSize = 12.sp,
+                        color = arco.text2,
+                        lineHeight = 19.sp
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = ::refreshAll, modifier = Modifier.weight(1f), shape = RoundedCornerShape(6.dp)) {
+                            Text("↻ 尝试刷新", fontSize = 12.sp)
+                        }
+                        OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f), shape = RoundedCornerShape(6.dp)) {
+                            Text("返回首页", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            return@LazyColumn
+        }
+
         if (!ov.isPublic) {
             item {
                 ArcoCard {
@@ -1064,22 +1503,21 @@ private fun PlayerScreen(
                                 Text("ID: ${ov.accountId}", fontSize = 12.sp, color = arco.text3)
                             }
                         }
-                        ArcoTag("未公开数据", "orange")
+                        ArcoTag("暂无对局数据", "orange")
                     }
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        "该玩家未在 Dota 2「设置 → 社交」中勾选「公开比赛数据」，暂时无法获取近期对局。",
+                        "OpenDota 还没有这个玩家的对局记录。两种可能：对方没有在 Dota 2「设置 → 社交」里开启「公开比赛数据」；" +
+                            "或者 OpenDota 还没去 Steam 同步过这个账号。点下方刷新会让 OpenDota 立即同步一次，通常几十秒后就有数据。",
                         fontSize = 12.sp,
                         color = arco.text2,
                         lineHeight = 19.sp
                     )
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { scope.launch { client.refreshPlayer(accountId); loadOverview(); onToast("已请求刷新") } },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) { Text("↻ 尝试刷新", fontSize = 12.sp) }
+                        Button(onClick = ::refreshAll, modifier = Modifier.weight(1f), shape = RoundedCornerShape(6.dp)) {
+                            Text("↻ 尝试刷新", fontSize = 12.sp)
+                        }
                         OutlinedButton(
                             onClick = {
                                 if (friendItem != null) {
@@ -1119,12 +1557,17 @@ private fun PlayerScreen(
                     }
                     if (boundAccount != null) {
                         FilledTonalButton(
-                            onClick = { scope.launch { client.refreshPlayer(accountId); loadOverview(); onToast("已触发刷新") } },
+                            onClick = ::refreshAll,
                             shape = RoundedCornerShape(6.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                        ) { Text("↻ 刷新", fontSize = 12.sp) }
+                        ) { Text(if (refreshing) "刷新中..." else "↻ 刷新", fontSize = 12.sp) }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(
+                                onClick = ::refreshAll,
+                                shape = RoundedCornerShape(6.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) { Text("↻", fontSize = 11.sp) }
                             OutlinedButton(
                                 onClick = {
                                     if (followItem != null) {
@@ -1292,13 +1735,17 @@ private fun PlayerScreen(
                             val r = radar ?: runCatching { client.loadPlayerRadar(accountId, mode, "20") }.getOrNull()
                             val hs = if (heroes.isNotEmpty()) heroes else runCatching { client.loadPlayerHeroes(accountId, mode) }.getOrDefault(emptyList())
                             aiClient.analyzePlayer(aiProfile, ov, mode.label, r, hs)
-                        }.onSuccess { aiResult = it }
-                            .onFailure { aiError = it.message ?: "AI 分析失败" }
+                        }.onSuccess {
+                            aiResult = it
+                            aiIsSaved = false
+                            aiRemember(aiKey, it, aiProfile.model)
+                        }.onFailure { aiError = it.message ?: "AI 分析失败" }
                         aiLoading = false
                     }
                 },
                 onOpenSettings = onOpenAiSettings,
-                onCopy = onCopyText
+                onCopy = onCopyText,
+                savedNote = if (aiIsSaved) savedAiNote(savedAnalysis) else null
             )
         }
 
@@ -1306,12 +1753,16 @@ private fun PlayerScreen(
         item {
             ArcoCard {
                 ArcoSegmented(
-                    options = listOf("matches" to "最近对局", "radar" to "能力模型", "heroes" to "擅长英雄", "peers" to "开黑战友"),
+                    options = listOf(
+                        "matches" to "对局", "radar" to "能力", "heroes" to "英雄",
+                        "trend" to "段位走势", "peers" to "战友"
+                    ),
                     selectedKey = subTab,
                     onSelect = { tab ->
                         subTab = tab
                         if (tab == "radar" && radar == null) loadRadar()
                         if (tab == "heroes" && heroes.isEmpty()) loadHeroes()
+                        if (tab == "trend" && trend == null) loadTrend()
                         if (tab == "peers" && peers.isEmpty()) loadPeers()
                     }
                 )
@@ -1319,8 +1770,19 @@ private fun PlayerScreen(
 
                 when (subTab) {
                     "matches" -> {
+                        // 筛选条：英雄 / 时间范围 / 开黑人数
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            FilterChipItem(filters.hero?.let { "英雄：${DotaMeta.getHero(it).name}" } ?: "按英雄筛选", filters.hero != null) { showHeroPicker = true }
+                            FilterChipItem(filters.days?.let { "近 $it 天" } ?: "时间范围", filters.days != null) { showDaysDialog = true }
+                            FilterChipItem(if (filters.party > 0) "${filters.party} 人开黑" else "开黑人数", filters.party > 0) { showPartyDialog = true }
+                        }
+                        Spacer(Modifier.height(8.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("点击任意对局穿透查 10 人", fontSize = 11.sp, color = arco.text3)
+                            Text(
+                                if (filters.active) "点击对局查看 10 人详情" else "点击对局查看 10 人详情 · 可筛选",
+                                fontSize = 11.sp,
+                                color = arco.text3
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("all" to "全部", "win" to "胜场", "loss" to "败场").forEach { (k, l) ->
                                     Text(
@@ -1333,12 +1795,29 @@ private fun PlayerScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        val list = ov.matches.filter {
-                            resultFilter == "all" || (resultFilter == "win" && it.win) || (resultFilter == "loss" && !it.win)
+                        if (filters.active) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "清除筛选",
+                                fontSize = 11.sp,
+                                color = arco.blue,
+                                modifier = Modifier.clickable { applyFilters(MatchFilters()) }
+                            )
                         }
-                        if (list.isEmpty()) {
-                            Text("该筛选下暂无对局", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(vertical = 14.dp))
+                        Spacer(Modifier.height(8.dp))
+                        // 不筛选时前 20 场来自概览，后面的页从对局列表接口追加；有筛选时全部来自对局列表接口
+                        val base = if (filters.active) emptyList() else ov.matches
+                        val source = base + extraMatches
+                        val list = source
+                            .filter { filters.party == 0 || it.partySize == filters.party }
+                            .filter { resultFilter == "all" || (resultFilter == "win" && it.win) || (resultFilter == "loss" && !it.win) }
+                        if (list.isEmpty() && !listLoading) {
+                            Text(
+                                if (filters.active) "该筛选条件下没有对局" else "该模式下暂无公开对局",
+                                fontSize = 12.sp,
+                                color = arco.text3,
+                                modifier = Modifier.padding(vertical = 14.dp)
+                            )
                         } else {
                             list.forEach { m ->
                                 Row(
@@ -1357,7 +1836,8 @@ private fun PlayerScreen(
                                                 Text(m.heroName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
                                                 ArcoTag(if (m.win) "胜" else "负", if (m.win) "green" else "red")
                                             }
-                                            Text("${m.ago} · ${m.party} · ${m.avgRankShort}", fontSize = 11.sp, color = arco.text3)
+                                            // "xx前"按当前时间现算，数据来自缓存时也不会显示过期的文字
+                                            Text("${DotaMeta.whenText(m.startTime, m.ago)} · ${m.party} · ${m.avgRankShort}", fontSize = 11.sp, color = arco.text3)
                                         }
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
@@ -1366,6 +1846,83 @@ private fun PlayerScreen(
                                     }
                                 }
                                 HorizontalDivider(color = arco.border, thickness = 0.5.dp)
+                            }
+                        }
+                        val canLoadMore = hasMore && (filters.active || base.size >= 20)
+                        when {
+                            listLoading -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            }
+                            canLoadMore && list.isNotEmpty() -> Text(
+                                "加载更多对局",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = arco.blue,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { loadMatchList(reset = false) }
+                                    .padding(vertical = 10.dp),
+                                textAlign = TextAlign.Center
+                            )
+                            else -> if (!hasMore && source.size > 20) {
+                                Text("已经到底了", fontSize = 11.sp, color = arco.text3, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center)
+                            }
+                        }
+                    }
+
+                    "trend" -> {
+                        val t = trend
+                        when {
+                            (subShowLoading || trendLoading) && t == null -> {
+                                Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                }
+                            }
+                            t == null || !t.hasData -> {
+                                Text(
+                                    "暂无可用的段位走势数据。OpenDota 只为部分玩家保留段位历史，近期也没有足够的天梯对局用来估算。",
+                                    fontSize = 12.sp,
+                                    color = arco.text3,
+                                    lineHeight = 18.sp,
+                                    modifier = Modifier.padding(vertical = 14.dp)
+                                )
+                            }
+                            else -> {
+                                val pts = t.points
+                                val last = pts.last()
+                                val best = pts.maxByOrNull { it.mmr ?: it.estimatedMmr } ?: last
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        if (t.source == RankTrendBuilder.SOURCE_HISTORY) "段位变化历史" else "按对局平均段位估算",
+                                        fontSize = 12.sp,
+                                        color = arco.text2
+                                    )
+                                    ArcoTag("${pts.size} 个记录点", "gray")
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                RankTrendChart(pts)
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(arco.fill1)
+                                        .padding(vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                ) {
+                                    StatCell("当前段位", last.rankShort, arco.blue, Modifier.weight(1f))
+                                    StatCell("参考分", (last.mmr ?: last.estimatedMmr).toString(), arco.text1, Modifier.weight(1f))
+                                    StatCell("期间最高", best.rankShort, arco.green, Modifier.weight(1f))
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "参考分按段位估算，不是天梯分数。" + if (t.source == RankTrendBuilder.SOURCE_MATCHES) {
+                                        "每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）。"
+                                    } else "",
+                                    fontSize = 11.sp,
+                                    color = arco.text3,
+                                    lineHeight = 17.sp
+                                )
                             }
                         }
                     }
@@ -1442,7 +1999,7 @@ private fun PlayerScreen(
                         }
                     }
 
-                    "peers" -> {
+                    else -> {
                         if (subShowLoading) {
                             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -1476,6 +2033,7 @@ private fun PlayerScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1500,7 +2058,9 @@ private fun ExploreScreen(
     onOpenRank: () -> Unit,
     onOpenAiSettings: () -> Unit,
     onCopyText: (String) -> Unit,
-    onToast: (String) -> Unit
+    onToast: (String) -> Unit,
+    aiRecall: (String) -> AiResultEntry?,
+    aiRemember: (String, String, String) -> Unit
 ) {
     val arco = LocalArco.current
     val scope = rememberCoroutineScope()
@@ -1508,25 +2068,54 @@ private fun ExploreScreen(
     var list by remember { mutableStateOf<List<MetaHeroItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     val showLoading = rememberDelayedLoading(loading)
-    var aiResult by remember { mutableStateOf<String?>(null) }
+    // 版本分析的 AI 结果按定位保存：再次打开时直接显示上次的结果
+    val aiKey = "meta:$role"
+    val savedAnalysis = remember(aiKey) { aiRecall(aiKey) }
+    var aiResult by remember(aiKey) { mutableStateOf(savedAnalysis?.text) }
+    var aiIsSaved by remember(aiKey) { mutableStateOf(savedAnalysis != null) }
     var aiLoading by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }
     val aiProfile = localData.settings.currentAiProfile()
+    val notices = rememberNoticeBoard()
+    var refreshing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(role) {
+    fun loadMeta() {
         // 请求令牌：切到其它定位后，旧定位的后台刷新结果不再写回
         val reqRole = role
         loading = true
-        runCatching { list = client.loadMetaHeroes(role, onRefreshed = { fresh -> if (role == reqRole) list = fresh }) }
-            .onFailure { onToast(it.message ?: "加载版本榜失败") }
-        loading = false
+        scope.launch {
+            runCatching {
+                list = client.loadMetaHeroes(
+                    role,
+                    onRefreshed = { fresh -> if (role == reqRole) list = fresh },
+                    onStatus = { s -> if (role == reqRole) notices.set("meta", s.toNotice()) }
+                )
+            }.onFailure { onToast(it.message ?: "加载版本榜失败") }
+            loading = false
+        }
     }
 
+    fun refreshAll() {
+        if (refreshing) return
+        refreshing = true
+        scope.launch {
+            val started = System.currentTimeMillis()
+            loadMeta()
+            delay((800L - (System.currentTimeMillis() - started)).coerceAtLeast(0L))
+            refreshing = false
+        }
+    }
+
+    LaunchedEffect(role) { loadMeta() }
+
+    ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
+
         item {
             ArcoCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1563,13 +2152,18 @@ private fun ExploreScreen(
                             aiLoading = true
                             aiError = null
                             runCatching { aiClient.analyzeMeta(aiProfile, roleLabel, list) }
-                                .onSuccess { aiResult = it }
+                                .onSuccess {
+                                    aiResult = it
+                                    aiIsSaved = false
+                                    aiRemember(aiKey, it, aiProfile.model)
+                                }
                                 .onFailure { aiError = it.message ?: "AI 版本分析失败" }
                             aiLoading = false
                         }
                     },
                     onOpenSettings = onOpenAiSettings,
-                    onCopy = onCopyText
+                    onCopy = onCopyText,
+                    savedNote = if (aiIsSaved) savedAiNote(savedAnalysis) else null
                 )
             }
         }
@@ -1616,6 +2210,7 @@ private fun ExploreScreen(
             }
         }
     }
+    }
 }
 
 // ==================== MINE SCREEN ====================
@@ -1628,7 +2223,13 @@ private fun MineScreen(
     blacklistCount: Int,
     currentVersion: String,
     checkingUpdate: Boolean,
+    notice: StaleNotice?,
+    refreshing: Boolean,
     onToggleTheme: () -> Unit,
+    onRefresh: () -> Unit,
+    onRetry: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onOpenBind: () -> Unit,
     onOpenPlayer: (String) -> Unit,
     onSetPrimary: (String) -> Unit,
@@ -1641,11 +2242,14 @@ private fun MineScreen(
 ) {
     val arco = LocalArco.current
     val curAi = localData.settings.currentAiProfile()
+    ArcoPullRefresh(refreshing = refreshing, onRefresh = onRefresh) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        notice?.let { n -> item { StaleBanner(n, onRetry = onRetry) } }
+
         item {
             ArcoCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1739,6 +2343,34 @@ private fun MineScreen(
                 )
             }
         }
+
+        // 数据备份与恢复：四端共用的 JSON 格式，可以和网页 / 小程序 / iOS 互相导入
+        item {
+            ArcoCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("数据备份与恢复", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
+                    Text("${localData.boundAccounts.size} 个账号 · ${localData.relations.size} 条关系", fontSize = 11.sp, color = arco.text3)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "把已绑定账号、好友 / 关注 / 黑名单导出成一个 JSON 文件，换设备后导入即可恢复（与现有数据合并，不会覆盖）。" +
+                        "备份不含 AI 的 API Key，Android / iOS / 网页 / 小程序之间可以互相导入。",
+                    fontSize = 12.sp,
+                    color = arco.text3,
+                    lineHeight = 18.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onExportBackup, modifier = Modifier.weight(1f), shape = RoundedCornerShape(6.dp)) {
+                        Text("导出备份", fontSize = 12.sp)
+                    }
+                    Button(onClick = onImportBackup, modifier = Modifier.weight(1f), shape = RoundedCornerShape(6.dp)) {
+                        Text("导入备份", fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
     }
 }
 

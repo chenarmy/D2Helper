@@ -14,4 +14,10 @@ class MainActivity : ComponentActivity() {
             D2PulseRoot(store = store)
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // 回到前台：根界面据此重新校验数据（离开不到一分钟的不算）
+        ForegroundSignal.onForeground()
+    }
 }

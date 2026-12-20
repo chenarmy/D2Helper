@@ -3,6 +3,8 @@ package com.d2pulse.app
 import com.d2pulse.app.model.GameModeFilter
 import com.d2pulse.app.model.MatchDetail
 import com.d2pulse.app.model.PlayerOverview
+import com.d2pulse.app.network.HttpException
+import com.d2pulse.app.network.LoadStatus
 import com.d2pulse.app.network.OpenDotaClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -28,6 +30,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -46,6 +49,29 @@ class OpenDotaClientCacheTest {
     private val totalRequests = AtomicInteger()
     private val hits = ConcurrentHashMap<String, AtomicInteger>()
     private val parsedMatches = ConcurrentHashMap.newKeySet<Long>()
+    // path -> 每次请求的查询串（不含问号）
+    private val queries = ConcurrentHashMap<String, MutableList<String>>()
+
+    /** 这些账号的资料接口返回 404（OpenDota 对不存在或未收录的账号就是这样） */
+    private val notFoundAccounts = ConcurrentHashMap.newKeySet<String>()
+
+    /** 路径以这些后缀结尾的接口返回 500 */
+    private val failSuffixes = ConcurrentHashMap.newKeySet<String>()
+
+    /** /players/{id}/ratings 的返回 */
+    @Volatile
+    private var ratingsJson = "[]"
+
+    /** 带查询串的 /players/{id}/matches 的返回（段位走势 / 对局列表），为空时用默认的一条 */
+    @Volatile
+    private var matchesJson: String? = null
+
+    /** 对局详情是否带 BP / 段位 / 中立物品等新字段 */
+    @Volatile
+    private var richMatch = false
+
+    @Volatile
+    private var matchStartTime = 1_700_000_000L
 
     @Volatile
     private var version = 1
@@ -63,9 +89,10 @@ class OpenDotaClientCacheTest {
         OpenDotaClient({ "http://127.0.0.1:${server.port}/api" }, { apiKey }, cacheDir)
 
     private fun matchJson(id: Long): String {
+        if (richMatch) return richMatchJson(id)
         val parsed = id in parsedMatches
         val taken = if (parsed) ""","damage_taken":{"npc_dota_hero_axe":100},"teamfight_participation":0.5""" else ""
-        return """{"match_id":$id,"radiant_win":true,"start_time":1700000000,"duration":1800,"radiant_score":20,"dire_score":10,
+        return """{"match_id":$id,"radiant_win":true,"start_time":$matchStartTime,"duration":1800,"radiant_score":20,"dire_score":10,
             ${if (parsed) """"teamfights":[],"objectives":[],"chat":[],"radiant_gold_adv":[1,2],""" else ""}
             "players":[
               {"player_slot":0,"account_id":11,"personaname":"A","hero_id":1,"level":20,"kills":10,"deaths":1,"assists":5,"gold_per_min":600,"net_worth":20000,"hero_damage":30000,"tower_damage":2000,"item_0":1,"item_1":2,"item_2":99999,"item_3":88888,"item_4":0,"aghanims_shard":1$taken},
@@ -73,12 +100,26 @@ class OpenDotaClientCacheTest {
             ]}"""
     }
 
+    /** OpenDota 新版对局详情的结构：没有 teamfights / 承伤，但有 BP、段位、开黑人数、背包、中立物品、百分位 */
+    private fun richMatchJson(id: Long): String = """{"match_id":$id,"radiant_win":true,"start_time":$matchStartTime,"duration":1800,"radiant_score":20,"dire_score":10,
+        "picks_bans":[{"is_pick":true,"hero_id":75,"team":1,"order":0},{"is_pick":false,"hero_id":21,"team":0,"order":1},{"is_pick":true,"hero_id":1,"team":0,"order":2}],
+        "players":[
+          {"player_slot":0,"account_id":11,"personaname":"A","hero_id":1,"level":20,"kills":10,"deaths":1,"assists":5,"gold_per_min":600,"net_worth":20000,"hero_damage":30000,"tower_damage":2000,"item_0":1,"item_2":63,"backpack_0":34,"backpack_1":0,"item_neutral":0,"rank_tier":74,"party_size":0,"benchmarks":{"gold_per_min":{"pct":0.876,"raw":600},"hero_damage_per_min":{"pct":0.5,"raw":900}}},
+          {"player_slot":128,"account_id":null,"hero_id":2,"level":18,"kills":3,"deaths":8,"assists":4,"gold_per_min":400,"net_worth":15000,"hero_damage":12000,"tower_damage":500,"item_0":116,"backpack_1":1,"item_neutral":1882,"rank_tier":null,"party_size":3,"benchmarks":{}}
+        ]}"""
+
     /** 假的 OpenDota 接口：按路径返回预设 JSON；failAll 时全部返回 500（模拟断网/服务不可用） */
-    private fun handle(method: String, path: String): Pair<Int, String> {
+    private fun handle(method: String, target: String): Pair<Int, String> {
         totalRequests.incrementAndGet()
+        val path = target.substringBefore('?')
+        val query = target.substringAfter('?', "")
         hits.getOrPut(path) { AtomicInteger() }.incrementAndGet()
+        queries.getOrPut(path) { mutableListOf() }.add(query)
         if (delayMs > 0) Thread.sleep(delayMs)
         if (failAll) return 500 to "{}"
+        if (failSuffixes.any { path.endsWith(it) }) return 500 to "{}"
+        val accountMatch = Regex("^/api/players/(\\d+)(/.*)?$").matchEntire(path)
+        if (accountMatch != null && accountMatch.groupValues[1] in notFoundAccounts) return 404 to """{"error":"Not Found"}"""
         val body = when {
             method == "POST" -> "{}"
             // OpenDota 的装备清单：只列一个"内置表里没有的新装备"，用来验证兜底
@@ -86,9 +127,14 @@ class OpenDotaClientCacheTest {
                 if (failCatalog) return 500 to "{}" else """[{"id":99999,"dname":"Brand New Item","img":"/apps/dota2/images/dota_react/items/brand_new.png?t=1"}]"""
             Regex("^/api/players/\\d+$").matches(path) ->
                 """{"profile":{"account_id":100,"personaname":"P"},"rank_tier":40}"""
+            path.endsWith("/ratings") -> ratingsJson
             path.endsWith("/wl") -> """{"win":${version * 10},"lose":3}"""
-            path.endsWith("/matches") ->
-                """[{"match_id":1,"player_slot":0,"radiant_win":true,"kills":1,"deaths":2,"assists":3,"hero_id":1,"duration":600,"start_time":1700000000}]"""
+            path.endsWith("/matches") -> {
+                // 带查询串（段位走势 / 对局列表）时用专门的样本
+                val custom = matchesJson
+                if (custom != null && query.isNotEmpty()) custom
+                else """[{"match_id":1,"player_slot":0,"radiant_win":true,"kills":1,"deaths":2,"assists":3,"hero_id":1,"duration":600,"start_time":1700000000,"party_size":2}]"""
+            }
             path.endsWith("/totals") -> "[]"
             Regex("^/api/matches/\\d+$").matches(path) -> matchJson(path.substringAfterLast('/').toLong())
             else -> "{}"
@@ -224,20 +270,200 @@ class OpenDotaClientCacheTest {
     }
 
     @Test
-    fun matchDetail_unparsedEntryIsRefreshedInBackground() = runBlocking<Unit> {
+    fun matchDetail_expiredEntry_isRefreshedInBackground() = runBlocking<Unit> {
         val first = newClient().loadMatchDetail("777")
-        assertNull("未解析的对局没有承伤数据", first.radiant[0].damageTaken)
+        assertNull("这份样本没有承伤数据", first.radiant[0].damageTaken)
 
         expireAll()
         parsedMatches.add(777L)
         var refreshed: MatchDetail? = null
 
-        // 新建 client 模拟进程重启，从磁盘读到过期的"未解析"记录
+        // 新建 client 模拟进程重启，从磁盘读到已过期的记录
         val stale = newClient().loadMatchDetail("777", onRefreshed = { refreshed = it })
 
         assertNull("先显示的是旧数据", stale.radiant[0].damageTaken)
         awaitUntil { refreshed != null }
-        assertEquals("后台应重取到已解析的数据", 100, refreshed!!.radiant[0].damageTaken)
+        assertEquals("后台应重取到带承伤的数据", 100, refreshed!!.radiant[0].damageTaken)
+    }
+
+    /** 读出某条缓存记录的"新鲜窗口"（写入时间到过期时间），用于核对 TTL */
+    private fun freshWindow(matchId: String): Long? {
+        val marker = "/api/matches/$matchId\""
+        cacheDir.listFiles { f -> f.name.endsWith(".json") }!!.forEach { file ->
+            val head = file.readLines().first()
+            if (head.contains(marker)) {
+                val s = Regex("\"s\":(\\d+)").find(head)!!.groupValues[1].toLong()
+                val f = Regex("\"f\":(\\d+)").find(head)!!.groupValues[1].toLong()
+                return f - s
+            }
+        }
+        return null
+    }
+
+    @Test
+    fun matchDetail_cacheLifeDependsOnWhenTheMatchEnded_notOnTeamfights() = runBlocking<Unit> {
+        // OpenDota 对新对局已经不返回 teamfights：不能再用"有没有这个字段"决定缓存多久（否则每场对局 10 分钟后都会被反复重取）
+        val now = System.currentTimeMillis() / 1000
+        matchStartTime = now - 5 * 60
+        newClient().loadMatchDetail("801")
+        matchStartTime = now - 3 * 86_400L
+        newClient().loadMatchDetail("802")
+
+        val recent = freshWindow("801")!!
+        val old = freshWindow("802")!!
+        assertTrue("刚结束的对局只缓存 10 分钟: $recent", recent in (9 * 60_000L)..(11 * 60_000L))
+        assertTrue("老对局缓存 30 天: $old", old in (29L * 24 * 3600_000)..(31L * 24 * 3600_000))
+    }
+
+    @Test
+    fun matchDetail_forceBypassesTheCache() = runBlocking<Unit> {
+        val client = newClient()
+        client.loadMatchDetail("900")
+        val afterFirst = totalRequests.get()
+        client.loadMatchDetail("900")
+        assertEquals("新鲜缓存不应再请求", afterFirst, totalRequests.get())
+
+        client.loadMatchDetail("900", force = true)
+        assertEquals("下拉刷新（force）应重新向 OpenDota 拉取", afterFirst + 1, totalRequests.get())
+    }
+
+    @Test
+    fun matchDetail_parsesDraftRankPartyItemsAndBenchmarks() = runBlocking<Unit> {
+        richMatch = true
+        val d = newClient().loadMatchDetail("910")
+
+        assertEquals(3, d.draft.size)
+        assertEquals(listOf(0, 1, 2), d.draft.map { it.order })
+        assertEquals(listOf(true, false, true), d.draft.map { it.isPick })
+        assertEquals(listOf(false, true, true), d.draft.map { it.radiant })
+        assertEquals("沉默术士", d.draft[0].heroName)
+        assertEquals("沉默", d.draft[0].heroShort)
+        assertTrue(d.draft[0].heroIconUrl.contains("silencer"))
+        assertEquals("风行者", d.draft[1].heroName)
+
+        val a = d.radiant[0]
+        assertEquals(74, a.rankTier)
+        assertEquals("超凡IV", a.rankShort)
+        assertEquals(5157, a.estimatedMmr)
+        assertEquals("party_size = 0 也按 1 人（单排）处理", 1, a.partySize)
+        assertEquals(listOf("跳刀", "假腿"), a.items.map { it.name })
+        assertEquals(listOf("小魔棒"), a.backpack.map { it.name })
+        assertNull(a.neutralItem)
+        assertEquals(mapOf("gold_per_min" to 88, "hero_damage_per_min" to 50), a.benchmarks)
+        assertNull("OpenDota 不再提供承伤", a.damageTaken)
+
+        val b = d.dire[0]
+        assertEquals("", b.rankShort)
+        assertNull(b.estimatedMmr)
+        assertEquals(3, b.partySize)
+        assertEquals(listOf("BKB"), b.items.map { it.name })
+        assertEquals(listOf("跳刀"), b.backpack.map { it.name })
+        assertEquals("污秽小瓶", b.neutralItem!!.name)
+        assertTrue(b.neutralItem!!.iconUrl.contains("vile_phial"))
+        assertEquals(emptyMap<String, Int>(), b.benchmarks)
+        assertEquals(1_700_000_000L, d.startTime)
+    }
+
+    @Test
+    fun overview_unknownAccount_isReportedAsNotFound_insteadOfFailing() = runBlocking<Unit> {
+        notFoundAccounts.add("404")
+        val ov = newClient().loadPlayerOverview("404", GameModeFilter.RANKED, null, null)
+        assertTrue(!ov.hasProfile)
+        assertTrue(!ov.isPublic)
+        assertTrue(ov.matches.isEmpty())
+    }
+
+    @Test
+    fun overview_matchListFailure_isAnError_notAnEmptyList() = runBlocking<Unit> {
+        failSuffixes.add("/matches")
+        val error = runCatching { newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null, null) }.exceptionOrNull()
+        assertTrue("对局列表拉取失败不能被当成'没有对局': $error", error is HttpException && error.code == 500)
+    }
+
+    @Test
+    fun matchList_passesFiltersAndPagingToOpenDota() = runBlocking<Unit> {
+        val page = newClient().loadMatchList("100", GameModeFilter.RANKED, offset = 20, heroId = 101, days = 30)
+
+        val q = queries["/api/players/100/matches"]!!.single()
+        for (expected in listOf("lobby_type=7", "limit=20", "offset=20", "hero_id=101", "date=30")) {
+            assertTrue("缺少参数 $expected: $q", q.split('&').contains(expected))
+        }
+        assertEquals(1, page.matches.size)
+        assertFalse("返回条数少于 limit 说明没有下一页", page.hasMore)
+        val m = page.matches[0]
+        assertEquals(1_700_000_000L, m.startTime)
+        assertEquals(2, m.partySize)
+        assertEquals(1, m.heroId)
+        assertEquals("2人开黑", m.party)
+    }
+
+    @Test
+    fun rankTrend_prefersRatingsHistory_thenFallsBackToMatchAverageRank() = runBlocking<Unit> {
+        val day0 = System.currentTimeMillis() / 1000 / 86_400 * 86_400
+        matchesJson = """[
+            {"match_id":1,"start_time":${day0 + 3600},"average_rank":73,"hero_id":1,"player_slot":0,"radiant_win":true,"kills":1,"deaths":1,"assists":1,"duration":600},
+            {"match_id":2,"start_time":${day0 + 600},"average_rank":75,"hero_id":1,"player_slot":0,"radiant_win":true,"kills":1,"deaths":1,"assists":1,"duration":600},
+            {"match_id":3,"start_time":${day0 - 86_400 + 100},"average_rank":74,"hero_id":1,"player_slot":0,"radiant_win":true,"kills":1,"deaths":1,"assists":1,"duration":600}
+        ]"""
+        val fromMatches = newClient().loadRankTrend("100")
+        assertEquals("没有段位历史时按对局平均段位估算", "matches", fromMatches.source)
+        assertEquals(2, fromMatches.points.size)
+        assertEquals(74, fromMatches.points[0].rankTier)
+        assertTrue(queries["/api/players/100/ratings"]!!.single().isEmpty())
+
+        ratingsJson = """[{"time":"2025-12-07T06:17:44.920Z","rank_tier":65},{"time":"2026-11-27T12:15:02.735Z","rank_tier":74}]"""
+        // 换一个缓存目录：段位历史缓存 1 小时，不换会读到上一次的空数组
+        cacheDir.deleteRecursively()
+        val fromHistory = newClient().loadRankTrend("100")
+        assertEquals("history", fromHistory.source)
+        assertEquals(2, fromHistory.points.size)
+        assertEquals("超凡IV", fromHistory.points[1].rankShort)
+        assertTrue(fromHistory.hasData)
+    }
+
+    @Test
+    fun loadStatus_reportsStaleThenRefreshed_andRefreshFailedWhenOffline() = runBlocking<Unit> {
+        val client = newClient()
+        client.loadPlayerOverview("100", GameModeFilter.RANKED, null, null)
+        client.refreshPlayer("100")
+        version = 2
+        val statuses = Collections.synchronizedList(mutableListOf<LoadStatus>())
+        var refreshed = 0
+
+        val first = newClient().loadPlayerOverview(
+            "100", GameModeFilter.RANKED, null, null,
+            onRefreshed = { refreshed++ },
+            onStatus = { statuses.add(it) }
+        )
+        assertEquals(10, first.wins)
+        awaitUntil { statuses.contains(LoadStatus.Refreshed) }
+        assertTrue("第一个状态是 Stale（先返回了过期缓存）: $statuses", statuses[0] is LoadStatus.Stale)
+        assertEquals("刷新成功后交给页面最新数据", 1, refreshed)
+
+        // 断网：后台刷新失败 → RefreshFailed，页面继续显示旧数据（上一步刷新后的 20 胜），且不会误报"已刷新"
+        expireAll()
+        version = 3
+        failAll = true
+        val offline = Collections.synchronizedList(mutableListOf<LoadStatus>())
+        var offlineRefreshed = 0
+        val second = newClient().loadPlayerOverview(
+            "100", GameModeFilter.RANKED, null, null,
+            onRefreshed = { offlineRefreshed++ },
+            onStatus = { offline.add(it) }
+        )
+        assertEquals(20, second.wins)
+        awaitUntil { offline.lastOrNull() is LoadStatus.RefreshFailed }
+        assertTrue("断网时不应出现 Refreshed: $offline", offline.none { it is LoadStatus.Refreshed })
+        assertEquals(0, offlineRefreshed)
+        assertTrue(offline.first() is LoadStatus.Stale)
+        val failed = offline.last() as LoadStatus.RefreshFailed
+        assertTrue("失败时会带上缓存年龄: $failed", failed.ageMs > 0L)
+
+        // 没开"先旧后新"的调用：断网直接拿到缓存，同时被告知这是刷新失败的旧数据
+        val plain = Collections.synchronizedList(mutableListOf<LoadStatus>())
+        val third = newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null, null, onStatus = { plain.add(it) })
+        assertEquals(20, third.wins)
+        assertTrue(plain.toString(), plain.single() is LoadStatus.RefreshFailed)
     }
 
     @Test
@@ -317,7 +543,8 @@ class OpenDotaClientCacheTest {
                 val requestLine = reader.readLine() ?: return
                 val parts = requestLine.split(' ')
                 val method = parts.getOrNull(0) ?: "GET"
-                val path = (parts.getOrNull(1) ?: "/").substringBefore('?')
+                // 保留查询串：接口的筛选 / 分页参数要能在测试里核对
+                val target = parts.getOrNull(1) ?: "/"
                 var contentLength = 0
                 while (true) {
                     val line = reader.readLine() ?: return
@@ -328,7 +555,7 @@ class OpenDotaClientCacheTest {
                 }
                 repeat(contentLength) { if (reader.read() == -1) return }
 
-                val (code, body) = handle(method, path)
+                val (code, body) = handle(method, target)
                 val bytes = body.toByteArray(Charsets.UTF_8)
                 val head = "HTTP/1.1 $code ${if (code == 200) "OK" else "Error"}\r\n" +
                     "Content-Type: application/json\r\n" +

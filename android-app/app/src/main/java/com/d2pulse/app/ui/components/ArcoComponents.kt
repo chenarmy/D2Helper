@@ -193,39 +193,74 @@ fun HeroTile(
 /**
  * 出装：一排装备图标，下面一行名称。
  * 没有图标地址、或图标加载失败时，格子回退为装备名称的前两个字。
+ * 背包道具和中立物品不占身上的 6 格，另起一行显示；中立物品用橙色边框区分。
  */
 @Composable
-fun ItemBuildRow(items: List<MatchItem>, modifier: Modifier = Modifier) {
+fun ItemBuildRow(
+    items: List<MatchItem>,
+    modifier: Modifier = Modifier,
+    backpack: List<MatchItem> = emptyList(),
+    neutral: MatchItem? = null
+) {
     val arco = LocalArco.current
     Column(modifier = modifier) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            items.forEach { item ->
-                val tileMod = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(arco.fill2)
-                if (item.iconUrl.isNotBlank()) {
-                    SubcomposeAsyncImage(
-                        model = item.iconUrl,
-                        contentDescription = item.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = tileMod,
-                        loading = { ItemFallbackText(item.name) },
-                        error = { ItemFallbackText(item.name) }
-                    )
-                } else {
-                    Box(tileMod, contentAlignment = Alignment.Center) { ItemFallbackText(item.name) }
+        if (items.isNotEmpty() || backpack.isNotEmpty() || neutral != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                items.forEach { ItemTile(it) }
+            }
+        }
+        if (backpack.isNotEmpty() || neutral != null) {
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (backpack.isNotEmpty()) {
+                    Text("背包", fontSize = 9.sp, color = arco.text3)
+                    backpack.forEach { ItemTile(it) }
+                }
+                if (neutral != null) {
+                    if (backpack.isNotEmpty()) Spacer(Modifier.width(6.dp))
+                    Text("中立", fontSize = 9.sp, color = arco.orange)
+                    ItemTile(neutral, borderColor = arco.orange)
                 }
             }
         }
-        Text(
-            text = items.joinToString(" · ") { it.name },
-            fontSize = 10.sp,
-            color = arco.text3,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 3.dp)
+        val names = ArrayList<String>(items.size + backpack.size + 1)
+        names.addAll(items.map { it.name })
+        if (backpack.isNotEmpty()) names.add("背包 " + backpack.joinToString(" ") { it.name })
+        if (neutral != null) names.add("中立 ${neutral.name}")
+        if (names.isNotEmpty()) {
+            Text(
+                text = names.joinToString(" · "),
+                fontSize = 10.sp,
+                color = arco.text3,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
+    }
+}
+
+/** 一格装备：有图标就显示图标，没有或加载失败时回退为名称的前两个字 */
+@Composable
+private fun ItemTile(item: MatchItem, borderColor: Color? = null) {
+    val arco = LocalArco.current
+    val shape = RoundedCornerShape(5.dp)
+    var tileMod = Modifier
+        .size(30.dp)
+        .clip(shape)
+        .background(arco.fill2)
+    if (borderColor != null) tileMod = tileMod.border(1.dp, borderColor, shape)
+    if (item.iconUrl.isNotBlank()) {
+        SubcomposeAsyncImage(
+            model = item.iconUrl,
+            contentDescription = item.name,
+            contentScale = ContentScale.Fit,
+            modifier = tileMod,
+            loading = { ItemFallbackText(item.name) },
+            error = { ItemFallbackText(item.name) }
         )
+    } else {
+        Box(tileMod, contentAlignment = Alignment.Center) { ItemFallbackText(item.name) }
     }
 }
 
@@ -362,7 +397,9 @@ fun AiAnalysisCard(
     hasApiKey: Boolean,
     onAnalyze: () -> Unit,
     onOpenSettings: () -> Unit,
-    onCopy: ((String) -> Unit)? = null
+    onCopy: ((String) -> Unit)? = null,
+    // result 是上次保存的分析结果时，用这句话说明；为空表示是本次刚生成的
+    savedNote: String? = null
 ) {
     val arco = LocalArco.current
     ArcoCard {
@@ -417,6 +454,10 @@ fun AiAnalysisCard(
                     .padding(10.dp)
             ) {
                 MarkdownText(markdown = result, color = arco.text1)
+            }
+            if (!savedNote.isNullOrBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(savedNote, fontSize = 11.sp, color = arco.text3)
             }
             if (onCopy != null) {
                 Spacer(Modifier.height(6.dp))
