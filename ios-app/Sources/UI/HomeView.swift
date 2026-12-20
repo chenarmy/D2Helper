@@ -369,7 +369,7 @@ struct HomeView: View {
                                         Text(card.personaName).font(.system(size: 14, weight: .bold)).foregroundColor(theme.text1).lineLimit(1)
                                         ArcoTagView(text: card.account.alias, tone: card.account.isPrimary ? "blue" : "gray", theme: theme)
                                     }
-                                    Text("\(card.rankShort) · \(card.displayMmr.map(String.init) ?? "--")分 · ID \(card.account.accountId)")
+                                    Text("\(card.rankShort) · \(MmrEstimator.text(card.displayMmr))分 · ID \(card.account.accountId)")
                                         .font(.system(size: 11)).foregroundColor(theme.text3)
                                 }
                                 Spacer()

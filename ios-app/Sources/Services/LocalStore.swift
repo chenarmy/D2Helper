@@ -44,13 +44,6 @@ final class LocalStore: ObservableObject {
         save()
     }
 
-    func updateManualMmr(accountId: String, mmr: Int) {
-        if let idx = data.boundAccounts.firstIndex(where: { $0.accountId == accountId }) {
-            data.boundAccounts[idx].manualMmr = mmr
-            save()
-        }
-    }
-
     func unbindAccount(accountId: String) {
         data.boundAccounts.removeAll { $0.accountId == accountId }
         if !data.boundAccounts.isEmpty && !data.boundAccounts.contains(where: { $0.isPrimary }) {

@@ -55,7 +55,6 @@ struct PlayerView: View {
     @State private var aiError: String? = nil
     @State private var showAiSettings = false
 
-    @State private var showMmrSheet = false
     @State private var relationSheetType: String? = nil
     @State private var copiedHint = false
 
@@ -149,12 +148,6 @@ struct PlayerView: View {
         }
         .navigationDestination(isPresented: $showAiSettings) {
             AiSettingsView(aiClient: aiClient)
-        }
-        .sheet(isPresented: $showMmrSheet) {
-            EditMmrSheet(initialMmr: overview?.displayMmr) { mmr in
-                store.updateManualMmr(accountId: accountId, mmr: mmr)
-                Task { await loadOverview() }
-            }
         }
         .sheet(isPresented: Binding(get: { relationSheetType != nil }, set: { if !$0 { relationSheetType = nil } })) {
             if let t = relationSheetType {
@@ -312,8 +305,8 @@ struct PlayerView: View {
             .pickerStyle(.segmented)
 
             HStack {
-                kpiCell(title: boundAccount != nil ? "天梯分 ✎" : "参考分", value: ov.displayMmr.map(String.init) ?? "--", color: theme.blue)
-                    .onTapGesture { if boundAccount != nil { showMmrSheet = true } }
+                // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
+                kpiCell(title: "天梯分", value: MmrEstimator.text(ov.displayMmr), color: theme.blue)
                 kpiCell(title: "场次", value: "\(ov.totalMatches)", color: theme.text1)
                 kpiCell(title: "胜率", value: DotaMeta.fmtPct(ov.winRate), color: ov.winRate >= 50 ? theme.green : theme.red)
                 kpiCell(title: "近20 KDA", value: ov.evaluation.kdaText, color: theme.text1)
@@ -332,13 +325,9 @@ struct PlayerView: View {
                 .background(theme.blueBg).cornerRadius(6)
             }
 
-            HStack(spacing: 8) {
-                if boundAccount != nil {
-                    Button("更新手动天梯分") { showMmrSheet = true }
-                        .frame(maxWidth: .infinity).padding(.vertical, 7)
-                        .font(.system(size: 12, weight: .medium)).foregroundColor(theme.text2)
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border, lineWidth: 1))
-                } else {
+            // 已绑定的账号没有额外操作（天梯分是自动估算的，不再手动记录）
+            if boundAccount == nil {
+                HStack(spacing: 8) {
                     Button(isBlocked ? "已在黑名单" : "加入黑名单") {
                         if isBlocked { store.removeRelation(accountId: accountId, type: "BLACKLIST") }
                         else { relationSheetType = "BLACKLIST" }
@@ -537,6 +526,9 @@ struct PlayerView: View {
                 let pts = t.points
                 let last = pts[pts.count - 1]
                 let best = pts.max { ($0.mmr ?? $0.estimatedMmr) < ($1.mmr ?? $1.estimatedMmr) } ?? last
+                // 当前段位和天梯分以资料为准（和页面顶部一致），走势的最后一个点只是当天的估算
+                let currentRank = overview?.rankShort ?? last.rankShort
+                let currentMmr = MmrEstimator.text(overview?.displayMmr)
                 HStack {
                     Text(t.source == RankTrend.sourceHistory ? "段位变化历史" : "按对局平均段位估算")
                         .font(.system(size: 12)).foregroundColor(theme.text2)
@@ -545,14 +537,14 @@ struct PlayerView: View {
                 }
                 RankTrendChartView(points: pts, theme: theme)
                 HStack {
-                    kpiCell(title: "当前段位", value: last.rankShort, color: theme.blue)
-                    kpiCell(title: "参考分", value: String(last.mmr ?? last.estimatedMmr), color: theme.text1)
+                    kpiCell(title: "当前段位", value: currentRank, color: theme.blue)
+                    kpiCell(title: "天梯分", value: currentMmr, color: theme.text1)
                     kpiCell(title: "期间最高", value: best.rankShort, color: theme.green)
                 }
                 .padding(.vertical, 10)
                 .background(theme.fill1)
                 .cornerRadius(8)
-                Text("参考分按段位估算，不是天梯分数。" + (t.source == RankTrend.sourceMatches ? "每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）。" : ""))
+                Text("走势按段位估算，不是天梯分数。" + (t.source == RankTrend.sourceMatches ? "每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）。" : ""))
                     .font(.system(size: 11)).foregroundColor(theme.text3)
             } else if trendLoading {
                 HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 28)
@@ -680,7 +672,7 @@ struct PlayerView: View {
             let ov = try await client.loadPlayerOverview(
                 base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey,
                 accountId: accountId, mode: mode,
-                boundAccount: boundAccount, primaryId: primaryId,
+                primaryId: primaryId,
                 onRefreshed: { fresh in
                     Task { @MainActor in self.applyOverview(fresh, for: reqMode) }
                 },

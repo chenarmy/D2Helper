@@ -345,11 +345,11 @@ actor OpenDotaClient {
         return result
     }
 
-    func loadPlayerOverview(base: String, apiKey: String, accountId: String, mode: GameModeFilter, boundAccount: BoundAccount?, primaryId: String?, onRefreshed: ((PlayerOverview) -> Void)? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async throws -> PlayerOverview {
+    func loadPlayerOverview(base: String, apiKey: String, accountId: String, mode: GameModeFilter, primaryId: String?, onRefreshed: ((PlayerOverview) -> Void)? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async throws -> PlayerOverview {
         let scope = LoadScope(allowStale: onRefreshed != nil)
-        let result = try await fetchPlayerOverview(base: base, apiKey: apiKey, accountId: accountId, mode: mode, boundAccount: boundAccount, primaryId: primaryId, scope: scope)
+        let result = try await fetchPlayerOverview(base: base, apiKey: apiKey, accountId: accountId, mode: mode, primaryId: primaryId, scope: scope)
         finish(scope: scope, onRefreshed: onRefreshed, onStatus: onStatus) { scope in
-            try await self.fetchPlayerOverview(base: base, apiKey: apiKey, accountId: accountId, mode: mode, boundAccount: boundAccount, primaryId: primaryId, scope: scope)
+            try await self.fetchPlayerOverview(base: base, apiKey: apiKey, accountId: accountId, mode: mode, primaryId: primaryId, scope: scope)
         }
         return result
     }
@@ -464,19 +464,23 @@ actor OpenDotaClient {
             let wl = await wlAny as? [String: Any]
             let matches = (await matchesAny as? [[String: Any]]) ?? []
             let profileObj = prof?["profile"] as? [String: Any]
-            let rank = DotaMeta.decodeRankTier(intVal(prof?["rank_tier"]), leaderboardRank: intVal(prof?["leaderboard_rank"]))
+            let rankTier = intVal(prof?["rank_tier"])
+            let leaderboardRank = intVal(prof?["leaderboard_rank"])
+            let rank = DotaMeta.decodeRankTier(rankTier, leaderboardRank: leaderboardRank)
             let outcomes = matches.prefix(8).map { m -> Bool in
                 let slot = intVal(m["player_slot"]) ?? 0
                 let radWin = (m["radiant_win"] as? Bool) ?? false
                 return slot < 128 ? radWin : !radWin
             }
+            // 天梯分自动估算（见 MmrEstimator）：段位为准绳，这 8 场天梯对局的平均段位修正
+            let mmr = MmrEstimator.estimate(rankTier: rankTier, leaderboardRank: leaderboardRank, rankedAvgRanks: matches.prefix(8).map { intVal($0["average_rank"]) })
 
             result.append(BoundAccountCard(
                 account: acc,
                 personaName: (profileObj?["personaname"] as? String) ?? "玩家 \(acc.accountId)",
                 rankShort: rank.rankShort,
                 rankTag: rank.tag,
-                displayMmr: acc.manualMmr ?? rank.estimatedMmr,
+                displayMmr: mmr.mmr,
                 weekWin: intVal(wl?["win"]) ?? 0,
                 weekLose: intVal(wl?["lose"]) ?? 0,
                 recentOutcomes: outcomes
@@ -520,7 +524,7 @@ actor OpenDotaClient {
         }
     }
 
-    private func fetchPlayerOverview(base: String, apiKey: String, accountId: String, mode: GameModeFilter, boundAccount: BoundAccount?, primaryId: String?, scope: LoadScope?) async throws -> PlayerOverview {
+    private func fetchPlayerOverview(base: String, apiKey: String, accountId: String, mode: GameModeFilter, primaryId: String?, scope: LoadScope?) async throws -> PlayerOverview {
         let q = modeQuery(mode)
         // 账号不存在时 OpenDota 对资料和对局列表都返回 404：当作"查不到资料"交给页面区分展示，其他错误照常抛出。
         // 对局列表拉取失败不能当成"没有对局"（页面会把它当成真相），所以不用 try? 吞掉错误
@@ -528,6 +532,15 @@ actor OpenDotaClient {
         async let modeWlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/wl", query: q, scope: scope)
         async let allWlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/wl", scope: scope)
         async let matchesTask: FetchResult<[[String: Any]]> = fetchMatchSummaries(base: base, apiKey: apiKey, accountId: accountId, query: q.merging(["limit": "20"], uniquingKeysWith: { _, b in b }), scope: scope)
+        // 天梯分的自动估算要用天梯对局（见 MmrEstimator）：天梯页签直接用页面的对局列表，
+        // 其他模式另外取最近 20 场天梯对局（和天梯页签是同一个请求，有缓存）；失败就只按段位估算。
+        // async let 只捕获不可变的值
+        let rankedQuery = modeQuery(.ranked).merging(["limit": "20"], uniquingKeysWith: { _, b in b })
+        let isRanked = mode == .ranked
+        async let rankedAny: Any? = {
+            if isRanked { return nil }
+            return try? await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/matches", query: rankedQuery, scope: scope)
+        }()
         async let peerAny: Any? = {
             if let pid = primaryId, !pid.isEmpty, pid != accountId {
                 return try? await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(pid)/wl", query: ["included_account_id": accountId], scope: scope)
@@ -543,7 +556,9 @@ actor OpenDotaClient {
         case .failed(let error): throw error
         }
         let profileObj = prof["profile"] as? [String: Any]
-        let rank = DotaMeta.decodeRankTier(intVal(prof["rank_tier"]), leaderboardRank: intVal(prof["leaderboard_rank"]))
+        let rankTier = intVal(prof["rank_tier"])
+        let leaderboardRank = intVal(prof["leaderboard_rank"])
+        let rank = DotaMeta.decodeRankTier(rankTier, leaderboardRank: leaderboardRank)
 
         let mWl = await modeWlAny as? [String: Any]
         let aWl = await allWlAny as? [String: Any]
@@ -562,6 +577,15 @@ actor OpenDotaClient {
         }
         let matches = rawMatches.compactMap { parseMatchSummary($0) }
         let eval = DotaMeta.evaluateRecent(matches)
+
+        // 天梯分自动估算（见 MmrEstimator）：段位为准绳，最近天梯对局的平均段位修正
+        let rankedExtra = (await rankedAny as? [[String: Any]]) ?? []
+        let rankedRaw = isRanked ? rawMatches : rankedExtra
+        let mmr = MmrEstimator.estimate(
+            rankTier: rankTier,
+            leaderboardRank: leaderboardRank,
+            rankedAvgRanks: rankedRaw.map { intVal($0["average_rank"]) }
+        )
 
         let hasProfile = int64Val(profileObj?["account_id"]) != nil
         let isPublic = hasProfile && (allTotal > 0 || !matches.isEmpty)
@@ -583,8 +607,8 @@ actor OpenDotaClient {
             rankName: rank.rankName,
             rankShort: rank.rankShort,
             rankTag: rank.tag,
-            displayMmr: boundAccount?.manualMmr ?? rank.estimatedMmr,
-            manualMmr: boundAccount?.manualMmr,
+            // 天梯分是自动估算的（段位 + 最近天梯对局），页面上显示为 ≈ 数值
+            displayMmr: mmr.mmr,
             totalMatches: modeTotal,
             wins: modeWin,
             winRate: modeWr,

@@ -239,7 +239,7 @@ struct MineView: View {
                                                     Text("ID \(acc.accountId)").font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
                                                     ArcoTagView(text: acc.alias, tone: acc.isPrimary ? "blue" : "gray", theme: theme)
                                                 }
-                                                Text(acc.manualMmr.map { "手动天梯分 \($0)" } ?? "点击查看详情").font(.system(size: 11)).foregroundColor(theme.text3)
+                                                Text("点击查看详情").font(.system(size: 11)).foregroundColor(theme.text3)
                                             }
                                         }
                                     }
@@ -562,37 +562,6 @@ struct AddRelationSheet: View {
                             dismiss()
                         } else {
                             err = "请输入有效的数字 ID"
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-struct EditMmrSheet: View {
-    @Environment(\.dismiss) var dismiss
-    let initialMmr: Int?
-    let onSave: (Int) -> Void
-
-    @State private var text = ""
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("输入当前天梯分（如 5325）", text: $text)
-                    .keyboardType(.numberPad)
-            }
-            .navigationTitle("手动记录天梯分")
-            .navigationBarTitleDisplayMode(.inline)
-            .onAppear { text = initialMmr.map(String.init) ?? "" }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        if let val = Int(text.trimmingCharacters(in: .whitespaces)) {
-                            onSave(val)
-                            dismiss()
                         }
                     }
                 }

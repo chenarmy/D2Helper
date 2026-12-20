@@ -211,8 +211,8 @@ struct PlayerOverview {
     let rankName: String
     let rankShort: String
     let rankTag: String
+    /// 天梯分的自动估算值（段位 + 最近天梯对局，见 MmrEstimator）；未定级时为 nil
     let displayMmr: Int?
-    let manualMmr: Int?
     let totalMatches: Int
     let wins: Int
     let winRate: Double

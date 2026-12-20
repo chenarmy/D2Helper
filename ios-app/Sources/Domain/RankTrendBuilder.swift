@@ -22,11 +22,11 @@ struct RankTrend {
 }
 
 /**
- * 段位 / 参考分走势的两种来源（按可靠程度）：
+ * 段位 / 天梯分走势的两种来源（按可靠程度）：
  *
  * 1. `/players/{id}/ratings`：段位变化历史，只有部分玩家有；
  * 2. 天梯对局列表里的 `average_rank`（对局平均段位）。匹配按分数排队，平均段位接近玩家当时的段位；
- *    同一天的多场取平均，时间记当天最早的一场。
+ *    同一天的多场取平均（保留小数：一天里打了多场时，平均值能反映出在这颗星里的位置），时间记当天最早的一场。
  *
  * 注意：对局详情里玩家的 `rank_tier` 是"当前"段位而不是当时的快照，不能用来还原历史。
  */
@@ -54,10 +54,12 @@ enum RankTrendBuilder {
         return f
     }()
 
-    private static func point(_ rankTier: Int, _ time: Int64) -> RankTrendPoint? {
-        guard rankTier >= 10, time > 0 else { return nil }
+    /// tierNumber 可以带小数（对局平均段位）：rankTier 取整，estimatedMmr 按小数部分在星内取位置（见 MmrEstimator.mmrOfTier）
+    private static func point(_ tierNumber: Double, _ time: Int64) -> RankTrendPoint? {
+        guard tierNumber.isFinite, tierNumber >= 10, tierNumber < 100, time > 0 else { return nil }
+        let rankTier = Int(tierNumber.rounded())
         let rank = DotaMeta.decodeRankTier(rankTier)
-        return RankTrendPoint(time: time, rankTier: rankTier, rankShort: rank.rankShort, estimatedMmr: rank.estimatedMmr ?? 0, mmr: nil)
+        return RankTrendPoint(time: time, rankTier: rankTier, rankShort: rank.rankShort, estimatedMmr: MmrEstimator.mmrOfTier(tierNumber) ?? 0, mmr: nil)
     }
 
     private static func intVal(_ any: Any?) -> Int? {
@@ -72,7 +74,7 @@ enum RankTrendBuilder {
         guard let ratings = ratings else { return [] }
         return ratings.compactMap { o -> RankTrendPoint? in
             guard let time = parseTime(o["time"]),
-                  var p = point(intVal(o["rank_tier"]) ?? 0, time) else { return nil }
+                  var p = point(Double(intVal(o["rank_tier"]) ?? 0), time) else { return nil }
             let real = intVal(o["solo_competitive_rank"]) ?? intVal(o["competitive_rank"]) ?? 0
             if real > 0 { p = RankTrendPoint(time: p.time, rankTier: p.rankTier, rankShort: p.rankShort, estimatedMmr: p.estimatedMmr, mmr: real) }
             return p
@@ -105,8 +107,7 @@ enum RankTrendBuilder {
             }
         }
         return byDay.values.compactMap { agg -> RankTrendPoint? in
-            let mean = Int((Double(agg.sum) / Double(agg.count)).rounded())
-            return point(mean, agg.earliest)
+            point(Double(agg.sum) / Double(agg.count), agg.earliest)
         }
         .sorted { $0.time < $1.time }
     }

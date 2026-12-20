@@ -31,7 +31,7 @@ actor AiClient {
             let t = c.weekWin + c.weekLose
             let wr = DotaMeta.fmtPct(DotaMeta.calcPct(c.weekWin, t))
             let seq = c.recentOutcomes.map { $0 ? "胜" : "负" }.joined()
-            return "- \(c.personaName)(\(c.account.alias), \(c.rankShort), 参考分 \(c.displayMmr.map(String.init) ?? "--")): 本周 \(c.weekWin)胜\(c.weekLose)负 (胜率 \(wr)), 近期: \(seq)"
+            return "- \(c.personaName)(\(c.account.alias), \(c.rankShort), 估算天梯分约 \(c.displayMmr.map(String.init) ?? "--")): 本周 \(c.weekWin)胜\(c.weekLose)负 (胜率 \(wr)), 近期: \(seq)"
         }.joined(separator: "\n")
 
         return try await chat(
@@ -54,7 +54,7 @@ actor AiClient {
 
         let prompt = """
         玩家：\(ov.personaName)（ID \(ov.accountId)）
-        段位：\(ov.rankName)，参考/天梯分：\(ov.displayMmr.map(String.init) ?? "未知")
+        段位：\(ov.rankName)，估算天梯分约：\(ov.displayMmr.map(String.init) ?? "未知")
         当前筛选模式：\(modeLabel)，总场次 \(ov.totalMatches)，总胜率 \(DotaMeta.fmtPct(ov.winRate))
         近20场：\(ov.evaluation.wins)胜 \(ov.evaluation.losses)负，均KDA \(ov.evaluation.kdaText)，系统评分 \(DotaMeta.fmt1(ov.evaluation.rating))/5.0
         六维能力：\(radarStr)

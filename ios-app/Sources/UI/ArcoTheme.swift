@@ -559,10 +559,17 @@ struct RankTrendChartView: View {
                 ctx.fill(Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)), with: .color(i == last ? theme.blue : theme.text1))
             }
 
-            // 首尾日期与末点数值
+            // 首尾日期与末点数值；首尾不在同一年时带上年份（跨年时只写"12/7 → 11/27"看不出时间跨度）
+            let crossYear: Bool = {
+                guard let firstDate = points.first.map({ Date(timeIntervalSince1970: TimeInterval($0.time)) }),
+                      let lastDate = points.last.map({ Date(timeIntervalSince1970: TimeInterval($0.time)) }) else { return false }
+                return Calendar.current.component(.year, from: firstDate) != Calendar.current.component(.year, from: lastDate)
+            }()
             func dayText(_ sec: Int64) -> String {
-                let comps = Calendar.current.dateComponents([.month, .day], from: Date(timeIntervalSince1970: TimeInterval(sec)))
-                return "\(comps.month ?? 0)/\(comps.day ?? 0)"
+                let date = Date(timeIntervalSince1970: TimeInterval(sec))
+                let comps = Calendar.current.dateComponents([.month, .day], from: date)
+                let year = crossYear ? String(Calendar.current.component(.year, from: date) % 100) + "/" : ""
+                return "\(year)\(comps.month ?? 0)/\(comps.day ?? 0)"
             }
             let firstLabel = Text(dayText(points[0].time)).font(.system(size: 10)).foregroundColor(theme.text3)
             ctx.draw(firstLabel, at: CGPoint(x: padL - 30, y: h - padB + 10), anchor: .leading)
