@@ -500,7 +500,8 @@ struct RankTrendChartView: View {
                 line.addLine(to: CGPoint(x: w - padR, y: yy))
                 ctx.stroke(line, with: .color(theme.border), lineWidth: 1)
                 let label = Text(String(Int(v.rounded()))).font(.system(size: 10)).foregroundColor(theme.text3)
-                ctx.draw(label, in: CGRect(x: 0, y: yy - 7, width: padL - 6, height: 14), anchor: .trailing)
+                // draw(_:in:) 没有对齐参数；用 draw(_:at:anchor:) 让刻度右对齐到坐标轴
+                ctx.draw(label, at: CGPoint(x: padL - 6, y: yy), anchor: .trailing)
             }
 
             // 折线：逐段上色
