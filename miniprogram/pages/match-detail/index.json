@@ -1,3 +1,5 @@
 {
-  "navigationBarTitleText": "对局战报"
+  "navigationBarTitleText": "对局战报",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark"
 }

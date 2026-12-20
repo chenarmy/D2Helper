@@ -58,3 +58,55 @@
   height: 100%;
   background: var(--arcoblue-6);
 }
+
+/* 中立物品（橙色边）/ 背包道具（虚线边）：与身上的 6 格装备区分 */
+.it-icon.neutral { border: 2rpx solid var(--orange-6); }
+.it-icon.backpack { border: 2rpx dashed var(--border-3); }
+
+/* 同英雄玩家里的数据百分位 */
+.bench-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8rpx;
+  margin-top: 8rpx;
+  font-size: 20rpx;
+  color: var(--text-3);
+}
+.bench-top { color: var(--arcoblue-6); font-weight: 600; }
+.bench-dot { color: var(--text-3); }
+
+/* BP 阵容 */
+.draft-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  padding: 6rpx 0;
+}
+.draft-side {
+  flex-shrink: 0;
+  width: 56rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 52rpx;
+}
+.draft-heroes { display: flex; flex-wrap: wrap; gap: 8rpx; min-width: 0; }
+.draft-hero { position: relative; }
+.draft-hero .hero-tile { width: 68rpx; height: 52rpx; }
+.draft-hero.ban .hero-tile { background: var(--fill-3) !important; color: var(--text-3); }
+.draft-hero.ban::after {
+  content: "✕";
+  position: absolute;
+  top: -8rpx;
+  right: -8rpx;
+  width: 26rpx;
+  height: 26rpx;
+  border-radius: 50%;
+  background: var(--red-6);
+  color: #FFFFFF;
+  font-size: 18rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

@@ -1,9 +1,39 @@
 <view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view wx:if="{{staleAt}}" class="stale-banner">
+    <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+
   <view wx:if="{{loading && !overview}}" class="a-card empty-box">正在从 OpenDota 获取实时数据...</view>
 
+  <view wx:elif="{{error && !overview}}" class="a-card">
+    <view class="empty-box" style="line-height:1.7;">{{error}}</view>
+    <view class="a-btn a-btn-primary" bindtap="onRetry">重试</view>
+  </view>
+
   <block wx:elif="{{overview}}">
-    <!-- Unexposed Private Data State -->
-    <view wx:if="{{!overview.isPublic}}" class="a-card">
+    <!-- 账号不存在：OpenDota 查不到这个 ID，和"没开公开比赛数据"是两回事 -->
+    <view wx:if="{{!overview.hasProfile}}" class="a-card">
+      <view class="row-center">
+        <view class="a-avatar">
+          <text>未找到</text>
+        </view>
+        <view>
+          <view style="font-size:30rpx;font-weight:700;">未找到该账号</view>
+          <view class="text-sub">ID: {{overview.accountId}}</view>
+        </view>
+      </view>
+      <view class="empty-box" style="line-height:1.7;text-align:left;">
+        OpenDota 没有这个账号的资料。可能是 ID 不对（支持 32 位游戏 ID 或 17 位 Steam64 ID），也可能是 OpenDota 还没收录——点「尝试刷新」让它去 Steam 查一次，稍后再看。
+      </view>
+      <view class="row-center" style="gap:16rpx;">
+        <view class="a-btn a-btn-primary" style="flex:1;" bindtap="onRefreshTap">↻ 尝试刷新</view>
+        <navigator class="a-btn a-btn-secondary" style="flex:1;" url="/pages/home/index" open-type="switchTab">返回首页</navigator>
+      </view>
+    </view>
+
+    <!-- OpenDota 没有对局记录 -->
+    <view wx:elif="{{!overview.isPublic}}" class="a-card">
       <view class="row-between">
         <view class="row-center">
           <view class="a-avatar">
@@ -15,20 +45,20 @@
             <view class="text-sub">ID: {{overview.accountId}}</view>
           </view>
         </view>
-        <text class="a-tag a-tag-orange">未公开数据</text>
+        <text class="a-tag a-tag-orange">暂无对局数据</text>
       </view>
       <view class="empty-box" style="line-height:1.7;">
-        该玩家暂未在 Dota 2「设置 → 社交」中开启公开比赛数据。
+        两种可能：对方没有在 Dota 2「设置 → 社交」里开启「公开比赛数据」；或者 OpenDota 还没去 Steam 同步过这个账号。点下方刷新会让 OpenDota 立即同步一次，通常几十秒后就有数据。
       </view>
       <view class="row-center" style="gap:16rpx;">
-        <view class="a-btn a-btn-primary" style="flex:1;" bindtap="onRefresh">↻ 尝试刷新</view>
+        <view class="a-btn a-btn-primary" style="flex:1;" bindtap="onRefreshTap">↻ 尝试刷新</view>
         <view class="a-btn a-btn-secondary" style="flex:1;" bindtap="onToggleFriend">
           {{overview.relation.friend ? '移出好友' : '加为好友'}}
         </view>
       </view>
     </view>
 
-    <!-- Public Player Profile -->
+    <!-- 正常展示 -->
     <block wx:else>
       <view class="a-card">
         <view class="row-between" style="margin-bottom:20rpx;">
@@ -46,9 +76,12 @@
             </view>
           </view>
 
-          <view wx:if="{{overview.relation.isBound}}" class="a-btn a-btn-secondary" bindtap="onRefresh">↻ 刷新</view>
-          <view wx:else class="a-btn {{overview.relation.friend ? 'a-btn-blue-soft' : 'a-btn-primary'}}" bindtap="onToggleFriend">
-            {{overview.relation.friend ? '✓ 好友' : '＋ 好友'}}
+          <view wx:if="{{overview.relation.isBound}}" class="a-btn a-btn-secondary" bindtap="onRefreshTap">↻ 刷新</view>
+          <view wx:else class="row-center" style="gap:10rpx;flex-shrink:0;">
+            <view class="a-btn a-btn-outline" style="padding:10rpx 16rpx;" bindtap="onRefreshTap">↻</view>
+            <view class="a-btn {{overview.relation.friend ? 'a-btn-blue-soft' : 'a-btn-primary'}}" bindtap="onToggleFriend">
+              {{overview.relation.friend ? '✓ 好友' : '＋ 好友'}}
+            </view>
           </view>
         </view>
 
@@ -124,19 +157,50 @@
         </view>
       </view>
 
-      <!-- Arco Sub-Tabs: Matches / Radar / Heroes / Peers -->
+      <!-- Arco Sub-Tabs: Matches / Radar / Heroes / Trend / Peers -->
       <view class="a-card">
-        <view class="a-tabs">
+        <view class="a-tabs five">
           <view class="a-tab {{subTab === 'matches' ? 'active' : ''}}" data-tab="matches" bindtap="onSubTabTap">最近对局</view>
           <view class="a-tab {{subTab === 'radar' ? 'active' : ''}}" data-tab="radar" bindtap="onSubTabTap">能力模型</view>
           <view class="a-tab {{subTab === 'heroes' ? 'active' : ''}}" data-tab="heroes" bindtap="onSubTabTap">擅长英雄</view>
+          <view class="a-tab {{subTab === 'trend' ? 'active' : ''}}" data-tab="trend" bindtap="onSubTabTap">段位走势</view>
           <view class="a-tab {{subTab === 'peers' ? 'active' : ''}}" data-tab="peers" bindtap="onSubTabTap">开黑战友</view>
         </view>
 
         <!-- Tab 1: Matches -->
         <block wx:if="{{subTab === 'matches'}}">
+          <view class="filter-bar">
+            <view class="a-tag {{filters.hero ? 'a-tag-blue' : 'a-tag-gray'}} filter-chip" bindtap="onHeroFilterTap">
+              {{filters.hero ? '英雄：' + heroFilterLabel : '按英雄筛选'}}
+            </view>
+            <view class="a-tag {{filters.days ? 'a-tag-blue' : 'a-tag-gray'}} filter-chip" bindtap="onDaysFilterTap">
+              {{filters.days ? '近 ' + filters.days + ' 天' : '时间范围'}}
+            </view>
+            <view class="a-tag {{filters.party ? 'a-tag-blue' : 'a-tag-gray'}} filter-chip" bindtap="onPartyFilterTap">
+              {{filters.party ? filters.party + ' 人开黑' : '开黑人数'}}
+            </view>
+            <text wx:if="{{filtersActive}}" class="a-link" bindtap="onClearFilters">清除筛选</text>
+          </view>
+
+          <view wx:if="{{showHeroPicker}}" class="hero-picker">
+            <view class="hero-pick {{filters.hero === 0 ? 'active' : ''}}" data-hero="{{0}}" bindtap="onHeroPicked">
+              <view class="hero-tile" style="background:var(--fill-3);">全</view>
+              <text>全部英雄</text>
+            </view>
+            <view
+              class="hero-pick {{filters.hero === item.heroId ? 'active' : ''}}"
+              wx:for="{{heroList}}"
+              wx:key="heroId"
+              data-hero="{{item.heroId}}"
+              bindtap="onHeroPicked"
+            >
+              <view class="hero-tile" style="background:{{item.bg}}">{{item.short}}</view>
+              <text>{{item.name}}</text>
+            </view>
+          </view>
+
           <view
-            wx:for="{{overview.matches}}"
+            wx:for="{{displayMatches}}"
             wx:key="matchId"
             class="m-row {{item.win ? 'win' : 'loss'}}"
             data-id="{{item.matchId}}"
@@ -149,7 +213,7 @@
                   <text style="font-weight:600;">{{item.heroName}}</text>
                   <text class="a-tag {{item.win ? 'a-tag-green' : 'a-tag-red'}}">{{item.win ? '胜' : '负'}}</text>
                 </view>
-                <view class="text-sub">{{item.ago}} · {{item.party}} · {{item.avgRankShort}}</view>
+                <view class="text-sub">{{item.when}} · {{item.party}} · {{item.avgRankShort}}</view>
               </view>
             </view>
             <view style="text-align:right;">
@@ -157,7 +221,12 @@
               <view class="text-sub">KDA {{item.kda}} · {{item.duration}}</view>
             </view>
           </view>
-          <view wx:if="{{overview.matches.length === 0}}" class="empty-box">该模式下暂无近期对局</view>
+          <view wx:if="{{displayMatches.length === 0 && !listLoading}}" class="empty-box">
+            {{filtersActive ? '该筛选条件下没有对局' : '该模式下暂无近期对局'}}
+          </view>
+          <view wx:if="{{listLoading}}" class="empty-box">加载中...</view>
+          <view wx:elif="{{displayMatches.length && hasMore}}" class="empty-box">上拉加载更多对局</view>
+          <view wx:elif="{{displayMatches.length}}" class="empty-box">已经到底了</view>
         </block>
 
         <!-- Tab 2: Six-Axis Radar -->
@@ -201,7 +270,43 @@
           </block>
         </block>
 
-        <!-- Tab 4: Peers -->
+        <!-- Tab 4: Rank Trend -->
+        <block wx:elif="{{subTab === 'trend'}}">
+          <view wx:if="{{trendLoading && !trend}}" class="empty-box">获取段位走势...</view>
+          <block wx:elif="{{!trend || trend.points.length < 2}}">
+            <view class="empty-box" style="line-height:1.7;">
+              暂无可用的段位走势数据。OpenDota 只为部分玩家保留段位历史，近期也没有足够的天梯对局用来估算。
+            </view>
+          </block>
+          <block wx:else>
+            <view class="row-between" style="margin-bottom:8rpx;">
+              <text class="text-sub">{{trend.source === 'history' ? '段位变化历史' : '按对局平均段位估算'}}</text>
+              <text class="a-tag a-tag-gray">{{trend.points.length}} 个记录点</text>
+            </view>
+            <view style="display:flex;justify-content:center;">
+              <canvas type="2d" id="trendCanvas" style="width:300px;height:200px;"></canvas>
+            </view>
+            <view class="stat-grid-4" style="grid-template-columns:repeat(3,1fr);margin-top:16rpx;">
+              <view>
+                <view class="stat-lbl">当前段位</view>
+                <view class="stat-val blue-text">{{trend.last.rankShort}}</view>
+              </view>
+              <view>
+                <view class="stat-lbl">参考分</view>
+                <view class="stat-val">{{trend.last.mmr || trend.last.estimatedMmr || '--'}}</view>
+              </view>
+              <view>
+                <view class="stat-lbl">期间最高</view>
+                <view class="stat-val win-text">{{trend.best.rankShort}}</view>
+              </view>
+            </view>
+            <view class="text-sub" style="margin-top:8rpx;line-height:1.6;">
+              参考分按段位估算，不是天梯分数{{trend.source === 'matches' ? '；每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）' : ''}}。
+            </view>
+          </block>
+        </block>
+
+        <!-- Tab 5: Peers -->
         <block wx:else>
           <view wx:if="{{peersLoading}}" class="empty-box">加载开黑战友...</view>
           <block wx:else>

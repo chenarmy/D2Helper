@@ -144,6 +144,79 @@ export function computeRecentEvaluation(matches = []) {
   };
 }
 
+const BENCHMARK_KEYS = ['gold_per_min', 'xp_per_min', 'kills_per_min', 'assists_per_min', 'last_hits_per_min', 'hero_damage_per_min', 'tower_damage_per_min'];
+
+/** OpenDota 的 benchmarks（同英雄玩家里该数据的百分位，0~1）→ { 指标: 百分位整数 } */
+function pickBenchmarks(benchmarks) {
+  const out = {};
+  if (!benchmarks || typeof benchmarks !== 'object') return out;
+  for (const key of BENCHMARK_KEYS) {
+    const pct = Number(benchmarks[key]?.pct);
+    if (Number.isFinite(pct)) out[key] = Math.round(pct * 100);
+  }
+  return out;
+}
+
+/** 对局是否刚结束不久（OpenDota 可能在几分钟后才补齐部分字段） */
+export function isRecentMatch(raw) {
+  const startSec = Number(raw?.start_time) || 0;
+  const durationSec = Number(raw?.duration) || 0;
+  return startSec + durationSec > Date.now() / 1000 - 15 * 60;
+}
+
+// ---- 段位 / 参考分走势 ----
+// OpenDota 不提供真实天梯分，只有下面两种来源；每个点：{ time, rankTier, rankShort, estimatedMmr[, mmr] }
+
+function makeRankPoint(rankTier, timeSec) {
+  if (!Number.isFinite(rankTier) || rankTier < 10 || !timeSec) return null;
+  const rank = decodeRankTier(rankTier);
+  return { time: timeSec, rankTier, rankShort: rank.rankShort, estimatedMmr: rank.estimatedMmr };
+}
+
+/** 来源 1：/players/{id}/ratings 的段位变化历史（只有部分玩家有）。老数据里带真实天梯分时一并保留 */
+export function rankPointsFromRatings(history) {
+  return (Array.isArray(history) ? history : [])
+    .map((h) => {
+      const timeSec = Math.round(new Date(h?.time || 0).getTime() / 1000);
+      const point = makeRankPoint(Number(h?.rank_tier), timeSec);
+      if (!point) return null;
+      const real = Number(h.solo_competitive_rank) || Number(h.competitive_rank) || 0;
+      return real > 0 ? { ...point, mmr: real } : point;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.time - b.time);
+}
+
+/**
+ * 来源 2：天梯对局列表里的 average_rank（对局平均段位）。匹配按分数排队，平均段位接近玩家当时的段位。
+ * 同一天的多场取平均，时间记当天最早的一场。
+ * 注意：对局详情里玩家的 rank_tier 是"当前"段位而不是当时的快照，不能用来还原历史。
+ */
+export function rankPointsFromMatches(recent) {
+  const byDay = new Map();
+  for (const m of (Array.isArray(recent) ? recent : [])) {
+    const tier = Number(m?.average_rank) || 0;
+    const timeSec = Number(m?.start_time) || 0;
+    if (tier < 10 || !timeSec) continue;
+    const day = Math.floor(timeSec / 86400);
+    const cur = byDay.get(day);
+    byDay.set(day, cur ? { sum: cur.sum + tier, n: cur.n + 1, time: Math.min(cur.time, timeSec) } : { sum: tier, n: 1, time: timeSec });
+  }
+  return [...byDay.values()]
+    .map((d) => makeRankPoint(Math.round(d.sum / d.n), d.time))
+    .filter(Boolean)
+    .sort((a, b) => a.time - b.time);
+}
+
+/** 组合两种来源：至少 2 个点才画得出来；返回 { source, points } */
+export function buildRankTrend(history, recentMatches) {
+  const fromRatings = rankPointsFromRatings(history);
+  if (fromRatings.length >= 2) return { source: 'history', points: fromRatings };
+  const fromMatches = rankPointsFromMatches(recentMatches);
+  if (fromMatches.length >= 2) return { source: 'matches', points: fromMatches };
+  return { source: 'none', points: [] };
+}
+
 export function formatMatchDetail(raw, catalog = null) {
   const players = Array.isArray(raw.players) ? raw.players : [];
   const radiantWin = Boolean(raw.radiant_win);
@@ -156,20 +229,30 @@ export function formatMatchDetail(raw, catalog = null) {
     if (p.aghanims_scepter) itemIds.push(108);
     if (p.aghanims_shard) itemIds.push(609);
     const rawItems = itemIds.map((id) => getItemMeta(id, catalog)).filter(Boolean);
+    const backpack = [p.backpack_0, p.backpack_1, p.backpack_2].map(Number).filter((id) => id > 0).map((id) => getItemMeta(id, catalog)).filter(Boolean);
+    const neutralItem = Number(p.item_neutral) > 0 ? getItemMeta(Number(p.item_neutral), catalog) : null;
 
     const damageTaken = p.damage_taken && typeof p.damage_taken === 'object'
       ? Object.values(p.damage_taken).reduce((s, v) => s + (Number(v) || 0), 0)
       : null;
 
     const accountId = p.account_id ? String(p.account_id) : null;
+    const rank = decodeRankTier(p.rank_tier, p.leaderboard_rank);
     return {
       slot,
       tfp: typeof p.teamfight_participation === 'number' ? p.teamfight_participation * 100 : null,
       detail: {
+        // 在队伍里的位置（0~4 天辉 / 128~132 夜魇）：匿名玩家没有 accountId，列表可以用它作 key
+        slot,
         accountId,
         isPublic: Boolean(accountId),
         name: p.personaname || (accountId ? `玩家 ${accountId}` : '匿名玩家'),
-        rankShort: decodeRankTier(p.rank_tier).rankShort,
+        rankTier: p.rank_tier ?? null,
+        rankShort: p.rank_tier ? rank.rankShort : '',
+        estimatedMmr: p.rank_tier ? rank.estimatedMmr : null,
+        // 这名玩家所在开黑组的人数（1 = 单排）。注意 party_id = 0 是合法的组号，不能拿它判断是否开黑
+        partySize: Math.max(1, Number(p.party_size) || 1),
+        partyId: Number(p.party_id) || 0,
         heroId: hero.heroId,
         heroName: hero.name,
         heroShort: hero.short,
@@ -195,7 +278,10 @@ export function formatMatchDetail(raw, catalog = null) {
         dmgSharePct: 0,
         badges: [],
         itemIds,
-        items: rawItems
+        items: rawItems,
+        neutralItem,
+        backpack,
+        benchmarks: pickBenchmarks(p.benchmarks)
       }
     };
   });
@@ -241,7 +327,25 @@ export function formatMatchDetail(raw, catalog = null) {
   const dire = direRaw.map(x => x.detail);
   const lobbyLabel = raw.lobby_type === 7 ? '天梯匹配' : (raw.game_mode === 23 ? '加速模式' : '普通对局');
 
+  // BP：OpenDota 的 picks_bans 按顺序给出选人和禁用（team 0 = 天辉，1 = 夜魇）
+  const draft = (Array.isArray(raw.picks_bans) ? raw.picks_bans : []).map((entry, index) => {
+    const hero = getHeroMeta(entry.hero_id);
+    return {
+      isPick: Boolean(entry.is_pick),
+      team: Number(entry.team) === 1 ? 'dire' : 'radiant',
+      order: Number(entry.order) || index,
+      heroId: hero.heroId,
+      heroName: hero.name,
+      heroShort: hero.short,
+      heroBg: hero.bg,
+      heroIconUrl: hero.iconUrl,
+      heroFallbackUrl: hero.fallbackIconUrl
+    };
+  });
+
   return {
+    // 数据格式版本：缓存里比它旧的对局缺少后面加入的字段，会在后台重新拉取一次
+    schema: 2,
     matchId: String(raw.match_id),
     radiantWin,
     radiantScore,
@@ -258,7 +362,8 @@ export function formatMatchDetail(raw, catalog = null) {
     radiantTowerDamage: radiant.reduce((s, p) => s + p.towerDamage, 0),
     direTowerDamage: dire.reduce((s, p) => s + p.towerDamage, 0),
     radiant,
-    dire
+    dire,
+    draft
   };
 }
 

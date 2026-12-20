@@ -6,7 +6,9 @@ import fastifyStatic from '@fastify/static';
 
 import {
   decodeRankTier,
+  formatRelativeTime,
   getHeroMeta,
+  HERO_CN_MAP,
   MODE_QUERY_MAP,
   normalizeAccountId,
   RANK_TABLE
@@ -21,16 +23,19 @@ import {
   fetchPlayerMatches,
   fetchPlayerPeers,
   fetchPlayerProfile,
+  fetchPlayerRatings,
   fetchPlayerTotals,
   fetchPlayerWL,
   odPost,
   searchOpenDotaPlayers
 } from './services/opendota.js';
 import {
+  buildRankTrend,
   computeRadarFromTotals,
   computeRecentEvaluation,
   formatMatchDetail,
   formatMatchSummary,
+  isRecentMatch,
   upgradeLegacyItems
 } from './services/analytics.js';
 import { parseItemCatalog } from './constants/itemTable.js';
@@ -307,11 +312,20 @@ app.get('/api/players/:accountId/overview', cacheAware(async (req, reply) => {
 
   const needPeerCheck = primaryAcc && primaryAcc.accountId !== accountId;
 
+  // OpenDota 对不存在的账号返回 404：当作"查不到资料"（hasProfile=false）交给前端区分展示，其他错误照常抛出
+  const fetchProfileOrNotFound = () => fetchPlayerProfile(accountId).catch((err) => {
+    if (err.statusCode === 404) return null;
+    throw err;
+  });
+
   const [profile, modeWl, allWl, matchesRaw, peerWl] = await Promise.all([
-    fetchPlayerProfile(accountId),
+    fetchProfileOrNotFound(),
     safe(fetchPlayerWL(accountId, modeCfg.params), { win: 0, lose: 0 }),
     safe(fetchPlayerWL(accountId, {}), { win: 0, lose: 0 }),
-    safe(fetchPlayerMatches(accountId, { ...modeCfg.params, limit: 20 }), []),
+    // 对局列表拉取失败不能当成"没有对局"（客户端会把它当成真相缓存下来）：报错，让客户端继续用本地缓存
+    fetchPlayerMatches(accountId, { ...modeCfg.params, limit: 20 }).catch((err) => {
+      throw Object.assign(new Error(err.message || '对局列表获取失败，请稍后再试'), { statusCode: err.statusCode === 429 ? 429 : 502 });
+    }),
     needPeerCheck
       ? safe(fetchPlayerWL(primaryAcc.accountId, { included_account_id: accountId }), null)
       : Promise.resolve(null)
@@ -473,19 +487,45 @@ app.get('/api/players/:accountId/peers', cacheAware(async (req, reply) => {
 }));
 
 // ---- Player Refresh ----
+// 让 OpenDota 重新扫描该玩家的对局，并清掉本地缓存。各端回到前台时会自动调用（每 10 分钟一次），
+// 所以同一个账号 2 分钟内只向 OpenDota 提交一次；期间再点刷新直接用本地缓存里最多 2 分钟前的数据。
+const PLAYER_REFRESH_MIN_INTERVAL_MS = 2 * 60 * 1000;
+const playerRefreshedAt = new Map();
+
 app.post('/api/players/:accountId/refresh', async (req, reply) => {
   const accountId = normalizeAccountId(req.params.accountId);
   if (!accountId) return reply.code(400).send({ error: '无效的玩家 ID' });
-  await safe(odPost(`/players/${accountId}/refresh`), null);
-  clearPlayerCache(accountId);
-  return { ok: true, message: '已向 OpenDota 提交刷新请求并清理本地缓存' };
+
+  const now = Date.now();
+  const last = playerRefreshedAt.get(accountId) || 0;
+  const skipped = now - last < PLAYER_REFRESH_MIN_INTERVAL_MS;
+  if (!skipped) {
+    if (playerRefreshedAt.size > 2000) {
+      for (const [id, at] of playerRefreshedAt) {
+        if (now - at > 3600_000) playerRefreshedAt.delete(id);
+      }
+    }
+    playerRefreshedAt.set(accountId, now);
+    await safe(odPost(`/players/${accountId}/refresh`), null);
+    clearPlayerCache(accountId);
+  }
+  return {
+    ok: true,
+    skipped,
+    message: skipped ? '刚刚刷新过，已是最新数据' : '已向 OpenDota 提交刷新请求并清理本地缓存'
+  };
 });
 
 // ---- Match Detail (10-Player Drill-Down, Persistent SQLite Cached) ----
-// 刚结束的对局 OpenDota 可能还没解析完（缺承伤/团战数据）：三天内未解析的，命中缓存时后台补拉一次
-const UNPARSED_REFETCH_WINDOW_MS = 3 * 24 * 3600 * 1000;
-const UNPARSED_REFETCH_INTERVAL_MS = 30_000;
-const matchRefetching = new Map();
+// 对局结果不会变，缓存长期有效。命中缓存时有三种情况会在后台补拉一次（同一对局 30 秒内只补一次）：
+//   1) 客户端下拉刷新（?force=1）；
+//   2) 刚结束不久的对局：OpenDota 可能在几分钟后才补齐部分字段；
+//   3) 升级前缓存的对局：缺少后来加入的字段（BP、段位、中立物品等）。
+const RECENT_MATCH_WINDOW_MS = 15 * 60 * 1000;
+const MATCH_REFETCH_INTERVAL_MS = 30_000;
+const MATCH_SCHEMA = 2;
+// matchId -> { startedAt, inflight }
+const matchRefetch = new Map();
 
 // 装备清单：内置装备表没有的装备（通常是新版本刚加入的）靠它兜底；拿不到也不影响对局展示
 async function loadItemCatalog() {
@@ -493,15 +533,27 @@ async function loadItemCatalog() {
   return raw ? parseItemCatalog(raw) : null;
 }
 
-function refetchUnparsedMatch(matchId) {
-  const last = matchRefetching.get(matchId) || 0;
-  if (Date.now() - last < UNPARSED_REFETCH_INTERVAL_MS) return false;
-  matchRefetching.set(matchId, Date.now());
+// 后台重新拉取一场对局。返回 true 表示"有更新的数据即将到位"，路由据此让客户端稍后再取一次：
+//   - 已有刷新在进行 → true；刚刚（30 秒内）刷新过 → false（这次返回的就是刷新后的数据）；否则发起刷新 → true
+function refetchMatchInBackground(matchId) {
+  if (matchRefetch.size > 5000) {
+    for (const [id, state] of matchRefetch) {
+      if (!state.inflight) matchRefetch.delete(id);
+    }
+  }
+  const state = matchRefetch.get(matchId);
+  if (state) {
+    if (state.inflight) return true;
+    if (Date.now() - state.startedAt < MATCH_REFETCH_INTERVAL_MS) return false;
+  }
+  const next = { startedAt: Date.now(), inflight: true };
+  matchRefetch.set(matchId, next);
   Promise.all([fetchMatchDetail(matchId, { force: true }), loadItemCatalog()])
     .then(([raw, catalog]) => {
-      if (raw && raw.match_id) saveCachedMatch(matchId, formatMatchDetail(raw, catalog), Array.isArray(raw.teamfights));
+      if (raw && raw.match_id) saveCachedMatch(matchId, formatMatchDetail(raw, catalog), isRecentMatch(raw));
     })
-    .catch(err => console.warn(`[cache] 对局 ${matchId} 补拉失败: ${err.message}`));
+    .catch(err => console.warn(`[cache] 对局 ${matchId} 补拉失败: ${err.message}`))
+    .finally(() => { next.inflight = false; });
   return true;
 }
 
@@ -509,6 +561,8 @@ app.get('/api/matches/:matchId', async (req, reply) => {
   const matchId = String(req.params.matchId || '').trim();
   if (!/^\d+$/.test(matchId)) return reply.code(400).send({ error: '无效的比赛 ID' });
 
+  // 客户端下拉刷新时带 force=1：放弃本地缓存，后台重新向 OpenDota 拉一次
+  const force = req.query?.force === '1';
   const cached = getCachedMatch(matchId);
   if (cached && cached.payload.radiantNetWorth !== undefined) {
     let payload = cached.payload;
@@ -516,21 +570,129 @@ app.get('/api/matches/:matchId', async (req, reply) => {
     const hasLegacyItems = (players) => (Array.isArray(players) ? players : []).some((p) => p && !Array.isArray(p.itemIds));
     if (hasLegacyItems(payload.radiant) || hasLegacyItems(payload.dire)) {
       payload = upgradeLegacyItems(payload, await loadItemCatalog());
-      saveCachedMatch(matchId, payload, payload.parsed !== false);
+      saveCachedMatch(matchId, payload, payload.recent === true);
     }
-    const unparsed = payload.parsed === false && Date.now() - cached.cachedAt < UNPARSED_REFETCH_WINDOW_MS;
-    if (unparsed && refetchUnparsedMatch(matchId)) reply.header('x-cache', 'stale');
-    return { ...payload, fromCache: true };
+    const outdated = payload.schema !== MATCH_SCHEMA;
+    const recent = payload.recent === true && Date.now() - cached.cachedAt < RECENT_MATCH_WINDOW_MS;
+    if ((force || outdated || recent) && refetchMatchInBackground(matchId)) reply.header('x-cache', 'stale');
+    // "xx前"按当前时间算，不能跟着对局一起长期缓存
+    return { ...payload, ago: formatRelativeTime(payload.startTime), fromCache: true };
   }
 
-  const [raw, catalog] = await Promise.all([fetchMatchDetail(matchId), loadItemCatalog()]);
+  const [raw, catalog] = await Promise.all([
+    // OpenDota 对不存在的对局返回 404；其他错误（限流 / 网络）照常抛出
+    fetchMatchDetail(matchId).catch((err) => {
+      if (err.statusCode === 404) return null;
+      throw err;
+    }),
+    loadItemCatalog()
+  ]);
   if (!raw || !raw.match_id) return reply.code(404).send({ error: '未找到该场对局记录' });
 
-  const parsed = Array.isArray(raw.teamfights);
+  const recent = isRecentMatch(raw);
   const formatted = formatMatchDetail(raw, catalog);
-  saveCachedMatch(matchId, formatted, parsed);
-  return { ...formatted, parsed, fromCache: false };
+  saveCachedMatch(matchId, formatted, recent);
+  return { ...formatted, recent, fromCache: false };
 });
+
+// ---- Match List (filters + paging) ----
+// 按模式 / 英雄 / 时间范围筛选并分页。OpenDota 不支持按开黑人数筛选，那一项由客户端自己过滤。
+app.get('/api/players/:accountId/matches', cacheAware(async (req, reply) => {
+  const accountId = normalizeAccountId(req.params.accountId);
+  if (!accountId) return reply.code(400).send({ error: '无效的玩家 ID' });
+  const modeKey = MODE_QUERY_MAP[req.query?.mode] ? req.query.mode : 'ranked';
+  const limit = Math.min(100, Math.max(1, Number(req.query?.limit) || 20));
+  const offset = Math.min(400, Math.max(0, Number(req.query?.offset) || 0));
+  const heroId = /^\d{1,4}$/.test(String(req.query?.hero || '')) ? Number(req.query.hero) : null;
+  const days = [7, 30, 90, 365].includes(Number(req.query?.days)) ? Number(req.query.days) : null;
+
+  const query = { ...MODE_QUERY_MAP[modeKey].params, limit, offset };
+  if (heroId) query.hero_id = heroId;
+  if (days) query.date = days;
+  const raw = await safe(fetchPlayerMatches(accountId, query), null);
+  if (!Array.isArray(raw)) return reply.code(502).send({ error: '对局列表获取失败，请稍后再试' });
+
+  const matches = raw.map(formatMatchSummary);
+  return { accountId, mode: modeKey, offset, matches, hasMore: raw.length >= limit };
+}));
+
+// ---- Rank Trend ----
+// 段位 / 参考分走势：有段位变化历史就用它，否则用最近天梯对局的平均段位估算（见 analytics.buildRankTrend）
+app.get('/api/players/:accountId/rank-trend', cacheAware(async (req, reply) => {
+  const accountId = normalizeAccountId(req.params.accountId);
+  if (!accountId) return reply.code(400).send({ error: '无效的玩家 ID' });
+
+  const [history, recent] = await Promise.all([
+    safe(fetchPlayerRatings(accountId), null),
+    safe(fetchPlayerMatches(accountId, { ...MODE_QUERY_MAP.ranked.params, limit: 100 }), null)
+  ]);
+  return { accountId, ...buildRankTrend(history, recent) };
+}));
+
+// ---- Backup (one portable format for Android / iOS / H5 / mini program) ----
+// 只包含账号绑定、好友 / 关注 / 黑名单；API Key 等设置不导出。
+app.get('/api/data/export', async (req) => {
+  const userId = getUserId(req);
+  const relations = ['FRIEND', 'FOLLOW', 'BLACKLIST'].flatMap((type) => listRelations(userId, type));
+  return {
+    app: 'D2Pulse',
+    schema: 1,
+    exportedAt: new Date().toISOString(),
+    accounts: listBoundAccounts(userId).map((a) => ({
+      accountId: a.accountId,
+      alias: a.alias,
+      isPrimary: a.isPrimary,
+      manualMmr: a.manualMmr ?? null
+    })),
+    relations: relations.map((r) => ({ accountId: r.accountId, type: r.type, remark: r.remark || '', tag: r.tag || '' }))
+  };
+});
+
+// 导入是"合并"而不是覆盖：已有的条目更新备注等字段，没有的加进来。
+app.post('/api/data/import', async (req, reply) => {
+  const userId = getUserId(req);
+  const accounts = Array.isArray(req.body?.accounts) ? req.body.accounts : [];
+  const relations = Array.isArray(req.body?.relations) ? req.body.relations : [];
+  if (!accounts.length && !relations.length) return reply.code(400).send({ error: '备份文件里没有可导入的数据' });
+
+  let importedAccounts = 0;
+  let importedRelations = 0;
+  let skipped = 0;
+  for (const a of accounts) {
+    const accountId = normalizeAccountId(a?.accountId);
+    if (!accountId) { skipped++; continue; }
+    const mmr = Number(a.manualMmr);
+    upsertBoundAccount(userId, {
+      accountId,
+      alias: String(a.alias || '').trim().slice(0, 20) || '小号',
+      isPrimary: Boolean(a.isPrimary),
+      manualMmr: Number.isFinite(mmr) && mmr > 0 ? mmr : null
+    });
+    importedAccounts++;
+  }
+  for (const r of relations) {
+    const accountId = normalizeAccountId(r?.accountId);
+    if (!accountId) { skipped++; continue; }
+    upsertRelation(userId, {
+      accountId,
+      type: normalizeRelType(r?.type),
+      remark: String(r.remark || '').trim().slice(0, 60),
+      tag: String(r.tag || '').trim().slice(0, 16)
+    });
+    importedRelations++;
+  }
+  return { importedAccounts, importedRelations, skipped };
+});
+
+// 全部英雄（中文名 + 图标），对局列表按英雄筛选时用。来自内置表，不请求 OpenDota
+app.get('/api/meta/hero-list', async () => ({
+  list: Object.keys(HERO_CN_MAP)
+    .map((id) => {
+      const meta = getHeroMeta(Number(id));
+      return { heroId: meta.heroId, name: meta.name, short: meta.short, bg: meta.bg, heroIconUrl: meta.iconUrl, heroFallbackUrl: meta.fallbackIconUrl };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
+}));
 
 // ---- Meta Heroes (Divine/Immortal Winrates) & Rank Table ----
 app.get('/api/meta/heroes', cacheAware(async (req) => {

@@ -408,10 +408,59 @@
   }
   .item-icon img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .item-icon.no-icon { font-size: 10px; font-weight: 600; color: var(--text-3); }
+  /* 中立物品（橙色边）/ 背包道具（虚线边）：与身上的 6 格装备区分 */
+  .item-icon.neutral, .item-pill.neutral { border-color: var(--orange-6); }
+  .item-icon.backpack { border-style: dashed; opacity: 0.9; }
+  .item-sep { display: inline-block; width: 1px; height: 18px; margin: 4px 3px 0; background: var(--border-3); vertical-align: top; }
   .item-names {
     font-size: 10px; color: var(--text-3); margin-top: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+
+  /* 刷新失败提示条：只在"接口失败且页面显示的是本地缓存"时出现 */
+  .stale-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 10px; padding: 8px 12px; border-radius: 8px;
+    background: var(--orange-1); color: var(--orange-6); font-size: 12px; line-height: 1.5;
+  }
+  .stale-retry {
+    flex-shrink: 0; border: 1px solid var(--orange-6); background: transparent; color: var(--orange-6);
+    font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 6px; cursor: pointer; font-family: inherit;
+  }
+
+  /* 对局列表筛选条 */
+  .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+  .filter-chip { cursor: pointer; border: none; font-family: inherit; }
+  /* 英雄选择器 */
+  .hero-picker { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; max-height: 60vh; overflow-y: auto; }
+  .hero-pick {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px;
+    border: 1px solid var(--border-2); border-radius: 8px; background: var(--bg-card); cursor: pointer; font-family: inherit;
+  }
+  .hero-pick.active { border-color: var(--arcoblue-6); background: var(--arcoblue-1); }
+  .hero-pick span { font-size: 10px; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* BP 阵容 */
+  .draft-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+  .draft-side { flex-shrink: 0; width: 28px; font-size: 11px; font-weight: 600; }
+  .draft-side.rad { color: var(--green-6); }
+  .draft-side.dire { color: var(--red-6); }
+  .draft-heroes { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+  .draft-hero { position: relative; display: inline-block; }
+  .draft-hero.ban .hero-tile img { filter: grayscale(1); opacity: 0.55; }
+  .draft-ban {
+    position: absolute; top: -3px; right: -3px; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--red-6); color: #fff; font-size: 9px; font-style: normal; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; line-height: 1;
+  }
+
+  /* 同英雄玩家里的数据百分位 */
+  .bench-line {
+    font-size: 10px; color: var(--text-3); margin-top: 4px;
+    display: flex; flex-wrap: wrap; gap: 2px 4px; align-items: center;
+  }
+  .bench-line i { font-style: normal; color: var(--text-4); }
+  .bench-line .bench-top { color: var(--arcoblue-6); font-weight: 600; }
 
   /* AI 回复（Markdown 渲染后的排版） */
   .md-body {
@@ -570,6 +619,8 @@ const state = {
   // Player page state
   playerCache: null,
   playerLoading: false,
+  // 没有缓存且加载失败时的错误文案；非空时玩家页显示失败态 + 重试
+  playerError: '',
   playerMode: 'ranked',
   playerSubTab: 'matches',
   matchResultFilter: 'all',
@@ -578,10 +629,24 @@ const state = {
   heroesData: null,
   peersData: null,
   heroViewMode: 'bars',
+  // 段位 / 参考分走势
+  rankTrend: null,
+  rankTrendLoading: false,
+  // 对局列表筛选与分页：hero = 英雄编号，days = 时间范围，party = 开黑人数（客户端过滤）；null / 0 表示不限
+  matchFilters: { hero: null, days: null, party: 0 },
+  matchList: [],
+  matchListOffset: 0,
+  matchListLoading: false,
+  matchHasMore: true,
+  allHeroes: null,
+  // 哪些接口在本次刷新里失败、页面正显示它们的本地缓存（键 = 接口路径，值 = 缓存时间）
+  stalePaths: new Map(),
 
   // Match detail state
   matchDetail: null,
   matchLoading: false,
+  // 没有缓存且加载失败时的错误文案；非空时对局页显示失败态 + 重试
+  matchError: '',
   matchViewTab: 'overview',
 
   // Explore state
@@ -597,11 +662,25 @@ const state = {
   heroesReq: 0,
   peersReq: 0,
   matchReq: 0,
-  metaReq: 0
+  metaReq: 0,
+  trendReq: 0,
+  matchListReq: 0
 };
 
+// 与服务端 formatRelativeTime 保持一致。"xx前"必须按当前时间算，不能跟着缓存的数据一起存起来。
+function relativeTime(unixSec) {
+  const sec = Number(unixSec) || 0;
+  if (!sec) return '';
+  const diff = Math.max(0, Math.floor(Date.now() / 1000) - sec);
+  if (diff < 3600) return `${Math.max(1, Math.floor(diff / 60))}分钟前`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}小时前`;
+  const days = Math.floor(diff / 86400);
+  if (days < 30) return `${days}天前`;
+  return `${Math.floor(days / 30)}月前`;
+}
+
 async function api(path, opts = {}) {
-  const { meta, ...init } = opts;
+  const { meta, keepCache, ...init } = opts;
   const headers = {
     'x-user-id': USER_ID,
     ...(init.headers || {})
@@ -617,8 +696,8 @@ async function api(path, opts = {}) {
   if (!res.ok) throw new Error(data.error || `请求失败 (${res.status})`);
   // 服务端命中"过期但可用"的缓存时会后台刷新并带此响应头，客户端稍后再取一次
   if (meta) meta.stale = res.headers.get('x-cache') === 'stale';
-  // 写操作成功后本地缓存一律作废，避免刷新时先闪出变动前的旧状态（AI 对话不涉及数据，除外）
-  if (String(init.method || 'GET').toUpperCase() !== 'GET' && !path.startsWith('/api/ai/')) cacheClear();
+  // 写操作成功后本地缓存一律作废，避免刷新时先闪出变动前的旧状态（AI 对话不涉及数据，后台自动刷新除外）
+  if (!keepCache && String(init.method || 'GET').toUpperCase() !== 'GET' && !path.startsWith('/api/ai/')) cacheClear();
   return data;
 }
 
@@ -697,7 +776,8 @@ function applyFromCache(path, apply) {
   return true;
 }
 
-// 向服务端校验最新数据：有变化才回写缓存并回调；服务端若在后台刷新（x-cache: stale），稍后再取一次
+// 向服务端校验最新数据：有变化才回写缓存并回调；服务端若在后台刷新（x-cache: stale），稍后再取一次。
+// 刷新失败而页面正显示该接口的本地缓存时，记下来让页面给出提示（见 staleBannerHtml）。
 async function revalidate(path, apply) {
   // fromCache 只是服务端标记，不参与"数据是否变化"的比较
   const stable = (obj) => JSON.stringify(obj, (k, v) => (k === 'fromCache' ? undefined : v));
@@ -705,7 +785,17 @@ async function revalidate(path, apply) {
   let raw = hit ? stable(hit.d) : null;
   for (let attempt = 0; attempt < 3; attempt++) {
     const meta = {};
-    const data = await api(path, { meta });
+    let data;
+    // 即将重新校验：先清掉上次的失败标记。标记有变化时重绘一次，让提示条及时出现 / 消失
+    const wasStale = state.stalePaths.delete(path);
+    try {
+      data = await api(path, { meta });
+    } catch (e) {
+      if (hit) state.stalePaths.set(path, hit.t);
+      scheduleRender();
+      throw e;
+    }
+    if (wasStale) scheduleRender();
     const next = stable(data);
     if (next !== raw) {
       raw = next;
@@ -715,6 +805,89 @@ async function revalidate(path, apply) {
     if (!meta.stale || attempt === 2) return;
     await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
   }
+}
+
+// 页面顶部提示：有接口刷新失败、当前显示的是它的本地缓存时才出现，并给出重试入口
+function staleBannerHtml() {
+  if (!state.stalePaths.size) return '';
+  // 只看当前页面用到的接口：别的页面留下的失败标记与这里无关
+  const r = curRoute();
+  const own = (path) => {
+    if (r.page === 'player') return path.startsWith(`/api/players/${encodeURIComponent(r.id)}/`);
+    if (r.page === 'matchDetail') return path === `/api/matches/${encodeURIComponent(r.matchId)}`;
+    if (r.page === 'explore') return path.startsWith('/api/meta/');
+    // 首页 / 我的 / 好友 / 黑名单：账号、关系、浏览记录、主号队友
+    return path === '/api/accounts' || path.startsWith('/api/relations') || path === '/api/history' || path.startsWith('/api/players/');
+  };
+  const times = [...state.stalePaths].filter(([path]) => own(path)).map(([, t]) => t);
+  if (!times.length) return '';
+  const age = relativeTime(Math.floor(Math.min(...times) / 1000));
+  return `<div class="stale-banner" role="status">
+    <span>刷新失败，当前显示的是本地缓存${age ? `（更新于 ${age}）` : ''}</span>
+    <button class="stale-retry" onclick="retryStale()">重试</button>
+  </div>`;
+}
+
+// 重试：先清掉失败标记，再重新拉当前页面的数据（仍然失败的话会再次提示）
+async function retryStale() {
+  state.stalePaths.clear();
+  render();
+  const r = curRoute();
+  if (r.page === 'player') await loadPlayerOverview(r.id, state.playerMode);
+  else if (r.page === 'matchDetail') await openMatchDetail(r.matchId);
+  else if (r.page === 'explore') loadMetaHeroes();
+  else await loadDashboardData();
+}
+
+// ==================== AI 结果保存（localStorage） ====================
+// 同一场对局 / 同一个玩家的分析结果保存下来，下次直接显示，不必重新分析（也省 API 调用）。
+const AI_RESULTS_KEY = 'd2pulse_ai_results';
+const AI_RESULTS_MAX = 40;
+function aiGet(key) {
+  try {
+    const map = JSON.parse(localStorage.getItem(AI_RESULTS_KEY) || '{}');
+    const record = map && typeof map === 'object' ? map[key] : null;
+    return record && typeof record.text === 'string' ? record : null;
+  } catch {
+    return null;
+  }
+}
+function aiSet(key, text) {
+  try {
+    const map = JSON.parse(localStorage.getItem(AI_RESULTS_KEY) || '{}') || {};
+    delete map[key];
+    map[key] = { text, model: getActiveAiProfile().model, at: Date.now() };
+    Object.keys(map).slice(0, Math.max(0, Object.keys(map).length - AI_RESULTS_MAX)).forEach((k) => delete map[k]);
+    localStorage.setItem(AI_RESULTS_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+// ==================== 自动刷新 ====================
+// 打完对局后，OpenDota 通常要收到一次刷新请求才会尽快解析。对已绑定的账号，每 10 分钟最多自动触发一次。
+const AUTO_REFRESH_KEY = 'd2pulse_last_auto_refresh';
+const AUTO_REFRESH_INTERVAL_MS = 10 * 60 * 1000;
+async function autoRefreshBoundAccounts() {
+  const accounts = state.accounts || [];
+  // resolve：true 表示这次真的触发了刷新（OpenDota 解析需要几秒，调用方应稍后再拉一次数据）
+  if (!accounts.length) return false;
+  const last = Number(localStorage.getItem(AUTO_REFRESH_KEY)) || 0;
+  if (Date.now() - last < AUTO_REFRESH_INTERVAL_MS) return false;
+  localStorage.setItem(AUTO_REFRESH_KEY, String(Date.now()));
+  // keepCache：后台刷新不动本地缓存，下次打开仍然秒开
+  const results = await Promise.allSettled(accounts.map((a) => api(`/api/players/${a.accountId}/refresh`, { method: 'POST', keepCache: true })));
+  if (!results.some((r) => r.status === 'fulfilled')) {
+    // 一个都没成功（例如断网）：不占用这次额度
+    localStorage.removeItem(AUTO_REFRESH_KEY);
+    return false;
+  }
+  // 没有真正触发刷新（服务端刚刚刷新过）：不必再拉一次
+  if (results.every((r) => r.status !== 'fulfilled' || r.value?.skipped)) return false;
+  // OpenDota 解析需要几秒：稍后再拉一次，让新打完的对局显示出来
+  setTimeout(() => {
+    const r = curRoute();
+    if (r.page === 'home' || r.page === 'mine') loadDashboardData();
+    else if (r.page === 'player') loadPlayerOverview(r.id, state.playerMode);
+  }, 4000);
 }
 
 function setTheme(theme) {
@@ -789,14 +962,15 @@ function normalizeItem(it) {
 
 const itemName = (it) => normalizeItem(it).name || '';
 
-function itemHtml(it) {
+// extraClass: neutral（中立物品）/ backpack（背包道具），只影响外观
+function itemHtml(it, extraClass = '') {
   const item = normalizeItem(it);
   if (!item.name) return '';
   const name = escapeHtml(item.name);
   if (item.iconUrl) {
-    return `<span class="item-icon" title="${name}"><img src="${escapeHtml(item.iconUrl)}" alt="${name}" loading="lazy" onerror="onItemImgError(this)"/></span>`;
+    return `<span class="item-icon ${extraClass}" title="${name}"><img src="${escapeHtml(item.iconUrl)}" alt="${name}" loading="lazy" onerror="onItemImgError(this)"/></span>`;
   }
-  return `<span class="item-pill">${name}</span>`;
+  return `<span class="item-pill ${extraClass}">${name}</span>`;
 }
 
 // 图标下方的一行装备名称（图标加载失败或认不出图标时靠它辨认）
@@ -907,6 +1081,17 @@ async function loadDashboardData() {
   }
   state.loadingHome = false;
   if (!hadAccounts) render();
+  autoRefreshBoundAccounts();
+}
+
+// 对局列表的筛选与分页状态：切换玩家 / 模式 / 筛选条件时清空
+function resetMatchList() {
+  state.matchList = [];
+  // 不筛选时前 20 场来自概览接口，"加载更多"从第 21 场开始
+  state.matchListOffset = matchFiltersActive() ? 0 : 20;
+  state.matchListLoading = false;
+  state.matchHasMore = true;
+  nextToken('matchListReq');
 }
 
 async function openPlayer(accountId) {
@@ -918,6 +1103,9 @@ async function openPlayer(accountId) {
   state.radarData = null;
   state.heroesData = null;
   state.peersData = null;
+  state.rankTrend = null;
+  state.matchFilters = { hero: null, days: null, party: 0 };
+  resetMatchList();
   navigate({ page: 'player', id: String(accountId) });
   await loadPlayerOverview(accountId, 'ranked');
 }
@@ -931,12 +1119,16 @@ async function loadPlayerOverview(accountId, mode) {
   };
   const fromCache = applyFromCache(path, set);
   state.playerLoading = !fromCache;
+  state.playerError = '';
   render();
   try {
     // 数据一到就清掉加载态，不必等服务端的后台刷新轮询结束
     await revalidate(path, (data) => { set(data); state.playerLoading = false; scheduleRender(); });
   } catch (e) {
-    if (token === state.playerReq) showMessage(fromCache ? '网络异常，当前显示本地缓存数据' : e.message);
+    if (token === state.playerReq) {
+      if (fromCache) showMessage('网络异常，当前显示本地缓存数据');
+      else state.playerError = e.message || '加载失败';
+    }
   } finally {
     if (token === state.playerReq && !fromCache) {
       state.playerLoading = false;
@@ -951,9 +1143,16 @@ async function switchPlayerMode(mode) {
   state.playerMode = mode;
   state.radarData = null;
   state.heroesData = null;
+  resetMatchList();
   await loadPlayerOverview(r.id, mode);
   if (state.playerSubTab === 'radar') loadPlayerRadar(r.id);
   if (state.playerSubTab === 'heroes') loadPlayerHeroes(r.id);
+  if (state.playerSubTab === 'matches' && matchFiltersActive()) loadMatchList(r.id, mode);
+}
+
+function matchFiltersActive() {
+  const f = state.matchFilters;
+  return Boolean(f.hero || f.days || f.party);
 }
 
 async function switchPlayerSubTab(subTab) {
@@ -968,7 +1167,118 @@ async function switchPlayerSubTab(subTab) {
     await loadPlayerHeroes(r.id);
   } else if (subTab === 'peers' && !state.peersData) {
     await loadPlayerPeers(r.id);
+  } else if (subTab === 'trend') {
+    if (!state.rankTrend) await loadRankTrend(r.id);
+    else requestAnimationFrame(() => drawRankTrend(state.rankTrend));
   }
+}
+
+// 段位 / 参考分走势（服务端负责取数：有段位历史用历史，否则从近期对局里推算）
+async function loadRankTrend(accountId) {
+  const token = nextToken('trendReq');
+  const path = `/api/players/${encodeURIComponent(accountId)}/rank-trend`;
+  const apply = (data) => {
+    if (token !== state.trendReq) return;
+    state.rankTrend = data;
+    state.rankTrendLoading = false;
+    scheduleRender();
+  };
+  applyFromCache(path, apply);
+  state.rankTrendLoading = !state.rankTrend;
+  scheduleRender();
+  try {
+    await revalidate(path, apply);
+  } catch (e) {
+    if (token === state.trendReq) {
+      state.rankTrendLoading = false;
+      scheduleRender();
+      if (!state.rankTrend) showMessage(e.message);
+    }
+  }
+}
+
+// 对局列表：按英雄 / 时间范围 / 开黑人数筛选，"加载更多"按页追加。
+// 不筛选时首页 20 场来自概览接口，这里从第 21 场开始加载。
+async function loadMatchList(accountId, mode, { append = false } = {}) {
+  if (append && (state.matchListLoading || !state.matchHasMore)) return;
+  const token = nextToken('matchListReq');
+  const f = state.matchFilters;
+  const filtered = matchFiltersActive();
+  let offset = append ? state.matchListOffset : (filtered ? 0 : 20);
+  state.matchListLoading = true;
+  render();
+  try {
+    // 开黑人数 OpenDota 不支持服务端筛选，只能在这里过滤；某一页被过滤空了就继续取下一页（最多 5 页）
+    let collected = [];
+    let hasMore = false;
+    for (let hop = 0; hop < 5; hop++) {
+      const path = `/api/players/${encodeURIComponent(accountId)}/matches?mode=${mode}&limit=20&offset=${offset}`
+        + (f.hero ? `&hero=${f.hero}` : '') + (f.days ? `&days=${f.days}` : '');
+      let res = null;
+      await revalidate(path, (data) => { res = data; });
+      // 数据和缓存一致时 revalidate 不回调，直接读缓存
+      if (!res) { const hit = cacheRead(path); res = hit && hit.d; }
+      if (!res) break;
+      if (token !== state.matchListReq) return;
+      const raw = res.matches || [];
+      offset += raw.length;
+      hasMore = Boolean(res.hasMore);
+      collected = collected.concat(raw.filter((m) => !f.party || m.partySize === f.party));
+      if (collected.length || !hasMore) break;
+    }
+    state.matchList = append ? [...state.matchList, ...collected] : collected;
+    state.matchListOffset = offset;
+    state.matchHasMore = hasMore;
+  } catch (e) {
+    if (token === state.matchListReq) showMessage(e.message);
+  } finally {
+    if (token === state.matchListReq) {
+      state.matchListLoading = false;
+      scheduleRender();
+    }
+  }
+}
+
+function setMatchFilter(patch) {
+  state.matchFilters = { ...state.matchFilters, ...patch };
+  const r = curRoute();
+  if (r.page !== 'player') return;
+  resetMatchList();
+  if (matchFiltersActive()) {
+    render();
+    loadMatchList(r.id, state.playerMode);
+  } else {
+    render();
+  }
+}
+
+// 英雄选择器用的全量英雄列表（带图标）
+async function loadHeroList() {
+  if (state.allHeroes) return;
+  const path = '/api/meta/hero-list';
+  applyFromCache(path, (d) => { state.allHeroes = d.list || []; });
+  try {
+    await revalidate(path, (d) => { state.allHeroes = d.list || []; scheduleRender(); });
+  } catch (e) {
+    if (!state.allHeroes) showMessage(e.message);
+  }
+}
+
+async function openHeroPicker() {
+  await loadHeroList();
+  const current = state.matchFilters.hero;
+  openDrawer(`
+    <h3 style="margin:0 0 4px;font-size:15px;">按英雄筛选</h3>
+    <div style="font-size:12px;color:var(--text-3);margin-bottom:10px;">只看用某个英雄打的场次</div>
+    <div class="hero-picker">
+      <button class="hero-pick ${!current ? 'active' : ''}" onclick="closeDrawer();setMatchFilter({hero:null})">全部英雄</button>
+      ${(state.allHeroes || []).map((h) => `
+        <button class="hero-pick ${current === h.heroId ? 'active' : ''}" title="${escapeHtml(h.name)}" onclick="closeDrawer();setMatchFilter({hero:${h.heroId}})">
+          ${heroImgHtml(h.short, h.bg, h.heroIconUrl, h.heroFallbackUrl)}
+          <span>${escapeHtml(h.name)}</span>
+        </button>`).join('')}
+    </div>
+  `);
 }
 
 async function loadPlayerRadar(accountId) {
@@ -1024,6 +1334,7 @@ async function openMatchDetail(matchId) {
   const token = nextToken('matchReq');
   state.matchDetail = null;
   state.matchViewTab = 'overview';
+  state.matchError = '';
   navigate({ page: 'matchDetail', matchId: String(matchId) });
   const path = `/api/matches/${encodeURIComponent(matchId)}`;
   const set = (data) => {
@@ -1037,7 +1348,10 @@ async function openMatchDetail(matchId) {
     // 数据一到就清掉加载态，不必等服务端的后台刷新轮询结束
     await revalidate(path, (data) => { set(data); state.matchLoading = false; scheduleRender(); });
   } catch (e) {
-    if (token === state.matchReq) showMessage(fromCache ? '网络异常，当前显示本地缓存数据' : e.message);
+    if (token === state.matchReq) {
+      if (fromCache) showMessage('网络异常，当前显示本地缓存数据');
+      else state.matchError = e.message || '加载失败';
+    }
   } finally {
     if (token === state.matchReq && !fromCache) {
       state.matchLoading = false;
@@ -1112,6 +1426,18 @@ function render() {
   } else if (r.page === 'blacklist') {
     navTitle.textContent = '避坑黑名单';
     main.innerHTML = renderBlacklist();
+  }
+
+  // 有接口刷新失败、页面正显示本地缓存时，在最上面给出提示
+  const banner = staleBannerHtml();
+  if (banner) main.insertAdjacentHTML('afterbegin', banner);
+
+  // 整页重绘会把 canvas 清空，需要重新画
+  if (r.page === 'player' && state.playerSubTab === 'radar' && state.radarData) {
+    requestAnimationFrame(() => drawRadar(state.radarData));
+  }
+  if (r.page === 'player' && state.playerSubTab === 'trend' && state.rankTrend) {
+    requestAnimationFrame(() => drawRankTrend(state.rankTrend));
   }
 }
 
@@ -1297,8 +1623,72 @@ function renderHome() {
   `;
 }
 
+// 玩家页「最近对局」的一行
+function matchRowHtml(m) {
+  const when = relativeTime(m.startTime) || m.ago || '';
+  return `
+    <div class="m-row ${m.win?'win':'loss'}" onclick="openMatchDetail('${m.matchId}')">
+      <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+        ${heroImgHtml(m.heroShort, m.heroBg, m.heroIconUrl, m.heroFallbackUrl)}
+        <div>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <strong style="font-size:13px;">${escapeHtml(m.heroName)}</strong>
+            <span class="a-tag ${m.win?'a-tag-green':'a-tag-red'}" style="padding:0 5px;font-size:10px;">${m.win?'胜':'负'}</span>
+            ${m.mvp ? '<span class="a-tag a-tag-orange" style="padding:0 5px;font-size:10px;">MVP</span>' : ''}
+          </div>
+          <div style="font-size:11px;color:var(--text-3);margin-top:2px;">${escapeHtml(when)} · ${escapeHtml(m.party)} · ${escapeHtml(m.avgRankShort)}</div>
+        </div>
+      </div>
+      <div style="text-align:right;flex-shrink:0;">
+        <div style="font-size:13px;font-weight:700;">${m.kills} / ${m.deaths} / ${m.assists}</div>
+        <div style="font-size:11px;color:var(--text-3);margin-top:2px;">KDA ${m.kda} · ${m.duration}</div>
+      </div>
+    </div>`;
+}
+
+function heroNameOf(heroId) {
+  const known = (state.allHeroes || []).find((h) => h.heroId === heroId);
+  if (known) return known.name;
+  const fromMatch = [...(state.playerCache?.matches || []), ...state.matchList].find((m) => m.heroId === heroId);
+  return fromMatch ? fromMatch.heroName : `英雄 #${heroId}`;
+}
+
+function loadMoreMatches() {
+  const r = curRoute();
+  if (r.page === 'player') loadMatchList(r.id, state.playerMode, { append: true });
+}
+
+function openTimePicker() {
+  const cur = state.matchFilters.days;
+  openDrawer(`
+    <h3 style="margin:0 0 10px;font-size:15px;">时间范围</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      ${[[null, '全部时间'], [7, '近 7 天'], [30, '近 30 天'], [90, '近 90 天'], [365, '近一年']].map(([k, l]) => `
+        <button class="a-tag ${cur === k ? 'a-tag-blue' : 'a-tag-gray'} filter-chip" onclick="closeDrawer();setMatchFilter({days:${k === null ? 'null' : k}})">${l}</button>`).join('')}
+    </div>
+  `);
+}
+
+function openPartyPicker() {
+  const cur = state.matchFilters.party;
+  openDrawer(`
+    <h3 style="margin:0 0 10px;font-size:15px;">开黑人数</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      ${[[0, '不限'], [1, '单排'], [2, '2 人'], [3, '3 人'], [4, '4 人'], [5, '5 人']].map(([k, l]) => `
+        <button class="a-tag ${cur === k ? 'a-tag-blue' : 'a-tag-gray'} filter-chip" onclick="closeDrawer();setMatchFilter({party:${k}})">${l}</button>`).join('')}
+    </div>
+    <div style="font-size:11px;color:var(--text-3);margin-top:10px;">OpenDota 不支持按开黑人数查询，这一项会在已加载的对局里过滤。</div>
+  `);
+}
+
 function renderPlayer() {
   if (state.playerLoading || !state.playerCache) {
+    if (state.playerError) {
+      return `<div class="a-card">
+        <div class="loading-box" style="padding:28px 12px;">${escapeHtml(state.playerError)}</div>
+        <button class="a-btn a-btn-primary a-btn-block" style="margin-top:12px;" onclick="loadPlayerOverview('${escapeHtml(String(curRoute().id))}', state.playerMode)">重试</button>
+      </div>`;
+    }
     return `<div class="a-card"><div class="loading-box"><div class="spinner"></div>正在从 OpenDota 拉取实时战绩...</div></div>`;
   }
   const d = state.playerCache;
@@ -1307,6 +1697,27 @@ function renderPlayer() {
   const friend = d.relation.friend;
   const follow = d.relation.follow;
   const block = d.relation.blacklist;
+
+  if (!d.hasProfile) {
+    // OpenDota 查不到这个账号：和"没开公开比赛数据"是两回事，提示要区分开
+    return `
+      <div class="a-card">
+        <div style="display:flex;align-items:center;gap:10px;">
+          ${avatarHtml('', '未找到', '', 'width:44px;height:44px;font-size:12px;')}
+          <div>
+            <strong style="font-size:16px;">未找到该账号</strong>
+            <div style="font-size:12px;color:var(--text-3);margin-top:2px;">ID: ${escapeHtml(String(d.accountId))}</div>
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--text-3);line-height:1.7;padding:16px 4px 4px;">
+          OpenDota 没有这个账号的资料。可能是 ID 不对（支持 32 位游戏 ID，如 898754153；或 17 位 Steam64 ID），也可能是 OpenDota 还没收录——点「尝试刷新」让它去 Steam 查一次，稍后再看。
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px;">
+          <button class="a-btn a-btn-primary" style="flex:1;" onclick="triggerRefresh('${d.accountId}')">↻ 尝试刷新</button>
+          <button class="a-btn a-btn-secondary" style="flex:1;" onclick="switchTab('home')">返回首页</button>
+        </div>
+      </div>`;
+  }
 
   if (!d.isPublic) {
     return `
@@ -1319,12 +1730,12 @@ function renderPlayer() {
               <div style="font-size:12px;color:var(--text-3);margin-top:2px;">ID: ${d.accountId}</div>
             </div>
           </div>
-          <span class="a-tag a-tag-orange">未公开数据</span>
+          <span class="a-tag a-tag-orange">暂无对局数据</span>
         </div>
         <div style="text-align:center;padding:24px 10px 14px;">
-          <div style="font-size:14px;font-weight:600;margin-bottom:6px;">该玩家暂未公开比赛数据</div>
+          <div style="font-size:14px;font-weight:600;margin-bottom:6px;">OpenDota 还没有这个玩家的对局记录</div>
           <div style="font-size:12px;color:var(--text-3);line-height:1.6;">
-            请在 Dota 2 客户端「设置 → 社交」中勾选「公开比赛数据」，随后点击下方刷新即可同步。
+            两种可能：对方没有在 Dota 2「设置 → 社交」里开启「公开比赛数据」；或者 OpenDota 还没去 Steam 同步过这个账号。点下方刷新会让 OpenDota 立即同步一次，通常几十秒后就有数据。
           </div>
         </div>
         <div style="display:flex;gap:8px;">
@@ -1341,37 +1752,61 @@ function renderPlayer() {
 
   let tabBody = '';
   if (state.playerSubTab === 'matches') {
-    const list = (d.matches || []).filter(m =>
+    // 不筛选时前 20 场来自概览接口，后面的页从对局列表接口追加；有筛选时全部来自对局列表接口
+    const source = matchFiltersActive() ? state.matchList : [...(d.matches || []), ...state.matchList];
+    const list = source.filter(m =>
       state.matchResultFilter === 'all' || (state.matchResultFilter === 'win' ? m.win : !m.win)
     );
+    const f = state.matchFilters;
+    const chip = (active, label, code) => `<button class="a-tag ${active ? 'a-tag-blue' : 'a-tag-gray'} filter-chip" onclick="${code}">${label}</button>`;
+    const filtered = matchFiltersActive();
     tabBody = `
+      <div class="filter-bar">
+        ${chip(Boolean(f.hero), f.hero ? `英雄：${escapeHtml(heroNameOf(f.hero))}` : '按英雄筛选', 'openHeroPicker()')}
+        ${chip(Boolean(f.days), f.days ? `近 ${f.days} 天` : '时间范围', 'openTimePicker()')}
+        ${chip(f.party > 0, f.party ? `${f.party} 人开黑` : '开黑人数', 'openPartyPicker()')}
+        ${filtered ? '<button class="a-link" onclick="setMatchFilter({hero:null,days:null,party:0})">清除筛选</button>' : ''}
+      </div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-        <span style="font-size:11px;color:var(--text-3);">点击对局查 10 人详情穿透看人</span>
+        <span style="font-size:11px;color:var(--text-3);">点击对局查 10 人详情</span>
         <div class="a-segmented" style="width:136px;">
           <button class="a-seg-item ${state.matchResultFilter==='all'?'active':''}" style="padding:3px;font-size:11px;" onclick="state.matchResultFilter='all';render();">全部</button>
           <button class="a-seg-item ${state.matchResultFilter==='win'?'active':''}" style="padding:3px;font-size:11px;" onclick="state.matchResultFilter='win';render();">胜场</button>
           <button class="a-seg-item ${state.matchResultFilter==='loss'?'active':''}" style="padding:3px;font-size:11px;" onclick="state.matchResultFilter='loss';render();">败场</button>
         </div>
       </div>
-      ${list.length ? list.map(m => `
-        <div class="m-row ${m.win?'win':'loss'}" onclick="openMatchDetail('${m.matchId}')">
-          <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-            ${heroImgHtml(m.heroShort, m.heroBg, m.heroIconUrl, m.heroFallbackUrl)}
-            <div>
-              <div style="display:flex;align-items:center;gap:5px;">
-                <strong style="font-size:13px;">${escapeHtml(m.heroName)}</strong>
-                <span class="a-tag ${m.win?'a-tag-green':'a-tag-red'}" style="padding:0 5px;font-size:10px;">${m.win?'胜':'负'}</span>
-                ${m.mvp ? '<span class="a-tag a-tag-orange" style="padding:0 5px;font-size:10px;">MVP</span>' : ''}
-              </div>
-              <div style="font-size:11px;color:var(--text-3);margin-top:2px;">${m.ago} · ${m.party} · ${m.avgRankShort}</div>
-            </div>
-          </div>
-          <div style="text-align:right;flex-shrink:0;">
-            <div style="font-size:13px;font-weight:700;">${m.kills} / ${m.deaths} / ${m.assists}</div>
-            <div style="font-size:11px;color:var(--text-3);margin-top:2px;">KDA ${m.kda} · ${m.duration}</div>
-          </div>
-        </div>`).join('') : '<div style="text-align:center;padding:20px;font-size:12px;color:var(--text-3);">该模式下暂无公开对局</div>'}
-    `;
+      ${list.length ? list.map(matchRowHtml).join('') : `<div style="text-align:center;padding:20px;font-size:12px;color:var(--text-3);">${filtered ? '该筛选条件下没有对局' : '该模式下暂无公开对局'}</div>`}
+      ${state.matchHasMore && (filtered || source.length >= 20)
+        ? `<button class="a-btn a-btn-secondary" style="width:100%;margin-top:6px;" ${state.matchListLoading ? 'disabled' : ''} onclick="loadMoreMatches()">${state.matchListLoading ? '加载中...' : '加载更多对局'}</button>`
+        : ''}`;
+  } else if (state.playerSubTab === 'trend') {
+    const t = state.rankTrend;
+    if (!t) {
+      tabBody = `<div class="loading-box"><div class="spinner"></div>获取段位走势...</div>`;
+    } else if (!t.points || t.points.length < 2) {
+      tabBody = `<div style="text-align:center;padding:20px;font-size:12px;color:var(--text-3);line-height:1.7;">暂无可用的段位走势数据。<br/>OpenDota 只为部分玩家保留段位历史，近期也没有足够的天梯对局用来估算。</div>`;
+    } else {
+      const pts = t.points;
+      const last = pts[pts.length - 1];
+      const mmrs = pts.map((p) => p.mmr || p.estimatedMmr || 0).filter(Boolean);
+      const best = pts.reduce((a, b) => ((b.mmr || b.estimatedMmr || 0) > (a.mmr || a.estimatedMmr || 0) ? b : a));
+      tabBody = `
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+          <span style="font-size:12px;color:var(--text-2);">${t.source === 'history' ? '段位变化历史' : '按对局平均段位估算'}</span>
+          <span class="a-tag a-tag-gray">${pts.length} 个记录点</span>
+        </div>
+        <div style="display:flex;justify-content:center;">
+          <canvas id="rankTrendCanvas" width="320" height="200" style="width:320px;height:200px;"></canvas>
+        </div>
+        <div class="stat-grid-3" style="margin-top:6px;">
+          <div><div class="stat-lbl">当前段位</div><div class="stat-val" style="font-size:14px;color:var(--arcoblue-6);">${escapeHtml(last.rankShort)}</div></div>
+          <div><div class="stat-lbl">参考分</div><div class="stat-val" style="font-size:14px;">${last.mmr || last.estimatedMmr || '--'}</div></div>
+          <div><div class="stat-lbl">期间最高</div><div class="stat-val" style="font-size:14px;color:var(--green-6);">${escapeHtml(best.rankShort)}</div></div>
+        </div>
+        <div style="font-size:11px;color:var(--text-3);margin-top:8px;line-height:1.6;">
+          参考分按段位估算，不是天梯分数${t.source === 'matches' ? '；每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）' : (mmrs.length ? '；带分数的点为 OpenDota 记录到的实际天梯分' : '')}。
+        </div>`;
+    }
   } else if (state.playerSubTab === 'radar') {
     if (!state.radarData) {
       tabBody = `<div class="loading-box"><div class="spinner"></div>计算六维能力模型...</div>`;
@@ -1479,6 +1914,7 @@ function renderPlayer() {
         ${mine
           ? `<button class="a-btn a-btn-secondary" onclick="triggerRefresh('${d.accountId}')">↻ 刷新</button>`
           : `<div style="display:flex;gap:5px;flex-shrink:0;">
+              <button class="a-btn a-btn-outline" style="padding:5px 9px;font-size:12px;" title="刷新该玩家的数据" onclick="triggerRefresh('${d.accountId}')">↻</button>
               <button class="a-btn ${follow?'a-btn-blue-soft':'a-btn-outline'}" style="padding:5px 8px;font-size:11px;" onclick="toggleFollow('${d.accountId}','${escapeHtml(p.personaName)}')">${follow?'已关注':'＋关注'}</button>
               <button class="a-btn ${friend?'a-btn-blue-soft':'a-btn-primary'}" style="padding:5px 8px;font-size:11px;" onclick="toggleFriend('${d.accountId}','${escapeHtml(p.personaName)}')">${friend?'✓ 好友':'＋好友'}</button>
             </div>`
@@ -1538,6 +1974,7 @@ function renderPlayer() {
         <button class="a-tab ${state.playerSubTab==='matches'?'active':''}" onclick="switchPlayerSubTab('matches')">最近对局</button>
         <button class="a-tab ${state.playerSubTab==='radar'?'active':''}" onclick="switchPlayerSubTab('radar')">能力模型</button>
         <button class="a-tab ${state.playerSubTab==='heroes'?'active':''}" onclick="switchPlayerSubTab('heroes')">擅长英雄</button>
+        <button class="a-tab ${state.playerSubTab==='trend'?'active':''}" onclick="switchPlayerSubTab('trend')">段位走势</button>
         <button class="a-tab ${state.playerSubTab==='peers'?'active':''}" onclick="switchPlayerSubTab('peers')">开黑战友</button>
       </div>
       ${tabBody}
@@ -1545,8 +1982,57 @@ function renderPlayer() {
   `;
 }
 
+// 战报里玩家名字旁的关系标记：黑名单 / 好友 / 关注，以及和我的主号同队过多少场
+function relationTagsHtml(accountId) {
+  if (!accountId) return '';
+  const tags = [];
+  if ((state.blacklist || []).some((r) => r.accountId === accountId)) tags.push(['避坑', 'a-tag-red']);
+  if ((state.friends || []).some((r) => r.accountId === accountId)) tags.push(['好友', 'a-tag-green']);
+  if ((state.follows || []).some((r) => r.accountId === accountId)) tags.push(['关注', 'a-tag-purple']);
+  const peer = (state.primaryPeers || []).find((p) => p.accountId === accountId);
+  if (peer && peer.withGames > 0) tags.push([`与我同队 ${peer.withGames} 场`, 'a-tag-blue']);
+  return tags.map(([text, cls]) => `<span class="a-tag ${cls}" style="font-size:10px;padding:0 5px;">${text}</span>`).join('');
+}
+
+// BP 阵容：双方各 5 个选人 + 禁用（OpenDota 的 picks_bans）
+function draftHtml(draft) {
+  const list = Array.isArray(draft) ? draft : [];
+  if (!list.length) return '';
+  const side = (team, isPick) => list.filter((x) => x.team === team && Boolean(x.isPick) === isPick);
+  const heroes = (arr, isPick) => arr.map((x) => `
+    <span class="draft-hero ${isPick ? 'pick' : 'ban'}" title="${escapeHtml(isPick ? '' : '禁用 ')}${escapeHtml(x.heroName)}">
+      ${heroImgHtml(x.heroShort, x.heroBg, x.heroIconUrl, x.heroFallbackUrl)}
+      ${isPick ? '' : '<i class="draft-ban">✕</i>'}
+    </span>`).join('');
+  const row = (team, label, cls) => {
+    const picks = side(team, true);
+    const bans = side(team, false);
+    if (!picks.length && !bans.length) return '';
+    return `
+      <div class="draft-row">
+        <span class="draft-side ${cls}">${label}</span>
+        <div class="draft-heroes">${heroes(picks, true)}${bans.length ? '<span class="item-sep"></span>' : ''}${heroes(bans, false)}</div>
+      </div>`;
+  };
+  return `
+    <div class="a-card">
+      <div class="a-card-head" style="margin-bottom:6px;">
+        <div class="a-card-title">BP 阵容</div>
+        <span style="font-size:11px;color:var(--text-3);">灰色为禁用</span>
+      </div>
+      ${row('radiant', '天辉', 'rad')}
+      ${row('dire', '夜魇', 'dire')}
+    </div>`;
+}
+
 function renderMatchDetail() {
   if (state.matchLoading || !state.matchDetail) {
+    if (state.matchError) {
+      return `<div class="a-card">
+        <div class="loading-box" style="padding:28px 12px;">${escapeHtml(state.matchError)}</div>
+        <button class="a-btn a-btn-primary a-btn-block" style="margin-top:12px;" onclick="openMatchDetail('${escapeHtml(String(curRoute().matchId))}')">重试</button>
+      </div>`;
+    }
     return `<div class="a-card"><div class="loading-box"><div class="spinner"></div>加载 10 人对局明细...</div></div>`;
   }
   const d = state.matchDetail;
@@ -1571,13 +2057,26 @@ function renderMatchDetail() {
   const renderSide = (list) => list.map(pl => {
     const clickable = pl.isPublic && pl.accountId;
     const badgesHtml = (pl.badges || []).map(b => `<span class="a-tag ${badgeTagClass(b)}" style="font-size:10px;padding:0 5px;">${escapeHtml(b)}</span>`).join('');
+    // 好友 / 关注 / 黑名单 / 与我主号同队记录：看战报时一眼认出熟人
+    const relHtml = relationTagsHtml(pl.accountId);
+    // 开黑分组：partySize 是该玩家所在组的人数（1 = 单排）；旧缓存没有这个字段时按组号现算（组号 0 也是合法组号）
+    const groupSize = Number(pl.partySize) || allPlayers.filter((x) => x.partyId === pl.partyId).length;
+    const partyHtml = groupSize > 1 ? `<span class="a-tag a-tag-orange" style="font-size:10px;padding:0 5px;" title="这些人是一起排进来的">开黑 ${groupSize}</span>` : '';
+    // 同英雄玩家里的数据百分位（OpenDota benchmarks）
+    const bench = pl.benchmarks || {};
+    const benchHtml = [['gold_per_min', 'GPM'], ['hero_damage_per_min', '输出'], ['last_hits_per_min', '补刀'], ['xp_per_min', 'XPM']]
+      .filter(([k]) => Number.isFinite(bench[k]))
+      .map(([k, label]) => `<span class="${bench[k] >= 80 ? 'bench-top' : ''}">${label} ${bench[k]}%</span>`)
+      .join('<i>·</i>');
+    const extraItems = [...(pl.neutralItem ? [pl.neutralItem] : []), ...(pl.backpack || [])];
     let bodyHtml = '';
     if (state.matchViewTab === 'overview') {
       bodyHtml = `
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-top:5px;">
           <div style="flex:1;min-width:0;">
-            <div class="item-list" style="margin-top:0;">${(pl.items || []).map(itemHtml).join('') || '<span style="font-size:10px;color:var(--text-3);">无出装记录</span>'}</div>
-            ${itemNamesHtml(pl.items)}
+            <div class="item-list" style="margin-top:0;">${(pl.items || []).map(itemHtml).join('') || '<span style="font-size:10px;color:var(--text-3);">无出装记录</span>'}${extraItems.length ? `<span class="item-sep"></span>${extraItems.map((it) => itemHtml(it, it === pl.neutralItem ? 'neutral' : 'backpack')).join('')}` : ''}</div>
+            ${itemNamesHtml([...(pl.items || []), ...extraItems])}
+            ${benchHtml ? `<div class="bench-line">同英雄百分位：${benchHtml}</div>` : ''}
           </div>
           <span style="font-size:10px;color:var(--text-3);margin-left:6px;white-space:nowrap;margin-top:5px;">参战 ${fmtPct(pl.killParticipation)}</span>
         </div>`;
@@ -1626,6 +2125,8 @@ function renderMatchDetail() {
               <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
                 <strong style="font-size:13px;color:${clickable?'var(--text-1)':'var(--text-3)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px;">${escapeHtml(pl.name)}</strong>
                 ${badgesHtml}
+                ${partyHtml}
+                ${relHtml}
                 ${clickable ? '<span style="font-size:10px;color:var(--arcoblue-6);">›</span>' : ''}
               </div>
               <div style="font-size:10px;color:var(--text-3);margin-top:1px;">${escapeHtml(pl.heroName)} · ${escapeHtml(pl.rankShort || '-')} · Lv.${pl.level || 1}</div>
@@ -1644,7 +2145,7 @@ function renderMatchDetail() {
     <div class="a-card" style="text-align:center;">
       <div style="display:flex;justify-content:center;gap:6px;margin-bottom:8px;">
         <span class="a-tag a-tag-gray">${escapeHtml(d.mode)}</span>
-        <span class="a-tag a-tag-gray">${escapeHtml(d.ago)}</span>
+        <span class="a-tag a-tag-gray">${escapeHtml(relativeTime(d.startTime) || d.ago)}</span>
       </div>
       <div style="font-size:18px;font-weight:700;color:${d.radiantWin?'var(--green-6)':'var(--red-6)'};">${d.radiantWin?'天辉胜利':'夜魇胜利'}</div>
       <div style="display:flex;align-items:center;justify-content:center;gap:16px;margin:6px 0;">
@@ -1661,6 +2162,8 @@ function renderMatchDetail() {
         Match ID: ${d.matchId}（点击复制） · 点击公开玩家直达主页
       </div>
     </div>
+
+    ${draftHtml(d.draft)}
 
     <div class="a-card" style="padding:8px 10px;">
       <div class="a-segmented">
@@ -1784,6 +2287,20 @@ function renderMine() {
             <button class="a-btn a-btn-danger-soft" style="padding:4px 8px;font-size:11px;" onclick="unbindAccount('${a.accountId}')">解绑</button>
           </div>
         </div>`).join('') : '<div style="text-align:center;padding:16px;font-size:12px;color:var(--text-3);">暂无绑定账号</div>'}
+    </div>
+
+    <div class="a-card">
+      <div class="a-card-head">
+        <div class="a-card-title">数据备份与恢复</div>
+      </div>
+      <div style="font-size:12px;color:var(--text-3);line-height:1.7;margin-bottom:10px;">
+        把已绑定账号、好友 / 关注 / 黑名单导出成一个 JSON 文件，换设备或换浏览器后导入即可恢复（与现有数据合并，不会覆盖）。备份不含 AI 的 API Key，Android / iOS / 小程序之间可以互相导入。
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="a-btn a-btn-secondary" style="flex:1;" onclick="exportBackup()">导出备份</button>
+        <button class="a-btn a-btn-outline" style="flex:1;" onclick="document.getElementById('backupFile').click()">导入备份</button>
+        <input type="file" id="backupFile" accept="application/json,.json" style="display:none;" onchange="importBackup(this)"/>
+      </div>
     </div>
   `;
 }
@@ -2148,7 +2665,9 @@ function markdownToHtml(src) {
 function renderAiCard(boxKey, title, btnLabel, onclickCode) {
   const prof = getActiveAiProfile();
   const hasKey = Boolean((prof.apiKey || '').trim());
-  const box = state.aiBox[boxKey] || {};
+  // 之前分析过的结果保存在本地，没有新的分析时直接显示它
+  const saved = aiGet(boxKey);
+  const box = state.aiBox[boxKey] || (saved ? { loading: false, error: '', text: saved.text, saved: true } : {});
   return `
     <div class="a-card">
       <div class="a-card-head" style="margin-bottom:6px;">
@@ -2165,13 +2684,15 @@ function renderAiCard(boxKey, title, btnLabel, onclickCode) {
         : box.error
           ? `<div style="font-size:12px;color:var(--red-6);">${escapeHtml(box.error)}</div>`
           : box.text
-            ? `<div class="md-body">${markdownToHtml(box.text)}</div>`
+            ? `<div class="md-body">${markdownToHtml(box.text)}</div>
+               ${box.saved ? `<div style="font-size:11px;color:var(--text-3);margin-top:6px;">这是上次保存的分析结果（${escapeHtml(relativeTime(Math.floor(saved.at / 1000)))}）${hasKey ? '· 点「重新分析」更新' : '· 配置 API Key 后可以重新分析'}</div>` : ''}`
             : `<div style="font-size:12px;color:var(--text-3);">${hasKey ? '点击右上角按钮，由 AI 教练基于真实战绩生成复盘建议' : '支持 DeepSeek / 智谱 GLM Coding Plan，API Key 仅保存在本机浏览器'}</div>`}
     </div>`;
 }
 
 async function callAi(boxKey, systemPrompt, userPrompt) {
   const prof = getActiveAiProfile();
+  const previous = state.aiBox[boxKey] || aiGet(boxKey) || {};
   state.aiBox[boxKey] = { loading: true, text: '', error: '' };
   render();
   try {
@@ -2185,9 +2706,10 @@ async function callAi(boxKey, systemPrompt, userPrompt) {
         userPrompt
       })
     });
+    aiSet(boxKey, res.content);
     state.aiBox[boxKey] = { loading: false, text: res.content, error: '' };
   } catch (e) {
-    state.aiBox[boxKey] = { loading: false, text: '', error: e.message };
+    state.aiBox[boxKey] = { loading: false, text: previous.text || '', error: e.message };
   }
   render();
 }
@@ -2386,10 +2908,131 @@ function drawRadar(data) {
   });
 }
 
+// 段位 / 参考分走势折线图：纵轴是参考分（带实际天梯分的点用实际分数），横轴是时间；升绿降红
+function drawRankTrend(data) {
+  const canvas = document.getElementById('rankTrendCanvas');
+  const pts = Array.isArray(data?.points) ? data.points : [];
+  if (!canvas || pts.length < 2) return;
+  const css = getComputedStyle(document.documentElement);
+  const grid = css.getPropertyValue('--radar-grid').trim();
+  const stroke = css.getPropertyValue('--radar-stroke').trim();
+  const textSub = css.getPropertyValue('--text-3').trim();
+  const textMain = css.getPropertyValue('--text-1').trim();
+  const up = css.getPropertyValue('--green-6').trim();
+  const down = css.getPropertyValue('--red-6').trim();
+
+  const valueOf = (p) => Number(p.mmr) || Number(p.estimatedMmr) || 0;
+  const values = pts.map(valueOf);
+  let lo = Math.min(...values);
+  let hi = Math.max(...values);
+  // 几乎没变化时也留出可见的起伏空间；刻度取整到 100 的倍数
+  if (hi - lo < 200) { const mid = (hi + lo) / 2; lo = mid - 100; hi = mid + 100; }
+  lo = Math.floor(lo / 100) * 100;
+  hi = Math.ceil(hi / 100) * 100;
+
+  const dpr = window.devicePixelRatio || 1;
+  const W = 320, H = 200;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+
+  const padL = 38, padR = 12, padT = 16, padB = 26;
+  const x = (i) => padL + (i * (W - padL - padR)) / (pts.length - 1);
+  const y = (v) => padT + ((hi - v) * (H - padT - padB)) / Math.max(1, hi - lo);
+
+  // 横向网格线 + 纵轴刻度
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.font = '500 10px Inter, sans-serif';
+  for (let step = 0; step <= 4; step++) {
+    const v = lo + ((hi - lo) * step) / 4;
+    const yy = y(v);
+    ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(W - padR, yy);
+    ctx.strokeStyle = grid; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = textSub; ctx.fillText(String(Math.round(v)), padL - 6, yy);
+  }
+
+  ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (let i = 1; i < pts.length; i++) {
+    ctx.beginPath(); ctx.moveTo(x(i - 1), y(values[i - 1])); ctx.lineTo(x(i), y(values[i]));
+    ctx.strokeStyle = values[i] >= values[i - 1] ? up : down; ctx.stroke();
+  }
+  pts.forEach((p, i) => {
+    ctx.beginPath(); ctx.arc(x(i), y(values[i]), i === pts.length - 1 ? 4 : 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = i === pts.length - 1 ? stroke : textMain; ctx.fill();
+  });
+
+  // 首尾日期与末点数值
+  const day = (sec) => { const d = new Date(sec * 1000); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  ctx.textBaseline = 'top'; ctx.fillStyle = textSub;
+  ctx.textAlign = 'left'; ctx.fillText(day(pts[0].time), padL - 28, H - padB + 8);
+  ctx.textAlign = 'right'; ctx.fillText(day(pts[pts.length - 1].time), W - padR, H - padB + 8);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.font = '700 11px Inter, sans-serif'; ctx.fillStyle = stroke;
+  const lastX = Math.min(W - padR - 14, Math.max(padL + 14, x(pts.length - 1)));
+  ctx.fillText(String(values[values.length - 1]), lastX, y(values[values.length - 1]) - 6);
+}
+
+// ==================== 数据备份与恢复 ====================
+// 四端共用的备份格式：{ app, schema, exportedAt, accounts, relations }。导入是合并，不覆盖现有数据。
+async function exportBackup() {
+  try {
+    const data = await api('/api/data/export');
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `d2pulse-backup-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showMessage(`已导出 ${data.accounts.length} 个账号、${data.relations.length} 条好友 / 关注 / 黑名单`);
+  } catch (e) { showMessage(e.message); }
+}
+
+async function importBackup(input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    showMessage('备份文件无法解析，请确认是 D2Pulse 导出的 JSON 文件');
+    return;
+  }
+  if (data?.app !== 'D2Pulse' || !Array.isArray(data.accounts) || !Array.isArray(data.relations)) {
+    showMessage('这不是 D2Pulse 的备份文件');
+    return;
+  }
+  if (!data.accounts.length && !data.relations.length) {
+    showMessage('备份文件里没有可导入的数据');
+    return;
+  }
+  if (!confirm(`将导入 ${data.accounts.length} 个账号、${data.relations.length} 条好友 / 关注 / 黑名单，与现有数据合并。继续？`)) return;
+  try {
+    const res = await api('/api/data/import', { method: 'POST', body: JSON.stringify({ accounts: data.accounts, relations: data.relations }) });
+    showMessage(`导入完成：账号 ${res.importedAccounts} 个，好友 / 关注 / 黑名单 ${res.importedRelations} 条${res.skipped ? `，跳过无效条目 ${res.skipped} 条` : ''}`);
+    await loadDashboardData();
+  } catch (e) { showMessage(e.message); }
+}
+
 // Init
 setTheme(state.theme);
 render();
 loadDashboardData();
+
+// 回到前台：离开超过 1 分钟就重新校验当前页的数据；首页 / 我的页面会顺带触发绑定账号的自动刷新
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+  if (!hiddenAt || Date.now() - hiddenAt < 60_000) return;
+  hiddenAt = 0;
+  const r = curRoute();
+  if (r.page === 'home' || r.page === 'mine') loadDashboardData();
+  else if (r.page === 'player') loadPlayerOverview(r.id, state.playerMode);
+});
 </script>
 </body>
 </html>

@@ -170,3 +170,8 @@ export async function fetchHeroStats() {
 export async function fetchItemConstants() {
   return odGet('/constants/items', {}, 7 * 24 * 3600 * 1000);
 }
+
+// 段位变化历史。只有部分玩家有数据，记录的是段位而不是天梯分数；一天内不变，缓存 1 小时
+export async function fetchPlayerRatings(accountId) {
+  return odGet(`/players/${accountId}/ratings`, {}, 3600 * 1000);
+}

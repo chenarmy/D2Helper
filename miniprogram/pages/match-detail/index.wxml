@@ -1,11 +1,21 @@
 <view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
-  <view wx:if="{{loading || !detail}}" class="a-card empty-box">加载 10 人对局战报...</view>
+  <view wx:if="{{staleAt}}" class="stale-banner">
+    <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+
+  <view wx:if="{{error && !detail}}" class="a-card">
+    <view class="empty-box" style="line-height:1.7;">{{error}}</view>
+    <view class="a-btn a-btn-primary" bindtap="onRetry">重试</view>
+  </view>
+
+  <view wx:elif="{{loading || !detail}}" class="a-card empty-box">加载 10 人对局战报...</view>
 
   <block wx:else>
     <view class="a-card" style="text-align:center;">
       <view class="row-center" style="justify-content:center;gap:12rpx;margin-bottom:12rpx;">
         <text class="a-tag a-tag-gray">{{detail.mode}}</text>
-        <text class="a-tag a-tag-gray">{{detail.ago}}</text>
+        <text class="a-tag a-tag-gray">{{detail.when}}</text>
       </view>
       <view class="{{detail.radiantWin ? 'win-text' : 'loss-text'}}" style="font-size:34rpx;font-weight:700;">
         {{detail.radiantWin ? '天辉胜利' : '夜魇胜利'}}
@@ -18,6 +28,30 @@
       <view class="text-sub" bindtap="onCopyMatchId">Match ID: {{detail.matchId}}（点击复制）· 点击公开玩家查档案</view>
     </view>
 
+    <!-- BP 阵容：选人 + 禁用（灰色打叉） -->
+    <view wx:if="{{draftRadiant.length || draftDire.length}}" class="a-card">
+      <view class="a-card-head">
+        <text class="a-card-title">BP 阵容</text>
+        <text class="text-sub">灰色为禁用</text>
+      </view>
+      <view class="draft-row">
+        <text class="draft-side win-text">天辉</text>
+        <view class="draft-heroes">
+          <view wx:for="{{draftRadiant}}" wx:key="order" class="draft-hero {{item.isPick ? '' : 'ban'}}">
+            <view class="hero-tile" style="background:{{item.heroBg}}">{{item.heroShort}}</view>
+          </view>
+        </view>
+      </view>
+      <view class="draft-row">
+        <text class="draft-side loss-text">夜魇</text>
+        <view class="draft-heroes">
+          <view wx:for="{{draftDire}}" wx:key="order" class="draft-hero {{item.isPick ? '' : 'ban'}}">
+            <view class="hero-tile" style="background:{{item.heroBg}}">{{item.heroShort}}</view>
+          </view>
+        </view>
+      </view>
+    </view>
+
     <!-- Radiant -->
     <view class="a-card">
       <view class="team-bar rad">
@@ -28,7 +62,7 @@
         class="dp-row"
         wx:for="{{detail.radiant}}"
         wx:for-index="pi"
-        wx:key="pi"
+        wx:key="slot"
         data-id="{{item.accountId}}"
         data-pub="{{item.isPublic}}"
         bindtap="onPlayerTap"
@@ -36,12 +70,15 @@
         <view class="row-center" style="flex:1;min-width:0;">
           <view class="hero-tile" style="background:{{item.heroBg}}">{{item.heroShort}}</view>
           <view style="flex:1;min-width:0;">
-            <view class="row-center" style="gap:8rpx;">
+            <view class="row-center" style="gap:8rpx;flex-wrap:wrap;">
               <text class="{{item.isPublic ? 'p-name' : 'p-anon'}}">{{item.name}}</text>
+              <text wx:if="{{item.rankShort}}" class="a-tag a-tag-gray">{{item.rankShort}}</text>
+              <text wx:if="{{item.partyN}}" class="a-tag a-tag-orange">开黑 {{item.partyN}}</text>
+              <text wx:for="{{item.relTags}}" wx:for-item="tag" wx:key="text" class="a-tag {{tag.cls}}">{{tag.text}}</text>
               <text wx:if="{{item.isPublic}}" class="a-tag a-tag-blue">查档案 ›</text>
             </view>
             <view class="item-tags">
-              <view wx:for="{{item.items}}" wx:for-item="it" wx:for-index="ii" wx:key="ii" class="it-icon" title="{{it.name}}">
+              <view wx:for="{{item.items}}" wx:for-item="it" wx:for-index="ii" wx:key="ii" class="it-icon {{it.kind || ''}}" title="{{it.name}}">
                 <image
                   wx:if="{{it.iconUrl}}"
                   class="it-img"
@@ -55,6 +92,13 @@
                 />
                 <text wx:else class="it-chip">{{it.name}}</text>
               </view>
+            </view>
+            <view wx:if="{{item.benchItems.length}}" class="bench-line">
+              <text>同英雄百分位：</text>
+              <block wx:for="{{item.benchItems}}" wx:for-item="b" wx:for-index="bi" wx:key="label">
+                <text wx:if="{{bi > 0}}" class="bench-dot">·</text>
+                <text class="{{b.top ? 'bench-top' : ''}}">{{b.label}} {{b.pct}}%</text>
+              </block>
             </view>
           </view>
         </view>
@@ -76,7 +120,7 @@
         class="dp-row"
         wx:for="{{detail.dire}}"
         wx:for-index="pi"
-        wx:key="pi"
+        wx:key="slot"
         data-id="{{item.accountId}}"
         data-pub="{{item.isPublic}}"
         bindtap="onPlayerTap"
@@ -84,12 +128,15 @@
         <view class="row-center" style="flex:1;min-width:0;">
           <view class="hero-tile" style="background:{{item.heroBg}}">{{item.heroShort}}</view>
           <view style="flex:1;min-width:0;">
-            <view class="row-center" style="gap:8rpx;">
+            <view class="row-center" style="gap:8rpx;flex-wrap:wrap;">
               <text class="{{item.isPublic ? 'p-name' : 'p-anon'}}">{{item.name}}</text>
+              <text wx:if="{{item.rankShort}}" class="a-tag a-tag-gray">{{item.rankShort}}</text>
+              <text wx:if="{{item.partyN}}" class="a-tag a-tag-orange">开黑 {{item.partyN}}</text>
+              <text wx:for="{{item.relTags}}" wx:for-item="tag" wx:key="text" class="a-tag {{tag.cls}}">{{tag.text}}</text>
               <text wx:if="{{item.isPublic}}" class="a-tag a-tag-blue">查档案 ›</text>
             </view>
             <view class="item-tags">
-              <view wx:for="{{item.items}}" wx:for-item="it" wx:for-index="ii" wx:key="ii" class="it-icon" title="{{it.name}}">
+              <view wx:for="{{item.items}}" wx:for-item="it" wx:for-index="ii" wx:key="ii" class="it-icon {{it.kind || ''}}" title="{{it.name}}">
                 <image
                   wx:if="{{it.iconUrl}}"
                   class="it-img"
@@ -104,6 +151,13 @@
                 <text wx:else class="it-chip">{{it.name}}</text>
               </view>
             </view>
+            <view wx:if="{{item.benchItems.length}}" class="bench-line">
+              <text>同英雄百分位：</text>
+              <block wx:for="{{item.benchItems}}" wx:for-item="b" wx:for-index="bi" wx:key="label">
+                <text wx:if="{{bi > 0}}" class="bench-dot">·</text>
+                <text class="{{b.top ? 'bench-top' : ''}}">{{b.label}} {{b.pct}}%</text>
+              </block>
+            </view>
           </view>
         </view>
         <view style="width:150rpx;text-align:right;">
@@ -113,5 +167,7 @@
         </view>
       </view>
     </view>
+
+    <view class="text-sub" style="text-align:center;">下拉可以重新向 OpenDota 拉取这场对局</view>
   </block>
 </view>

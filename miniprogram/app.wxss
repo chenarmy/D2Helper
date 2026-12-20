@@ -238,3 +238,19 @@ page {
 .win-text { color: var(--green-6); }
 .loss-text { color: var(--red-6); }
 .blue-text { color: var(--arcoblue-6); }
+
+/* 刷新失败提示条：只在"接口失败且页面显示的是本地缓存"时出现 */
+.stale-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 20rpx;
+  padding: 14rpx 20rpx;
+  border-radius: 14rpx;
+  background: var(--orange-1);
+  color: var(--orange-6);
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+.stale-retry { flex-shrink: 0; font-weight: 600; text-decoration: underline; }

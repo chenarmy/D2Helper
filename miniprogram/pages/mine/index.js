@@ -5,7 +5,10 @@ Page({
     theme: 'light',
     accounts: [],
     friendsCount: 0,
-    blacklistCount: 0
+    blacklistCount: 0,
+    // 大于 0 表示有接口刷新失败、页面正在显示本地缓存（值 = 缓存时间）
+    staleAt: 0,
+    staleText: ''
   },
 
   onShow() {
@@ -30,11 +33,84 @@ Page({
       if (cached) apply(cached);
       return !!cached;
     }).some(Boolean);
+    this.setData({ staleAt: 0, staleText: '' });
     const errors = await Promise.all(jobs.map(([path, apply]) =>
       api.revalidate(path, apply).catch(e => e)
     ));
+    if (!isLatest()) return;
+    // 有接口刷新失败、页面正显示它的本地缓存时，顶部给出提示
+    const staleAt = api.staleSinceAny(jobs.map(([path]) => path));
+    this.setData({
+      staleAt,
+      staleText: staleAt ? '更新于 ' + api.relativeTime(staleAt / 1000) : ''
+    });
     const firstError = errors.find(Boolean);
     if (firstError && !hasCache) wx.showToast({ title: firstError.message || '加载失败', icon: 'none' });
+  },
+
+  onRetry() {
+    this.loadData();
+  },
+
+  // ==================== 数据备份与恢复 ====================
+  // 备份内容复制到剪贴板（各端通用），同时存成文件，可以发送到聊天 / 文件传输助手
+  async onExportBackup() {
+    wx.showLoading({ title: '导出中...' });
+    let res;
+    try {
+      res = await api.exportBackup();
+    } catch (e) {
+      wx.hideLoading();
+      wx.showToast({ title: e.message, icon: 'none' });
+      return;
+    }
+    wx.hideLoading();
+    wx.showModal({
+      title: '备份已复制到剪贴板',
+      content: `包含 ${res.accounts} 个账号、${res.relations} 条好友 / 关注 / 黑名单。请把剪贴板里的内容保存好，换设备后用「导入备份」粘贴即可恢复。`,
+      confirmText: '发送备份文件',
+      cancelText: '完成',
+      success: (r) => {
+        if (!r.confirm || !wx.shareFileMessage) return;
+        wx.shareFileMessage({ filePath: res.filePath, fileName: 'd2pulse-backup.json', fail: () => {} });
+      }
+    });
+  },
+
+  onImportBackup() {
+    wx.showActionSheet({
+      itemList: ['从聊天选择备份文件', '粘贴剪贴板里的备份'],
+      success: (r) => this.importFrom(r.tapIndex === 0 ? api.chooseBackupFile() : api.readClipboard()),
+      fail: () => {}
+    });
+  },
+
+  // readPromise resolve 备份文件的文本内容
+  async importFrom(readPromise) {
+    let backup;
+    try {
+      backup = api.parseBackup(await readPromise);
+    } catch (e) {
+      if (e.message !== '已取消') wx.showToast({ title: e.message, icon: 'none' });
+      return;
+    }
+    wx.showModal({
+      title: '导入备份',
+      content: `将导入 ${backup.accounts.length} 个账号、${backup.relations.length} 条好友 / 关注 / 黑名单，与现有数据合并。继续？`,
+      success: async (r) => {
+        if (!r.confirm) return;
+        wx.showLoading({ title: '导入中...' });
+        try {
+          const res = await api.importBackup(backup);
+          wx.hideLoading();
+          wx.showToast({ title: `已导入 ${res.importedAccounts} 个账号、${res.importedRelations} 条关系`, icon: 'none' });
+          this.loadData();
+        } catch (e) {
+          wx.hideLoading();
+          wx.showToast({ title: e.message, icon: 'none' });
+        }
+      }
+    });
   },
 
   onToggleTheme() {

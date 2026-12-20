@@ -6,6 +6,9 @@ Page({
     loading: false,
     searchQuery: '',
     searchResults: [],
+    // 大于 0 表示有接口刷新失败、页面正在显示本地缓存（值 = 缓存时间）
+    staleAt: 0,
+    staleText: '',
     activeFilter: 'all',
     accounts: [],
     filteredAccounts: [],
@@ -24,11 +27,20 @@ Page({
   onShow() {
     const app = getApp();
     this.setData({ theme: app.globalData.theme || 'light' });
+    this._shown = true;
     this.loadData();
+  },
+
+  onHide() {
+    this._shown = false;
   },
 
   onPullDownRefresh() {
     this.loadData().finally(() => wx.stopPullDownRefresh());
+  },
+
+  onRetry() {
+    this.loadData();
   },
 
   async loadData() {
@@ -57,14 +69,28 @@ Page({
       const cached = api.peekCache(path);
       if (cached) apply(cached);
     });
-    this.setData({ loading: !accountsCached });
+    this.setData({ loading: !accountsCached, staleAt: 0, staleText: '' });
     const errors = await Promise.all(jobs.map(([path, apply]) =>
       api.revalidate(path, apply).catch(e => e)
     ));
+    if (!isLatest()) return;
+    // 有接口刷新失败、页面正显示它的本地缓存时，顶部给出提示
+    const staleAt = api.staleSinceAny(jobs.map(([path]) => path));
+    this.setData({
+      staleAt,
+      staleText: staleAt ? '更新于 ' + api.relativeTime(staleAt / 1000) : ''
+    });
     const firstError = errors.find(Boolean);
     if (firstError) {
       wx.showToast({ title: accountsCached ? '网络异常，当前显示本地缓存数据' : (firstError.message || '加载失败'), icon: 'none' });
       if (!accountsCached) this.setData({ loading: false });
+      return;
+    }
+    // 已绑定的账号每 10 分钟自动向 OpenDota 提交一次刷新，让刚打完的对局尽快出现
+    const refreshed = await api.autoRefreshAccounts(this.data.accounts);
+    if (refreshed && isLatest() && this._shown) {
+      // OpenDota 解析需要几秒：稍后再拉一次
+      setTimeout(() => { if (isLatest() && this._shown) this.loadData(); }, 4000);
     }
   },
 

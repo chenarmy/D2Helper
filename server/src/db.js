@@ -189,7 +189,8 @@ export function listViewHistory(userId, limit = 10) {
 }
 
 // ---- Match Detail Persistent Cache ----
-// 对局结果不会变，缓存永久有效；parsed=false 表示 OpenDota 还没解析完（缺承伤/团战数据），由路由决定是否后台补拉
+// 对局结果不会变，缓存长期有效；recent=true 表示对局刚结束不久（OpenDota 可能在几分钟后才补齐部分字段），
+// 路由据此在命中缓存时后台补拉一次
 export function getCachedMatch(matchId) {
   const row = db.prepare(`SELECT payload_json, cached_at FROM match_cache WHERE match_id = ?`).get(String(matchId));
   if (!row) return null;
@@ -200,12 +201,12 @@ export function getCachedMatch(matchId) {
   }
 }
 
-export function saveCachedMatch(matchId, formatted, parsed = true) {
+export function saveCachedMatch(matchId, formatted, recent = false) {
   db.prepare(`
     INSERT INTO match_cache (match_id, payload_json, cached_at)
     VALUES (?, ?, ?)
     ON CONFLICT(match_id) DO UPDATE SET payload_json = excluded.payload_json, cached_at = excluded.cached_at
-  `).run(String(matchId), JSON.stringify({ ...formatted, parsed: Boolean(parsed) }), Date.now());
+  `).run(String(matchId), JSON.stringify({ ...formatted, recent: Boolean(recent) }), Date.now());
 }
 
 // ---- OpenDota Response Persistent Cache ----

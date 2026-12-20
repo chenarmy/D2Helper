@@ -1,4 +1,9 @@
 <view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view wx:if="{{staleAt}}" class="stale-banner">
+    <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+
   <view class="a-card">
     <view class="row-between" style="margin-bottom:20rpx;">
       <view class="row-center">
@@ -66,6 +71,19 @@
     <view class="menu-row" bindtap="goBlacklist">
       <text>避坑黑名单管理</text>
       <text class="text-sub">{{blacklistCount}} 人 ›</text>
+    </view>
+  </view>
+
+  <view class="a-card">
+    <view class="a-card-head">
+      <text class="a-card-title">数据备份与恢复</text>
+    </view>
+    <view class="text-sub" style="line-height:1.7;margin-bottom:20rpx;">
+      把已绑定账号、好友 / 关注 / 黑名单备份出来，换设备后导入即可恢复（与现有数据合并，不会覆盖）。备份不含 AI 的 API Key，Android / iOS / 网页版之间可以互相导入。
+    </view>
+    <view class="row-center" style="gap:14rpx;">
+      <view class="a-btn a-btn-secondary" style="flex:1;" bindtap="onExportBackup">导出备份</view>
+      <view class="a-btn a-btn-outline" style="flex:1;" bindtap="onImportBackup">导入备份</view>
     </view>
   </view>
 </view>
