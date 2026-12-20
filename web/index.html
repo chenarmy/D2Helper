@@ -1806,8 +1806,8 @@ function renderPlayer() {
       const hasRealMmr = pts.some((p) => Number(p.mmr) > 0);
       tabBody = `
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-          <span style="font-size:12px;color:var(--text-2);">${t.source === 'history' ? '段位变化历史' : '按对局平均段位估算'}</span>
-          <span class="a-tag a-tag-gray">${pts.length} 个记录点</span>
+          <span style="font-size:12px;color:var(--text-2);">${t.source === 'history' ? '段位升降记录' : '按对局平均段位估算'}</span>
+          <span class="a-tag a-tag-gray">${t.source === 'history' ? `${t.changes ?? pts.length} 次变化` : `${pts.length} 个记录点`}</span>
         </div>
         <div style="display:flex;justify-content:center;">
           <canvas id="rankTrendCanvas" width="320" height="200" style="width:320px;height:200px;"></canvas>
@@ -1818,7 +1818,9 @@ function renderPlayer() {
           <div><div class="stat-lbl">期间最高</div><div class="stat-val" style="font-size:14px;color:var(--green-6);">${escapeHtml(best.rankShort)}</div></div>
         </div>
         <div style="font-size:11px;color:var(--text-3);margin-top:8px;line-height:1.6;">
-          走势按段位估算，不是天梯分数${t.source === 'matches' ? '；每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）' : (hasRealMmr ? '；带分数的点为 OpenDota 记录到的实际天梯分' : '')}。
+          走势按段位估算，不是天梯分数${t.source === 'matches'
+            ? '；每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）'
+            : (pts.length > (t.changes ?? pts.length) ? '；每次升星 / 掉星记一个点，之后段位没变，所以是平线' : '；每次升星 / 掉星记一个点')}${hasRealMmr ? '；带分数的点为 OpenDota 记录到的实际天梯分' : ''}。
         </div>`;
     }
   } else if (state.playerSubTab === 'radar') {

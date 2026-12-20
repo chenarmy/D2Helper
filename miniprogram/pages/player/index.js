@@ -324,7 +324,8 @@ Page({
       const points = res.points || [];
       const valueOf = (p) => p.mmr || p.estimatedMmr || 0;
       const best = points.reduce((a, b) => (valueOf(b) > valueOf(a) ? b : a), points[0]);
-      const trend = { source: res.source, points, last: points[points.length - 1] || null, best: best || null };
+      // changes = 段位变化的次数（history 时服务端可能补了一个"段位未变"的末点，points 会比它多 1）
+      const trend = { source: res.source, changes: res.changes || 0, points, last: points[points.length - 1] || null, best: best || null };
       this.setData({ trend, trendLoading: false }, () => this.drawTrendCanvas(trend));
     };
     const cached = api.peekCache(path);

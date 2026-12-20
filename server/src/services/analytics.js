@@ -210,10 +210,30 @@ export function rankPointsFromMatches(recent) {
     .sort((a, b) => a.time - b.time);
 }
 
-/** 组合两种来源：至少 2 个点才画得出来；返回 { source, points } */
+/**
+ * 段位变化历史只在升星 / 掉星时记一条。最近一次变化之后如果还在打天梯，补一个点（时间 = 最近一场天梯对局，段位不变），
+ * 折线一直画到最近，而不是停在最后一次变化的那天。
+ */
+export function withUnchangedTail(points, recent) {
+  if (!points.length) return points;
+  let lastMatchTime = 0;
+  for (const m of (Array.isArray(recent) ? recent : [])) {
+    const t = Number(m?.start_time) || 0;
+    if (t > lastMatchTime) lastMatchTime = t;
+  }
+  const last = points[points.length - 1];
+  // 变化当天晚些时候还在打：不需要补点（图本来就算到了那天）
+  if (!lastMatchTime || lastMatchTime < last.time + 86400) return points;
+  return [...points, { ...last, time: lastMatchTime, unchanged: true }];
+}
+
+/**
+ * 组合两种来源：至少 2 个点才画得出来。
+ * 返回 { source, points[, changes] }：history 时 changes = 段位变化的次数（points 的最后一个可能是补的"段位未变"点）。
+ */
 export function buildRankTrend(history, recentMatches) {
   const fromRatings = rankPointsFromRatings(history);
-  if (fromRatings.length >= 2) return { source: 'history', points: fromRatings };
+  if (fromRatings.length >= 2) return { source: 'history', changes: fromRatings.length, points: withUnchangedTail(fromRatings, recentMatches) };
   const fromMatches = rankPointsFromMatches(recentMatches);
   if (fromMatches.length >= 2) return { source: 'matches', points: fromMatches };
   return { source: 'none', points: [] };

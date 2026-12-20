@@ -275,8 +275,8 @@
           </block>
           <block wx:else>
             <view class="row-between" style="margin-bottom:8rpx;">
-              <text class="text-sub">{{trend.source === 'history' ? '段位变化历史' : '按对局平均段位估算'}}</text>
-              <text class="a-tag a-tag-gray">{{trend.points.length}} 个记录点</text>
+              <text class="text-sub">{{trend.source === 'history' ? '段位升降记录' : '按对局平均段位估算'}}</text>
+              <text class="a-tag a-tag-gray">{{trend.source === 'history' ? (trend.changes || trend.points.length) + ' 次变化' : trend.points.length + ' 个记录点'}}</text>
             </view>
             <view style="display:flex;justify-content:center;">
               <canvas type="2d" id="trendCanvas" style="width:300px;height:200px;"></canvas>
@@ -296,7 +296,7 @@
               </view>
             </view>
             <view class="text-sub" style="margin-top:8rpx;line-height:1.6;">
-              走势按段位估算，不是天梯分数{{trend.source === 'matches' ? '；每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）' : ''}}。
+              走势按段位估算，不是天梯分数{{trend.source === 'matches' ? '；每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）' : (trend.points.length > (trend.changes || trend.points.length) ? '；每次升星 / 掉星记一个点，之后段位没变，所以是平线' : '；每次升星 / 掉星记一个点')}}。
             </view>
           </block>
         </block>
