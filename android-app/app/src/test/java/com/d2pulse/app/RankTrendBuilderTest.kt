@@ -62,6 +62,40 @@ class RankTrendBuilderTest {
     }
 
     @Test
+    fun historyGetsAnUnchangedTailUpToTheLatestRankedMatch() {
+        val ratings = arr(
+            """[
+            {"time":${day0 - 40 * 86_400},"rank_tier":72},
+            {"time":${day0 - 5 * 86_400},"rank_tier":74}
+        ]"""
+        )
+        val played = arr(
+            """[
+            {"start_time":${day0 + 3600},"average_rank":74},
+            {"start_time":${day0 - 86_400},"average_rank":75}
+        ]"""
+        )
+        val t = RankTrendBuilder.build(ratings, played)
+        assertEquals(RankTrendBuilder.SOURCE_HISTORY, t.source)
+        assertEquals(2, t.changes)
+        // 段位变化历史只在升星 / 掉星时记一条：最近一次变化之后还在打天梯，补一个"段位未变"的点，时间 = 最近一场对局
+        assertEquals(3, t.points.size)
+        assertEquals(day0 + 3600, t.points[2].time)
+        assertEquals(74, t.points[2].rankTier)
+        assertEquals(5157, t.points[2].estimatedMmr)
+        // 最后一次变化就在最近（最近一场对局的半小时前）：不补点；没有对局列表也不补
+        val justChanged = arr(
+            """[
+            {"time":${day0 - 40 * 86_400},"rank_tier":72},
+            {"time":${day0 + 1800},"rank_tier":74}
+        ]"""
+        )
+        assertEquals(2, RankTrendBuilder.build(justChanged, played).points.size)
+        assertEquals(2, RankTrendBuilder.build(ratings, null).points.size)
+        assertEquals(2, RankTrendBuilder.build(ratings, arr("[]")).points.size)
+    }
+
+    @Test
     fun historyWinsOverMatches_andTwoPointsAreTheMinimum() {
         val one = arr("""[{"time":"2026-11-27T12:15:02Z","rank_tier":74}]""")
         val two = arr("""[{"time":"2026-11-27T12:15:02Z","rank_tier":74},{"time":"2026-10-11T00:00:00Z","rank_tier":73}]""")

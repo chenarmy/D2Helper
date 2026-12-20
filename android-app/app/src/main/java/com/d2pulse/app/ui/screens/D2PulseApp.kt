@@ -1863,12 +1863,16 @@ private fun PlayerScreen(
                                 val last = pts.last()
                                 val best = pts.maxByOrNull { it.mmr ?: it.estimatedMmr } ?: last
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    // 段位升降记录只在升星 / 掉星时记一条（changes = 变化次数），最后一个点可能是补的"段位未变"
                                     Text(
-                                        if (t.source == RankTrendBuilder.SOURCE_HISTORY) "段位变化历史" else "按对局平均段位估算",
+                                        if (t.source == RankTrendBuilder.SOURCE_HISTORY) "段位升降记录" else "按对局平均段位估算",
                                         fontSize = 12.sp,
                                         color = arco.text2
                                     )
-                                    ArcoTag("${pts.size} 个记录点", "gray")
+                                    ArcoTag(
+                                        if (t.source == RankTrendBuilder.SOURCE_HISTORY) "${t.changes} 次变化" else "${pts.size} 个记录点",
+                                        "gray"
+                                    )
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 RankTrendChart(pts)
@@ -1889,7 +1893,11 @@ private fun PlayerScreen(
                                 Text(
                                     "走势按段位估算，不是天梯分数。" + if (t.source == RankTrendBuilder.SOURCE_MATCHES) {
                                         "每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）。"
-                                    } else "",
+                                    } else if (pts.size > t.changes) {
+                                        "每次升星 / 掉星记一个点；之后段位没变，所以是平线。"
+                                    } else {
+                                        "每次升星 / 掉星记一个点。"
+                                    },
                                     fontSize = 11.sp,
                                     color = arco.text3,
                                     lineHeight = 17.sp

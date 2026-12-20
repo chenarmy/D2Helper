@@ -472,8 +472,12 @@ class OpenDotaClientCacheTest {
         cacheDir.deleteRecursively()
         val fromHistory = newClient().loadRankTrend("100")
         assertEquals("history", fromHistory.source)
-        assertEquals(2, fromHistory.points.size)
+        // 最近一次变化（11-27）之后还在打天梯：补一个"段位未变"的点，时间 = 最近一场对局
+        assertEquals(2, fromHistory.changes)
+        assertEquals(3, fromHistory.points.size)
         assertEquals("超凡IV", fromHistory.points[1].rankShort)
+        assertEquals(day0 + 3600, fromHistory.points[2].time)
+        assertEquals("超凡IV", fromHistory.points[2].rankShort)
         assertTrue(fromHistory.hasData)
     }
 

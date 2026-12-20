@@ -82,10 +82,28 @@ object RankTrendBuilder {
         }.sortedBy { it.time }
     }
 
-    /** 组合两种来源：至少 2 个点才画得出来 */
+    /**
+     * 段位变化历史只在升星 / 掉星时记一条。最近一次变化之后如果还在打天梯，补一个点（时间 = 最近一场天梯对局，段位不变），
+     * 折线一直画到最近，而不是停在最后一次变化的那天。
+     */
+    fun withUnchangedTail(points: List<RankTrendPoint>, matches: JsonArray?): List<RankTrendPoint> {
+        if (points.isEmpty()) return points
+        var lastMatchTime = 0L
+        matches?.forEach { el ->
+            val o = el as? JsonObject ?: return@forEach
+            val t = o.primitive("start_time")?.longOrNull ?: 0L
+            if (t > lastMatchTime) lastMatchTime = t
+        }
+        val last = points.last()
+        // 变化当天晚些时候还在打：不需要补点（图本来就算到了那天）
+        if (lastMatchTime == 0L || lastMatchTime < last.time + DAY_SEC) return points
+        return points + last.copy(time = lastMatchTime)
+    }
+
+    /** 组合两种来源：至少 2 个点才画得出来。history 时 changes = 段位变化的次数（points 的最后一个可能是补的"段位未变"点） */
     fun build(ratings: JsonArray?, matches: JsonArray?): RankTrend {
         val fromRatings = fromRatings(ratings)
-        if (fromRatings.size >= MIN_POINTS) return RankTrend(SOURCE_HISTORY, fromRatings)
+        if (fromRatings.size >= MIN_POINTS) return RankTrend(SOURCE_HISTORY, withUnchangedTail(fromRatings, matches), fromRatings.size)
         val fromMatches = fromMatches(matches)
         if (fromMatches.size >= MIN_POINTS) return RankTrend(SOURCE_MATCHES, fromMatches)
         return RankTrend(SOURCE_NONE, emptyList())

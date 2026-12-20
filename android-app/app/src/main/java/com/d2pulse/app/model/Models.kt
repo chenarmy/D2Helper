@@ -295,8 +295,8 @@ data class RankTrendPoint(
     val mmr: Int? = null
 )
 
-/** 段位 / 参考分走势。source：history = 段位变化历史；matches = 按对局平均段位估算；none = 没有可用数据 */
-data class RankTrend(val source: String, val points: List<RankTrendPoint>) {
+/** 段位 / 天梯分走势。source：history = 段位升降记录（每次变化一个点，可能补一个"段位未变"的末点）；matches = 按对局平均段位估算；none = 没有可用数据 */
+data class RankTrend(val source: String, val points: List<RankTrendPoint>, val changes: Int = 0) {
     val hasData: Boolean get() = points.size >= 2
 }
 
