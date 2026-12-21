@@ -40,6 +40,7 @@ import {
   upgradeLegacyItems
 } from './services/analytics.js';
 import { parseItemCatalog } from './constants/itemTable.js';
+import { getProScene } from './services/proScene.js';
 import {
   deleteBoundAccount,
   deleteRelation,
@@ -167,6 +168,8 @@ app.get('/api/accounts', cacheAware(async (req) => {
         displayMmr: mmr.mmr,
         mmrSource: mmr.source,
         mmrSample: mmr.sample,
+        // 最近 8 场天梯对局（英雄、胜负、KDA）：首页直接摆出来，不用点进档案才知道最近打得怎么样
+        recentMatches: formattedRecent,
         weekWin: Number(weekWl?.win) || 0,
         weekLose: Number(weekWl?.lose) || 0,
         recentOutcomes: formattedRecent.map(m => m.win)
@@ -754,6 +757,15 @@ app.get('/api/meta/heroes', cacheAware(async (req) => {
 }));
 
 app.get('/api/meta/ranks', async () => ({ ranks: RANK_TABLE }));
+
+// ---- 职业选手榜：最近还在打职业比赛的强队及其现役阵容（约 100 人），每天向 OpenDota 同步一次 ----
+// 没有新鲜数据时先返回内置快照并标记 x-cache: stale，客户端稍后再取一次就是同步后的
+app.get('/api/meta/pros', async (req, reply) => {
+  const res = await getProScene();
+  if (!res) return reply.code(503).send({ error: '职业选手数据暂时拿不到，请稍后再试' });
+  if (res.stale) reply.header('x-cache', 'stale');
+  return res.scene;
+});
 
 // ---- Stateless AI Chat Proxy (avoids browser CORS for H5, never persists user API keys) ----
 function normalizeChatCompletionsUrl(baseUrl) {

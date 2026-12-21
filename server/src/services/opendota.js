@@ -39,14 +39,14 @@ function cacheKeyFor(path, query = {}) {
   return `od:${BASE_URL}${path}${qs ? `?${qs}` : ''}`;
 }
 
-async function requestOpenDota(url) {
+async function requestOpenDota(url, timeoutMs = 15_000) {
   const res = await fetch(url, {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
       'User-Agent': 'D2Pulse/1.0'
     },
-    signal: AbortSignal.timeout(15_000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
 
   if (res.status === 429) {
@@ -63,10 +63,10 @@ async function requestOpenDota(url) {
 }
 
 // 真正发请求：同一 key 并发只发一次，结果同时写入内存与磁盘
-function fetchAndStore(cacheKey, url, ttlMs, persist) {
+function fetchAndStore(cacheKey, url, ttlMs, persist, timeoutMs) {
   const reqPromise = (async () => {
     try {
-      const data = await requestOpenDota(url);
+      const data = await requestOpenDota(url, timeoutMs);
       if (ttlMs > 0) apiCache.set(cacheKey, data, ttlMs);
       if (persist) setApiCache(cacheKey, data);
       return data;
@@ -83,8 +83,9 @@ function fetchAndStore(cacheKey, url, ttlMs, persist) {
  * 1. 内存里有未过期的 → 直接返回
  * 2. 磁盘上有旧数据（含服务重启后）→ 立即返回旧数据，同时后台刷新（stale-while-revalidate）
  * 3. 都没有 → 请求 OpenDota 并落盘
+ * timeoutMs：个别接口（如 /proPlayers，约 5MB）响应很慢，需要更长的超时
  */
-export async function odGet(path, query = {}, ttlMs = 300_000, { persist = true, force = false } = {}) {
+export async function odGet(path, query = {}, ttlMs = 300_000, { persist = true, force = false, timeoutMs = 15_000 } = {}) {
   const cacheKey = cacheKeyFor(path, query);
   if (!force) {
     const cached = apiCache.get(cacheKey);
@@ -95,7 +96,7 @@ export async function odGet(path, query = {}, ttlMs = 300_000, { persist = true,
       const trace = cacheTrace.getStore();
       if (trace) trace.stale = true;
       if (!inflight.has(cacheKey)) {
-        fetchAndStore(cacheKey, buildUrl(path, query), ttlMs, persist)
+        fetchAndStore(cacheKey, buildUrl(path, query), ttlMs, persist, timeoutMs)
           .catch((err) => console.warn(`[cache] 后台刷新失败 ${path}: ${err.message}`));
       }
       return stale.value;
@@ -105,7 +106,7 @@ export async function odGet(path, query = {}, ttlMs = 300_000, { persist = true,
   if (inflight.has(cacheKey)) {
     return inflight.get(cacheKey);
   }
-  return fetchAndStore(cacheKey, buildUrl(path, query), ttlMs, persist);
+  return fetchAndStore(cacheKey, buildUrl(path, query), ttlMs, persist, timeoutMs);
 }
 
 export async function odPost(path) {
