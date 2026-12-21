@@ -125,13 +125,16 @@ export function computeRecentEvaluation(matches = []) {
   const rating = round1(clamp(rawScore, 1.0, 5.0));
   const stars = Math.round(rating);
 
-  let comment = '发挥平稳，保持节奏稳步上分';
-  if (firstWin && streak >= 4) comment = `${streak} 连胜火热手感，今天必上大分`;
-  else if (!firstWin && streak >= 4) comment = `遭遇 ${streak} 连败，建议歇一局调整状态`;
+  // 点评要和战绩对得上：先看连胜连败，再看胜率落在哪一档（不能 9 胜 11 负还写"稳步上分"）
+  let comment;
+  if (firstWin && streak >= 4) comment = `${streak} 连胜，手感火热`;
+  else if (!firstWin && streak >= 4) comment = `遭遇 ${streak} 连败，建议歇一局再打`;
   else if (avgDeaths >= 9.5 && wr < 0.5) comment = '阵亡偏多，注意团战站位与视野';
-  else if (avgKda >= 4.2 && wr >= 0.55) comment = '高效输出与参战，大腿级发挥';
-  else if (wr >= 0.6) comment = '近期胜率亮眼，团队核心节奏点';
-  else if (wr <= 0.35) comment = '近期局势偏逆风，多与队友沟通联动';
+  else if (wr >= 0.6) comment = avgKda >= 4.2 ? '胜率和输出都很亮眼，保持这个节奏' : '近期胜率亮眼，团队核心节奏点';
+  else if (wr >= 0.55) comment = '近期胜率不错，继续保持';
+  else if (wr >= 0.45) comment = '胜率接近五成，状态平稳';
+  else if (wr > 0.35) comment = '近期胜率偏低，可以先打几场匹配找找手感';
+  else comment = '近期局势偏逆风，多与队友沟通联动';
 
   return {
     rating,
