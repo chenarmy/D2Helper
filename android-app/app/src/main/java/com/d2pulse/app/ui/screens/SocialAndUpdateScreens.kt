@@ -40,8 +40,8 @@ fun SocialCenterScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             ArcoCard(padding = 8.dp) {
@@ -64,10 +64,10 @@ fun SocialCenterScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column {
                                 Text("亲友 / 固定开黑好友", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                                Text("保存在本机，查看档案时自动展示同队开黑胜率", fontSize = 11.sp, color = arco.text3)
+                                Text("保存在本机，查看档案时自动展示同队开黑胜率", fontSize = 12.sp, color = arco.text3)
                             }
                             Button(onClick = { onAddRelation("FRIEND") }, shape = RoundedCornerShape(6.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
-                                Text("＋ 添加", fontSize = 12.sp)
+                                Text("添加", fontSize = 12.sp)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -84,10 +84,10 @@ fun SocialCenterScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column {
                                 Text("关注的选手 / 主播 / 高手", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                                Text("区分于开黑好友，专门用来追踪大佬与职业选手战绩", fontSize = 11.sp, color = arco.text3)
+                                Text("区分于开黑好友，专门用来追踪大佬与职业选手战绩", fontSize = 12.sp, color = arco.text3)
                             }
                             Button(onClick = { onAddRelation("FOLLOW") }, shape = RoundedCornerShape(6.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
-                                Text("＋ 关注", fontSize = 12.sp)
+                                Text("关注", fontSize = 12.sp)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -102,7 +102,7 @@ fun SocialCenterScreen(
 
                     else -> {
                         Text("历史同场队友（自动同步主号 OpenDota 记录）", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                        Text("展示与主号真实同场过的玩家、同队胜率与对手胜率", fontSize = 11.sp, color = arco.text3)
+                        Text("展示与主号真实同场过的玩家、同队胜率与对手胜率", fontSize = 12.sp, color = arco.text3)
                         Spacer(Modifier.height(8.dp))
                         when {
                             !hasPrimaryAccount -> Text("请先绑定你的主号 Dota 2 ID，即可自动分析历史队友", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(vertical = 14.dp))
@@ -128,14 +128,14 @@ fun SocialCenterScreen(
                                             Column {
                                                 Text(pr.personaName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
                                                 val againstTxt = if (pr.againstGames > 0) " · 对手 ${pr.againstGames}局(${DotaMeta.fmtPct(pr.againstWinRate)})" else ""
-                                                Text("同队 ${pr.withGames}局 (${DotaMeta.fmtPct(pr.winRate)})$againstTxt", fontSize = 11.sp, color = arco.text3)
+                                                Text("同队 ${pr.withGames}局 (${DotaMeta.fmtPct(pr.winRate)})$againstTxt", fontSize = 12.sp, color = arco.text3)
                                             }
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             if (!friendIds.contains(pr.accountId)) {
                                                 Text(
-                                                    "＋好友",
-                                                    fontSize = 11.sp,
+                                                    "加好友",
+                                                    fontSize = 12.sp,
                                                     color = arco.green,
                                                     fontWeight = FontWeight.SemiBold,
                                                     modifier = Modifier.clickable { onQuickSaveRelation("FRIEND", pr.accountId, pr.personaName) }
@@ -145,8 +145,8 @@ fun SocialCenterScreen(
                                             }
                                             if (!followIds.contains(pr.accountId)) {
                                                 Text(
-                                                    "＋关注",
-                                                    fontSize = 11.sp,
+                                                    "关注",
+                                                    fontSize = 12.sp,
                                                     color = arco.blue,
                                                     modifier = Modifier.clickable { onQuickSaveRelation("FOLLOW", pr.accountId, pr.personaName) }
                                                 )
@@ -189,7 +189,7 @@ private fun SocialRelationRow(
                     ArcoTag(r.rankShort, r.rankTag)
                     if (type == "FOLLOW") ArcoTag("关注", "purple")
                 }
-                Text(r.item.remark.ifBlank { "ID ${r.item.accountId}" }, fontSize = 11.sp, color = arco.text3)
+                Text(r.item.remark.ifBlank { "ID ${r.item.accountId}" }, fontSize = 12.sp, color = arco.text3)
             }
         }
         Text("移除", fontSize = 12.sp, color = arco.red, modifier = Modifier.clickable { onRemove() })

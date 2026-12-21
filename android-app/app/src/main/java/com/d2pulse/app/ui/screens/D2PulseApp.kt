@@ -24,7 +24,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -76,6 +79,7 @@ sealed interface Route {
     data class Social(val initialTab: String = "FRIEND") : Route
     data object Blacklist : Route
     data object AiSettings : Route
+    data object Pros : Route
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,6 +137,13 @@ fun D2PulseRoot(store: LocalStore) {
     // 待确认导入的备份
     var pendingBackup by remember { mutableStateOf<BackupFile?>(null) }
     var lastReloadAt by remember { mutableStateOf(System.currentTimeMillis()) }
+    // 职业选手榜：先用内置快照 / 本地缓存画出来，向 OpenDota 同步完成后再更新一次
+    var proScene by remember { mutableStateOf<ProScene?>(null) }
+    fun loadProScene() {
+        scope.launch {
+            runCatching { client.loadProScene { fresh -> proScene = fresh } }.onSuccess { proScene = it }
+        }
+    }
 
     // Dialog states
     var showBindDialog by remember { mutableStateOf(false) }
@@ -252,6 +263,7 @@ fun D2PulseRoot(store: LocalStore) {
 
     LaunchedEffect(Unit) {
         reloadDashboard()
+        loadProScene()
         checkAppUpdate(manual = false)
     }
 
@@ -319,9 +331,10 @@ fun D2PulseRoot(store: LocalStore) {
                             Route.Mine -> "账号与设置"
                             is Route.Player -> "玩家档案"
                             is Route.Match -> "对局战报"
-                            is Route.Social -> "社交关系 · 好友 / 关注 / 队友"
-                            Route.Blacklist -> "避坑黑名单"
-                            Route.AiSettings -> "AI 模型与数据源设置"
+                            is Route.Social -> "好友与关注"
+                            Route.Blacklist -> "避坑名单"
+                            Route.Pros -> "职业选手"
+                            Route.AiSettings -> "AI 教练设置"
                         }
                         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     },
@@ -346,19 +359,19 @@ fun D2PulseRoot(store: LocalStore) {
                             selected = current is Route.Home,
                             onClick = { switchTab(Route.Home); reloadDashboard() },
                             icon = { Icon(Icons.Rounded.Dashboard, contentDescription = "战绩") },
-                            label = { Text("战绩", fontSize = 11.sp) }
+                            label = { Text("战绩", fontSize = 12.sp) }
                         )
                         NavigationBarItem(
                             selected = current is Route.Explore,
                             onClick = { switchTab(Route.Explore) },
                             icon = { Icon(Icons.Rounded.Explore, contentDescription = "发现") },
-                            label = { Text("发现", fontSize = 11.sp) }
+                            label = { Text("发现", fontSize = 12.sp) }
                         )
                         NavigationBarItem(
                             selected = current is Route.Mine,
                             onClick = { switchTab(Route.Mine); reloadDashboard() },
                             icon = { Icon(Icons.Rounded.Person, contentDescription = "我的") },
-                            label = { Text("我的", fontSize = 11.sp) }
+                            label = { Text("我的", fontSize = 12.sp) }
                         )
                     }
                 }
@@ -393,6 +406,9 @@ fun D2PulseRoot(store: LocalStore) {
                             onOpenExplore = { switchTab(Route.Explore) },
                             onOpenPlayer = { push(Route.Player(it)) },
                             onOpenAiSettings = { push(Route.AiSettings) },
+                            proScene = proScene,
+                            onOpenPros = { push(Route.Pros) },
+                            onOpenMatch = { push(Route.Match(it)) },
                             onAddRelation = { type -> relationDialogState = Triple(type, "", "") },
                             onSearch = { q -> client.searchPlayers(q) },
                             onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
@@ -405,8 +421,9 @@ fun D2PulseRoot(store: LocalStore) {
                             localData = localData,
                             client = client,
                             aiClient = aiClient,
+                            proScene = proScene,
                             onOpenPlayer = { push(Route.Player(it)) },
-                            onOpenRank = { showRankDialog = true },
+                            onOpenPros = { push(Route.Pros) },
                             onOpenAiSettings = { push(Route.AiSettings) },
                             onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
                             onToast = ::toast,
@@ -519,6 +536,11 @@ fun D2PulseRoot(store: LocalStore) {
                                 reloadDashboard()
                                 toast("已移除记录")
                             },
+                            onOpenPlayer = { push(Route.Player(it)) }
+                        )
+
+                        Route.Pros -> ProsScreen(
+                            scene = proScene,
                             onOpenPlayer = { push(Route.Player(it)) }
                         )
 
@@ -668,7 +690,10 @@ private fun HomeScreen(
     onCopyText: (String) -> Unit,
     onToast: (String) -> Unit,
     aiRecall: (String) -> AiResultEntry?,
-    aiRemember: (String, String, String) -> Unit
+    aiRemember: (String, String, String) -> Unit,
+    proScene: ProScene?,
+    onOpenPros: () -> Unit,
+    onOpenMatch: (String) -> Unit
 ) {
     val arco = LocalArco.current
     val scope = rememberCoroutineScope()
@@ -716,8 +741,8 @@ private fun HomeScreen(
     ArcoPullRefresh(refreshing = refreshing, onRefresh = onRefresh) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
         notice?.let { n ->
@@ -775,7 +800,7 @@ private fun HomeScreen(
                                 AvatarBadge(c.personaName, size = 32.dp, circle = true)
                                 Column {
                                     Text(c.personaName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                                    Text("ID ${c.accountId}", fontSize = 11.sp, color = arco.text3)
+                                    Text("ID ${c.accountId}", fontSize = 12.sp, color = arco.text3)
                                 }
                             }
                             ArcoTag("查看 ›", "blue")
@@ -785,96 +810,56 @@ private fun HomeScreen(
             }
         }
 
-        // Multi-Account Switcher Pills
-        item {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChipItem("全部账号 (${localData.boundAccounts.size})", activeFilter == "all") { onSelectFilter("all") }
-                accountCards.forEach { card ->
-                    FilterChipItem(card.personaName, activeFilter == card.account.accountId) {
-                        onSelectFilter(card.account.accountId)
+        // 只有两个以上账号才需要切换；绑定更多账号的入口在"我的"里
+        if (accountCards.size > 1) {
+            item {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChipItem("全部账号 (${accountCards.size})", activeFilter == "all") { onSelectFilter("all") }
+                    accountCards.forEach { card ->
+                        FilterChipItem(card.personaName, activeFilter == card.account.accountId) {
+                            onSelectFilter(card.account.accountId)
+                        }
                     }
                 }
-                FilterChipItem("＋ 绑定新号", false) { onOpenBind() }
             }
         }
 
-        // Multi-Account Weekly Dashboard
-        item {
-            ArcoCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("本周天梯概览", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
-                        if (sumT > 0) ArcoTag("胜率 ${DotaMeta.fmtPct(sumWr)}", if (sumWr >= 50.0) "green" else "red")
-                    }
-                    Text("${sumW}胜 ${sumL}负", fontSize = 12.sp, color = arco.text3)
-                }
-                Spacer(Modifier.height(10.dp))
-                when {
-                    showLoading && accountCards.isEmpty() -> {
-                        Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                        }
-                    }
-                    filtered.isEmpty() -> {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("暂未绑定 Dota 2 账号（支持多号本地存储）", fontSize = 13.sp, color = arco.text2)
-                            Spacer(Modifier.height(10.dp))
-                            Button(onClick = onOpenBind, shape = RoundedCornerShape(6.dp)) {
-                                Text("＋ 立即绑定我的 ID", fontSize = 12.sp)
-                            }
-                        }
-                    }
-                    else -> {
-                        filtered.forEach { card ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(arco.fill1)
-                                    .border(1.dp, arco.border, RoundedCornerShape(8.dp))
-                                    .clickable { onOpenPlayer(card.account.accountId) }
-                                    .padding(11.dp)
-                            ) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                                        AvatarBadge(card.personaName)
-                                        Column {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text(card.personaName, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                ArcoTag(card.account.alias, if (card.account.isPrimary) "blue" else "gray")
-                                            }
-                                            Text("${card.rankShort} · ${card.displayMmr?.let { "≈$it" } ?: "--"} 分 · ID ${card.account.accountId}", fontSize = 11.sp, color = arco.text3)
-                                        }
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Row {
-                                            Text("${card.weekWin}胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.green)
-                                            Text(" / ", fontSize = 12.sp, color = arco.text3)
-                                            Text("${card.weekLose}负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.red)
-                                        }
-                                        Spacer(Modifier.height(4.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            card.recentOutcomes.forEach { w ->
-                                                Box(Modifier.size(6.dp).clip(RoundedCornerShape(2.dp)).background(if (w) arco.green else arco.red))
-                                            }
-                                        }
-                                    }
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                SplitWinBar(card.weekWin, card.weekLose)
-                            }
-                        }
+        // 本周战绩：胜率大字 + 最近 8 场的英雄格子（点格子直接进战报）；新用户只给一张引导卡，不摆空模块
+        when {
+            showLoading && accountCards.isEmpty() -> item { WeekCardSkeleton() }
+            accountCards.isEmpty() -> item {
+                ArcoCard {
+                    Text("绑定你的 Dota 2 ID", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = arco.text1)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "本周战绩、每一局的战报、AI 复盘，打开就能看。没有广告，数据只存在你自己的设备上。",
+                        fontSize = 14.sp,
+                        lineHeight = 22.sp,
+                        color = arco.text2
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = onOpenBind,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("绑定并查看", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
+            else -> filtered.forEach { card ->
+                item { WeekCard(card, onOpenPlayer = { onOpenPlayer(card.account.accountId) }, onOpenMatch = onOpenMatch) }
             }
         }
 
         // AI Weekly Coach Card (when accounts bound)
-        if (filtered.isNotEmpty()) {
+        // AI 周报：没配置密钥时不显示空卡（入口在"我的"里）
+        if (filtered.isNotEmpty() && aiProfile.apiKey.isNotBlank()) {
             item {
                 AiAnalysisCard(
                     title = "AI 本周战绩诊断",
@@ -903,17 +888,13 @@ private fun HomeScreen(
             }
         }
 
-        // 2x2 Quick Tool Tiles
+        // 快捷入口：一行四个
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ToolTile("版本答案", "高分局实时胜率", "♛", "blue", Modifier.weight(1f), onOpenExplore)
-                    ToolTile("社交中心", "好友 / 关注 / 队友", "友", "green", Modifier.weight(1f)) { onOpenSocial("FRIEND") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ToolTile("避坑黑名单", "${localData.relations.count { it.type == "BLACKLIST" }} 条记录", "盾", "red", Modifier.weight(1f), onOpenBlacklist)
-                    ToolTile("段位分数表", "先锋至冠绝", "★", "orange", Modifier.weight(1f), onOpenRank)
-                }
+            Row(Modifier.fillMaxWidth()) {
+                QuickAction("版本答案", Icons.Rounded.EmojiEvents, "blue", Modifier.weight(1f), onOpenExplore)
+                QuickAction("开黑好友", Icons.Rounded.Groups, "green", Modifier.weight(1f)) { onOpenSocial("FRIEND") }
+                QuickAction("避坑名单", Icons.Rounded.Shield, "red", Modifier.weight(1f), onOpenBlacklist)
+                QuickAction("段位分数", Icons.Rounded.BarChart, "orange", Modifier.weight(1f), onOpenRank)
             }
         }
 
@@ -923,7 +904,7 @@ private fun HomeScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("好友 / 关注 / 队友", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
                     Text(
-                        if (socialTab == "PEERS") "全部队友 ›" else "＋ 添加",
+                        if (socialTab == "PEERS") "全部队友 ›" else "添加",
                         color = arco.blue,
                         fontSize = 12.sp,
                         modifier = Modifier.clickable {
@@ -976,7 +957,7 @@ private fun HomeScreen(
                                     AvatarBadge(pr.personaName, size = 34.dp, circle = true)
                                     Column {
                                         Text(pr.personaName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                                        Text("同队 ${pr.withGames}局 (${DotaMeta.fmtPct(pr.winRate)})", fontSize = 11.sp, color = arco.text3)
+                                        Text("同队 ${pr.withGames}局 (${DotaMeta.fmtPct(pr.winRate)})", fontSize = 12.sp, color = arco.text3)
                                     }
                                 }
                                 ArcoTag(DotaMeta.fmtPct(pr.winRate), if (pr.winRate >= 50.0) "green" else "red")
@@ -987,39 +968,184 @@ private fun HomeScreen(
             }
         }
 
-        // Recent History or Pro Public IDs
+        // 职业选手：名单每天从 OpenDota 同步（见 ProSceneBuilder），首页只摆前一排
+        val pros = proScene?.players.orEmpty().take(10)
+        item {
+            SectionHeader(
+                title = if (accountCards.isEmpty()) "先看看职业选手" else "职业选手",
+                modifier = Modifier.padding(top = 4.dp),
+                actionLabel = proScene?.total?.takeIf { it > 0 }?.let { "全部 $it 人 ›" } ?: "全部 ›",
+                onAction = onOpenPros
+            )
+        }
         item {
             ArcoCard {
-                val hasHist = localData.viewHistory.isNotEmpty()
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (hasHist) "最近查看" else "公开职业选手（一键实测）", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
-                    Text("直连 OpenDota", fontSize = 11.sp, color = arco.text3)
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    val items = if (hasHist) {
-                        localData.viewHistory.map { Triple(it.accountId, it.personaName, it.rankShort) }
-                    } else {
-                        DotaMeta.PRO_SAMPLES
+                if (pros.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        pros.forEach { p ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .width(60.dp)
+                                    .clickable { onOpenPlayer(p.accountId) }
+                            ) {
+                                AvatarImage(p.avatarUrl, p.name, size = 52.dp)
+                                Spacer(Modifier.height(6.dp))
+                                Text(p.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(proTeamOf(proScene, p.accountId), fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
-                    items.forEach { (id, name, sub) ->
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.width(64.dp).clickable { onOpenPlayer(id) }
-                        ) {
-                            AvatarBadge(name, size = 40.dp, circle = true)
-                            Spacer(Modifier.height(4.dp))
-                            Text(name, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(sub.ifBlank { id }, fontSize = 10.sp, color = arco.text3, maxLines = 1)
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        repeat(4) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Skeleton(Modifier.size(52.dp), radius = 26.dp)
+                                Spacer(Modifier.height(6.dp))
+                                SkeletonLine(52.dp, height = 12.dp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 最近查看（看过别人之后再出现）
+        if (localData.viewHistory.isNotEmpty()) {
+            item {
+                SectionHeader(title = "最近查看")
+                ArcoCard {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        localData.viewHistory.take(10).forEach { h ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .width(60.dp)
+                                    .clickable { onOpenPlayer(h.accountId) }
+                            ) {
+                                AvatarImage("", h.personaName, size = 52.dp)
+                                Spacer(Modifier.height(6.dp))
+                                Text(h.personaName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(h.rankShort.ifBlank { h.accountId }, fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
             }
         }
     }
+    }
+}
+
+/** 一名选手所在的队伍名（榜单是按队伍分组的） */
+private fun proTeamOf(scene: ProScene?, accountId: String): String =
+    scene?.teams?.firstOrNull { t -> t.players.any { it.accountId == accountId } }?.name.orEmpty()
+
+/** 本周战绩卡：头像、名字和段位在第一行，胜率大字 + 胜负条，下面是最近 8 场的英雄格子 */
+@Composable
+private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMatch: (String) -> Unit) {
+    val arco = LocalArco.current
+    val total = card.weekWin + card.weekLose
+    val pct = if (total > 0) card.weekWin * 100 / total else 0
+    ArcoCard(padding = 0.dp) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpenPlayer() }
+                .padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AvatarImage(card.avatarUrl, card.personaName, size = 48.dp, circle = false)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(card.personaName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        ArcoTag(card.account.alias, "gray")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(card.rankShort.ifBlank { "未定级" }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.goldText)
+                        card.displayMmr?.let { mmr ->
+                            Text("·", fontSize = 12.sp, color = arco.text4)
+                            Text("≈$mmr 分", fontSize = 12.sp, color = arco.text3)
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${card.weekWin} 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen)
+                    Text(" / ", fontSize = 13.sp, color = arco.text4)
+                    Text("${card.weekLose} 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed)
+                }
+                Chevron(Modifier.padding(start = 4.dp))
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (total > 0) "$pct%" else "--",
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (total == 0) arco.text3 else if (pct >= 50) arco.textGreen else arco.textRed
+                )
+                Text("本周胜率", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(bottom = 4.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            SplitWinBar(card.weekWin, card.weekLose)
+            if (card.recentMatches.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    card.recentMatches.take(8).forEach { m ->
+                        Box(Modifier.weight(1f)) { HeroFormTile(m) { onOpenMatch(m.matchId) } }
+                    }
+                    repeat(8 - card.recentMatches.size.coerceAtMost(8)) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekCardSkeleton() {
+    ArcoCard {
+        SkeletonPlayerHeader()
+        Spacer(Modifier.height(20.dp))
+        SkeletonLine(96.dp, height = 28.dp)
+        Spacer(Modifier.height(16.dp))
+        Skeleton(
+            Modifier
+                .fillMaxWidth()
+                .height(8.dp),
+            radius = 999.dp
+        )
+    }
+}
+
+/** 快捷入口：圆角方块里的线性图标 + 一行说明 */
+@Composable
+private fun QuickAction(label: String, icon: ImageVector, tone: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val arco = LocalArco.current
+    val (bg, fg) = tagColors(arco, tone)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(bg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text2)
     }
 }
 
@@ -1038,7 +1164,7 @@ private fun HomeRelationItem(name: String, rankShort: String, rankTag: String, s
                     Text(name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
                     ArcoTag(rankShort, rankTag)
                 }
-                Text(sub, fontSize = 11.sp, color = arco.text3)
+                Text(sub, fontSize = 12.sp, color = arco.text3)
             }
         }
         Text("查看 ›", color = arco.blue, fontSize = 12.sp)
@@ -1062,28 +1188,6 @@ private fun FilterChipItem(label: String, active: Boolean, onClick: () -> Unit) 
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
             color = if (active) arco.blue else arco.text2
         )
-    }
-}
-
-@Composable
-private fun ToolTile(title: String, sub: String, glyph: String, tone: String, modifier: Modifier, onClick: () -> Unit) {
-    val arco = LocalArco.current
-    val (bg, fg) = tagColors(arco, tone)
-    Surface(
-        modifier = modifier.clickable { onClick() },
-        shape = RoundedCornerShape(10.dp),
-        color = arco.card,
-        border = androidx.compose.foundation.BorderStroke(1.dp, arco.border)
-    ) {
-        Row(modifier = Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(bg), contentAlignment = Alignment.Center) {
-                Text(glyph, color = fg, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
-            Column {
-                Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                Text(sub, fontSize = 11.sp, color = arco.text3)
-            }
-        }
     }
 }
 
@@ -1345,11 +1449,32 @@ private fun PlayerScreen(
             return
         }
         if (showLoading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
-                    Spacer(Modifier.height(10.dp))
-                    Text("正在从 OpenDota 拉取实时战绩...", fontSize = 13.sp, color = arco.text3)
+            // 加载中：先摆出资料卡和近 20 场的形状
+            ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
+                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ArcoCard(padding = 0.dp) {
+                        Skeleton(Modifier.fillMaxWidth().height(88.dp), radius = 0.dp)
+                        Column(Modifier.padding(16.dp).offset(y = (-24).dp)) {
+                            SkeletonPlayerHeader()
+                            Spacer(Modifier.height(20.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Skeleton(Modifier.size(64.dp), radius = 32.dp)
+                                SkeletonLine(120.dp, height = 28.dp)
+                            }
+                            Spacer(Modifier.height(20.dp))
+                            Skeleton(Modifier.fillMaxWidth().height(14.dp))
+                        }
+                    }
+                    ArcoCard {
+                        SkeletonLine(96.dp)
+                        Spacer(Modifier.height(12.dp))
+                        Skeleton(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(120.dp),
+                            radius = 10.dp
+                        )
+                    }
                 }
             }
         }
@@ -1417,7 +1542,7 @@ private fun PlayerScreen(
                         )
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text("OpenDota 不支持按开黑人数查询，这一项会在已加载的对局里过滤。", fontSize = 11.sp, color = arco.text3)
+                    Text("按人数筛选只在已经加载出来的对局里进行。", fontSize = 12.sp, color = arco.text3)
                 }
             },
             confirmButton = { TextButton(onClick = { showPartyDialog = false }) { Text("关闭") } }
@@ -1427,8 +1552,8 @@ private fun PlayerScreen(
     ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
@@ -1455,7 +1580,7 @@ private fun PlayerScreen(
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = ::refreshAll, modifier = Modifier.weight(1f), shape = RoundedCornerShape(6.dp)) {
-                            Text("↻ 尝试刷新", fontSize = 12.sp)
+                            Text("尝试刷新", fontSize = 12.sp)
                         }
                         OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f), shape = RoundedCornerShape(6.dp)) {
                             Text("返回首页", fontSize = 12.sp)
@@ -1510,38 +1635,71 @@ private fun PlayerScreen(
             return@LazyColumn
         }
 
-        // Profile Header Card
+        // 资料卡：最近一场的英雄原图当封面，头像压在封面下沿；段位徽章 + 天梯分大字 + 三个关键数
         item {
-            ArcoCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                        AvatarBadge(ov.personaName, size = 44.dp)
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(ov.personaName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                ArcoTag(ov.rankShort, ov.rankTag)
-                            }
-                            Text(
-                                "ID: ${ov.accountId} · 点击复制",
-                                fontSize = 11.sp,
-                                color = arco.text3,
-                                modifier = Modifier.clickable { onCopyText(ov.accountId) }
+            val cover = ov.matches.firstOrNull()?.heroIconUrl.orEmpty()
+            ArcoCard(padding = 0.dp) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(88.dp)
+                ) {
+                    if (cover.isNotBlank()) {
+                        PlainImage(cover, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 1f to arco.card)
                             )
+                        )
+                    } else {
+                        Box(Modifier.fillMaxSize().background(arco.fill2))
+                    }
+                }
+                Column(
+                    Modifier
+                        .padding(horizontal = 16.dp)
+                        .offset(y = (-24).dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AvatarImage(
+                            url = ov.avatarUrl,
+                            name = ov.personaName,
+                            size = 56.dp,
+                            circle = false,
+                            modifier = Modifier.border(3.dp, arco.card, RoundedCornerShape(17.dp))
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(ov.personaName, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(ov.rankName.ifBlank { ov.rankShort }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.goldText)
+                                Text(
+                                    "· ID ${ov.accountId}",
+                                    fontSize = 12.sp,
+                                    color = arco.text3,
+                                    modifier = Modifier.clickable { onCopyText(ov.accountId) }
+                                )
+                            }
+                        }
+                        // 已绑定的账号只有一个刷新按钮；别人的档案可以关注 / 加好友
+                        if (boundAccount != null) {
+                            FilledTonalButton(
+                                onClick = ::refreshAll,
+                                enabled = !refreshing,
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = if (refreshing) "刷新中" else "刷新数据", modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
-                    if (boundAccount != null) {
-                        FilledTonalButton(
-                            onClick = ::refreshAll,
-                            shape = RoundedCornerShape(6.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                        ) { Text(if (refreshing) "刷新中..." else "↻ 刷新", fontSize = 12.sp) }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = ::refreshAll,
-                                shape = RoundedCornerShape(6.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) { Text("↻", fontSize = 11.sp) }
+                    if (boundAccount == null) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = ::refreshAll, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (refreshing) "刷新中..." else "刷新", fontSize = 13.sp)
+                            }
                             OutlinedButton(
                                 onClick = {
                                     if (followItem != null) {
@@ -1551,9 +1709,9 @@ private fun PlayerScreen(
                                         onAddRelation("FOLLOW", accountId, ov.personaName)
                                     }
                                 },
-                                shape = RoundedCornerShape(6.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) { Text(if (followItem != null) "已关注" else "＋关注", fontSize = 11.sp) }
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                            ) { Text(if (followItem != null) "已关注" else "关注", fontSize = 13.sp) }
                             Button(
                                 onClick = {
                                     if (friendItem != null) {
@@ -1563,135 +1721,110 @@ private fun PlayerScreen(
                                         onAddRelation("FRIEND", accountId, ov.personaName)
                                     }
                                 },
-                                shape = RoundedCornerShape(6.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) { Text(if (friendItem != null) "✓ 好友" else "＋好友", fontSize = 11.sp) }
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                            ) { Text(if (friendItem != null) "好友" else "加好友", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                         }
                     }
-                }
 
-                Spacer(Modifier.height(12.dp))
-                ArcoSegmented(
-                    options = GameModeFilter.entries.map { it.key to it.label },
-                    selectedKey = mode.key,
-                    onSelect = { k -> mode = GameModeFilter.entries.first { it.key == k } }
-                )
-
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(arco.fill1)
-                        .padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
-                    StatCell(
-                        label = "天梯分",
-                        value = ov.displayMmr?.let { "≈$it" } ?: "--",
-                        valueColor = arco.blue,
-                        modifier = Modifier.weight(1f)
+                    Spacer(Modifier.height(16.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        RankMedal(ov.rankTier, ov.leaderboardRank, size = 72.dp)
+                        Column {
+                            // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
+                            Text(ov.displayMmr?.let { "≈$it" } ?: "--", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = arco.goldText)
+                            Spacer(Modifier.height(4.dp))
+                            Text("天梯分 · 估算", fontSize = 12.sp, color = arco.text3)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    StatStrip(
+                        values = listOf("场次" to ov.totalMatches.toString(), "胜率" to DotaMeta.fmtPct(ov.winRate), "近 20 场 KDA" to ov.evaluation.kdaText),
+                        colors = listOf(arco.text1, if (ov.winRate >= 50.0) arco.textGreen else arco.textRed, arco.text1)
                     )
-                    StatCell("场次", ov.totalMatches.toString(), arco.text1, Modifier.weight(1f))
-                    StatCell("胜率", DotaMeta.fmtPct(ov.winRate), if (ov.winRate >= 50.0) arco.green else arco.red, Modifier.weight(1f))
-                    StatCell("近20 KDA", ov.evaluation.kdaText, arco.text1, Modifier.weight(1f))
-                }
-
-                ov.peerWithMe?.let { peer ->
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(arco.blueBg)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("与我的主号同队开黑 ${peer.total} 场", fontSize = 12.sp, color = arco.blue)
-                        Text("${peer.wins}胜 ${peer.losses}负 (${DotaMeta.fmtPct(peer.winRate)})", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = arco.blue)
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (boundAccount != null) {
-                        // 已绑定的账号不再有"手动记录天梯分"：天梯分是自动估算的
-                        OutlinedButton(onClick = onOpenBind, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp)) {
-                            Text("＋ 绑定小号", fontSize = 12.sp)
+                    Spacer(Modifier.height(16.dp))
+                    ArcoSegmented(
+                        options = GameModeFilter.entries.map { it.key to it.label },
+                        selectedKey = mode.key,
+                        onSelect = { k -> mode = GameModeFilter.entries.first { it.key == k } }
+                    )
+                    ov.peerWithMe?.let { peer ->
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(arco.blueBg)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("与我的主号同队开黑 ${peer.total} 场", fontSize = 12.sp, color = arco.blue)
+                            Text("${peer.wins} 胜 ${peer.losses} 负（${DotaMeta.fmtPct(peer.winRate)}）", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = arco.blue)
                         }
-                    } else {
-                        OutlinedButton(
-                            onClick = {
-                                if (blackItem != null) {
-                                    onLocalDataChanged(store.removeRelation(accountId, "BLACKLIST"))
-                                    onToast("已移出黑名单")
-                                } else {
-                                    onAddRelation("BLACKLIST", accountId, ov.personaName)
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) { Text(if (blackItem != null) "已在黑名单" else "加入黑名单", fontSize = 12.sp) }
-                        OutlinedButton(
-                            onClick = {
-                                onLocalDataChanged(store.bindAccount(accountId, "我的账号"))
-                                onToast("已绑定到我的账号")
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) { Text("绑定为我的号", fontSize = 12.sp) }
                     }
+                    // 已绑定的账号没有额外操作（天梯分是自动估算的，不再手动记录）
+                    if (boundAccount == null) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (blackItem != null) {
+                                        onLocalDataChanged(store.removeRelation(accountId, "BLACKLIST"))
+                                        onToast("已移出避坑名单")
+                                    } else {
+                                        onAddRelation("BLACKLIST", accountId, ov.personaName)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) { Text(if (blackItem != null) "已在避坑名单" else "加入避坑名单", fontSize = 13.sp, maxLines = 1) }
+                            OutlinedButton(
+                                onClick = {
+                                    onLocalDataChanged(store.bindAccount(accountId, "我的账号"))
+                                    onToast("已绑定到我的账号")
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) { Text("绑定为我的号", fontSize = 13.sp, maxLines = 1) }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
                 }
             }
         }
 
-        // 20-Match Form Matrix Card
+        // 近 20 场：一格一场（英雄图铺满正方形，赢绿框、输红框、MVP 金框）
         item {
             ArcoCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("近 20 场走势", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
-                        ArcoTag("${ov.evaluation.wins}胜", "green")
-                        ArcoTag("${ov.evaluation.losses}负", "red")
-                    }
-                    ArcoTag("评分 ${DotaMeta.fmt1(ov.evaluation.rating)} / 5", "orange")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Text("近 20 场", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1, modifier = Modifier.weight(1f))
+                    Text("${ov.evaluation.wins} 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen)
+                    Text(" · ", fontSize = 13.sp, color = arco.text4)
+                    Text("${ov.evaluation.losses} 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed)
+                    Text(" · ", fontSize = 13.sp, color = arco.text4)
+                    Text("KDA ${ov.evaluation.kdaText}", fontSize = 13.sp, color = arco.text2)
                 }
-                Spacer(Modifier.height(5.dp))
-                Text(ov.evaluation.comment, fontSize = 12.sp, color = arco.text3)
-                Spacer(Modifier.height(10.dp))
-                val rows = ov.matches.chunked(10)
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    rows.forEach { rowItems ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            rowItems.forEach { m ->
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(24.dp)
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(if (m.win) arco.greenBg else arco.redBg)
-                                        .then(if (m.mvp) Modifier.border(1.5.dp, arco.orange, RoundedCornerShape(5.dp)) else Modifier)
-                                        .clickable { onOpenMatch(m.matchId) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (m.mvp) "★" else if (m.win) "W" else "L",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (m.win) arco.green else arco.red
-                                    )
-                                }
-                            }
-                            repeat(10 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                Spacer(Modifier.height(12.dp))
+                ov.matches.chunked(10).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        rowItems.forEach { m ->
+                            Box(Modifier.weight(1f)) { HeroFormTile(m) { onOpenMatch(m.matchId) } }
                         }
+                        repeat(10 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
+                    Spacer(Modifier.height(5.dp))
                 }
+                Text(
+                    "评分 ${DotaMeta.fmt1(ov.evaluation.rating)} / 5 · ${ov.evaluation.comment}",
+                    fontSize = 12.sp,
+                    color = arco.text3,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
             }
         }
 
-        // AI Coach Deep Evaluation Card
-        item {
+        // AI 教练：没配置密钥时不显示（入口在"我的"里）
+        if (aiProfile.apiKey.isNotBlank()) item {
             AiAnalysisCard(
                 title = "AI 教练综合点评",
                 buttonText = "深度分析",
@@ -1741,38 +1874,24 @@ private fun PlayerScreen(
 
                 when (subTab) {
                     "matches" -> {
-                        // 筛选条：英雄 / 时间范围 / 开黑人数
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            FilterChipItem(filters.hero?.let { "英雄：${DotaMeta.getHero(it).name}" } ?: "按英雄筛选", filters.hero != null) { showHeroPicker = true }
-                            FilterChipItem(filters.days?.let { "近 $it 天" } ?: "时间范围", filters.days != null) { showDaysDialog = true }
-                            FilterChipItem(if (filters.party > 0) "${filters.party} 人开黑" else "开黑人数", filters.party > 0) { showPartyDialog = true }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (filters.active) "点击对局查看 10 人详情" else "点击对局查看 10 人详情 · 可筛选",
-                                fontSize = 11.sp,
-                                color = arco.text3
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("all" to "全部", "win" to "胜场", "loss" to "败场").forEach { (k, l) ->
-                                    Text(
-                                        l,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (resultFilter == k) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (resultFilter == k) arco.blue else arco.text3,
-                                        modifier = Modifier.clickable { resultFilter = k }
-                                    )
-                                }
+                        // 筛选：英雄 / 时间 / 开黑人数；右边是 全部 / 胜 / 负
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChipItem(filters.hero?.let { "英雄：${DotaMeta.getHero(it).name}" } ?: "英雄", filters.hero != null) { showHeroPicker = true }
+                                FilterChipItem(filters.days?.let { "近 $it 天" } ?: "时间", filters.days != null) { showDaysDialog = true }
+                                FilterChipItem(if (filters.party > 0) "${filters.party} 人开黑" else "开黑", filters.party > 0) { showPartyDialog = true }
                             }
+                            ResultSwitch(resultFilter) { resultFilter = it }
                         }
                         if (filters.active) {
-                            Spacer(Modifier.height(4.dp))
                             Text(
                                 "清除筛选",
-                                fontSize = 11.sp,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = arco.blue,
-                                modifier = Modifier.clickable { applyFilters(MatchFilters()) }
+                                modifier = Modifier
+                                    .clickable { applyFilters(MatchFilters()) }
+                                    .padding(vertical = 10.dp)
                             )
                         }
                         Spacer(Modifier.height(8.dp))
@@ -1783,60 +1902,35 @@ private fun PlayerScreen(
                             .filter { filters.party == 0 || it.partySize == filters.party }
                             .filter { resultFilter == "all" || (resultFilter == "win" && it.win) || (resultFilter == "loss" && !it.win) }
                         if (list.isEmpty() && !listLoading) {
-                            Text(
-                                if (filters.active) "该筛选条件下没有对局" else "该模式下暂无公开对局",
-                                fontSize = 12.sp,
-                                color = arco.text3,
-                                modifier = Modifier.padding(vertical = 14.dp)
+                            EmptyState(
+                                title = if (filters.active) "该筛选条件下没有对局" else "该模式下暂无公开对局",
+                                text = if (filters.active) "换一个筛选条件，或者清除筛选" else "这个模式下最近没有公开的对局"
                             )
                         } else {
-                            list.forEach { m ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenMatch(m.matchId) }
-                                        .padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                        Box(Modifier.width(3.dp).height(34.dp).clip(RoundedCornerShape(2.dp)).background(if (m.win) arco.green else arco.red))
-                                        HeroTile(m.heroShort, m.heroColorHex, m.heroIconUrl)
-                                        Column {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                Text(m.heroName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                                                ArcoTag(if (m.win) "胜" else "负", if (m.win) "green" else "red")
-                                            }
-                                            // "xx前"按当前时间现算，数据来自缓存时也不会显示过期的文字
-                                            Text("${DotaMeta.whenText(m.startTime, m.ago)} · ${m.party} · ${m.avgRankShort}", fontSize = 11.sp, color = arco.text3)
-                                        }
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text("${m.kills}/${m.deaths}/${m.assists}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.text1)
-                                        Text("KDA ${m.kdaText} · ${m.duration}", fontSize = 11.sp, color = arco.text3)
-                                    }
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                list.forEach { m ->
+                                    // "xx前"按当前时间现算，数据来自缓存时也不会显示过期的文字
+                                    val rankPart = if (m.avgRankShort.isNotBlank() && m.avgRankShort != "-") " · ${m.avgRankShort}" else ""
+                                    val meta = "${DotaMeta.whenText(m.startTime, m.ago)} · ${m.party}$rankPart"
+                                    MatchRow(m, meta) { onOpenMatch(m.matchId) }
                                 }
-                                HorizontalDivider(color = arco.border, thickness = 0.5.dp)
                             }
                         }
                         val canLoadMore = hasMore && (filters.active || base.size >= 20)
                         when {
                             listLoading -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                             }
-                            canLoadMore && list.isNotEmpty() -> Text(
-                                "加载更多对局",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = arco.blue,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { loadMatchList(reset = false) }
-                                    .padding(vertical = 10.dp),
-                                textAlign = TextAlign.Center
-                            )
+                            canLoadMore && list.isNotEmpty() -> {
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = { loadMatchList(reset = false) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) { Text("加载更多对局", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                            }
                             else -> if (!hasMore && source.size > 20) {
-                                Text("已经到底了", fontSize = 11.sp, color = arco.text3, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center)
+                                Text("已经到底了", fontSize = 12.sp, color = arco.text3, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -1898,7 +1992,7 @@ private fun PlayerScreen(
                                     } else {
                                         "每次升星 / 掉星记一个点。"
                                     },
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = arco.text3,
                                     lineHeight = 17.sp
                                 )
@@ -1956,7 +2050,7 @@ private fun PlayerScreen(
                                     Column(Modifier.weight(1f)) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text(h.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                                            Text("${h.wins}胜/${h.games}场", fontSize = 11.sp, color = arco.text3)
+                                            Text("${h.wins}胜/${h.games}场", fontSize = 12.sp, color = arco.text3)
                                         }
                                         Spacer(Modifier.height(4.dp))
                                         LinearProgressIndicator(
@@ -2000,7 +2094,7 @@ private fun PlayerScreen(
                                         Column {
                                             Text(pr.personaName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
                                             val agTxt = if (pr.againstGames > 0) " · 对手 ${pr.againstGames}局(${DotaMeta.fmtPct(pr.againstWinRate)})" else ""
-                                            Text("同队 ${pr.withGames}局 (${DotaMeta.fmtPct(pr.winRate)})$agTxt", fontSize = 11.sp, color = arco.text3)
+                                            Text("同队 ${pr.withGames}局 (${DotaMeta.fmtPct(pr.winRate)})$agTxt", fontSize = 12.sp, color = arco.text3)
                                         }
                                     }
                                     ArcoTag(DotaMeta.fmtPct(pr.winRate), if (pr.winRate >= 50.0) "green" else "red")
@@ -2015,11 +2109,39 @@ private fun PlayerScreen(
     }
 }
 
+/** 全部 / 胜 / 负 的小开关（放在筛选行右边） */
+@Composable
+private fun ResultSwitch(selected: String, onSelect: (String) -> Unit) {
+    val arco = LocalArco.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(arco.fill2)
+            .padding(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        listOf("all" to "全部", "win" to "胜", "loss" to "负").forEach { (k, l) ->
+            val active = k == selected
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (active) arco.card else Color.Transparent)
+                    .clickable { onSelect(k) }
+                    .heightIn(min = 32.dp)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(l, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (active) arco.text1 else arco.text2)
+            }
+        }
+    }
+}
+
 @Composable
 private fun StatCell(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
     val arco = LocalArco.current
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, fontSize = 11.sp, color = arco.text3)
+        Text(label, fontSize = 12.sp, color = arco.text3)
         Spacer(Modifier.height(2.dp))
         Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = valueColor)
     }
@@ -2028,13 +2150,21 @@ private fun StatCell(label: String, value: String, valueColor: Color, modifier: 
 // Match detail UI is implemented in MatchDetailScreen.kt (MatchDetailScreenV2)
 
 // ==================== EXPLORE SCREEN ====================
+/** 胜率榜默认只摆前 12 个（4 行），其余的按一下再展开 */
+private const val META_DEFAULT_SHOWN = 12
+
+/** 样本场次：超过一万写成"x.x万场" */
+private fun picksText(picks: Int): String =
+    if (picks >= 10_000) String.format(Locale.US, "%.1f", picks / 10000.0).removeSuffix(".0") + "万场" else "${picks}场"
+
 @Composable
 private fun ExploreScreen(
     localData: LocalStoreData,
     client: OpenDotaClient,
     aiClient: AiClient,
+    proScene: ProScene?,
     onOpenPlayer: (String) -> Unit,
-    onOpenRank: () -> Unit,
+    onOpenPros: () -> Unit,
     onOpenAiSettings: () -> Unit,
     onCopyText: (String) -> Unit,
     onToast: (String) -> Unit,
@@ -2046,6 +2176,7 @@ private fun ExploreScreen(
     var role by remember { mutableStateOf("all") }
     var list by remember { mutableStateOf<List<MetaHeroItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var expanded by remember { mutableStateOf(false) }
     val showLoading = rememberDelayedLoading(loading)
     // 版本分析的 AI 结果按定位保存：再次打开时直接显示上次的结果
     val aiKey = "meta:$role"
@@ -2084,37 +2215,131 @@ private fun ExploreScreen(
         }
     }
 
-    LaunchedEffect(role) { loadMeta() }
+    LaunchedEffect(role) {
+        expanded = false
+        loadMeta()
+    }
 
     ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
 
+        // 职业选手：名单每天从 OpenDota 同步，这里只摆前一排
+        val pros = proScene?.players.orEmpty().take(10)
+        item {
+            SectionHeader(
+                title = "职业选手",
+                modifier = Modifier.padding(top = 4.dp),
+                actionLabel = proScene?.total?.takeIf { it > 0 }?.let { "全部 $it 人 ›" } ?: "全部 ›",
+                onAction = onOpenPros
+            )
+        }
         item {
             ArcoCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("公开职业选手体验", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
-                    Text("段位对照 ›", color = arco.blue, fontSize = 12.sp, modifier = Modifier.clickable { onOpenRank() })
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    DotaMeta.PRO_SAMPLES.forEach { (id, name, desc) ->
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(66.dp).clickable { onOpenPlayer(id) }) {
-                            AvatarBadge(name, size = 42.dp, circle = true)
-                            Spacer(Modifier.height(4.dp))
-                            Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                            ArcoTag(desc, "blue")
+                if (pros.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        pros.forEach { p ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .width(60.dp)
+                                    .clickable { onOpenPlayer(p.accountId) }
+                            ) {
+                                AvatarImage(p.avatarUrl, p.name, size = 52.dp)
+                                Spacer(Modifier.height(6.dp))
+                                Text(p.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(proTeamOf(proScene, p.accountId), fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        repeat(4) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Skeleton(Modifier.size(52.dp), radius = 26.dp)
+                                Spacer(Modifier.height(6.dp))
+                                SkeletonLine(52.dp, height = 12.dp)
+                            }
                         }
                     }
                 }
             }
         }
 
-        if (list.isNotEmpty()) {
+        // 版本英雄胜率榜：一格一个英雄（头像铺满，名字和胜率压在下沿，前三金框）
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("版本英雄胜率榜", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = arco.text1, modifier = Modifier.weight(1f))
+                ArcoTag("超凡段位", "blue")
+            }
+        }
+        item {
+            ArcoSegmented(
+                options = listOf("all" to "全部", "core" to "核心", "support" to "辅助"),
+                selectedKey = role,
+                onSelect = { role = it }
+            )
+        }
+        if (list.isEmpty()) {
+            item {
+                if (showLoading) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeat(2) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                repeat(3) { Skeleton(Modifier.weight(1f).aspectRatio(1f), radius = 12.dp) }
+                            }
+                        }
+                    }
+                } else {
+                    ArcoCard { EmptyState(title = "暂时拿不到版本数据", text = "稍后再试") }
+                }
+            }
+        } else {
+            item {
+                Column {
+                    val shown = if (expanded) list else list.take(META_DEFAULT_SHOWN)
+                    shown.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { h ->
+                                val idx = list.indexOf(h)
+                                HeroBoardTile(
+                                    rank = idx + 1,
+                                    name = h.name,
+                                    rateText = DotaMeta.fmtPct(h.winRate) + "%",
+                                    up = h.winRate >= 50.0,
+                                    role = h.role,
+                                    picksText = picksText(h.picks),
+                                    top = idx < 3,
+                                    imageUrl = h.heroIconUrl,
+                                    short = h.short,
+                                    colorHex = h.colorHex,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    if (list.size > META_DEFAULT_SHOWN) {
+                        OutlinedButton(
+                            onClick = { expanded = !expanded },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text(if (expanded) "只看前 12 名" else "展开全部 ${list.size} 个英雄", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                    }
+                }
+            }
+        }
+
+        // AI 版本指南：没配置密钥时不显示（入口在"我的"里）
+        if (list.isNotEmpty() && aiProfile.apiKey.isNotBlank()) {
             item {
                 val roleLabel = when (role) { "core" -> "核心"; "support" -> "辅助"; else -> "全位置" }
                 AiAnalysisCard(
@@ -2124,7 +2349,7 @@ private fun ExploreScreen(
                     result = aiResult,
                     loading = aiLoading,
                     error = aiError,
-                    hasApiKey = aiProfile.apiKey.isNotBlank(),
+                    hasApiKey = true,
                     onAnalyze = {
                         scope.launch {
                             aiLoading = true
@@ -2141,48 +2366,6 @@ private fun ExploreScreen(
                     onOpenSettings = onOpenAiSettings,
                     onCopy = onCopyText
                 )
-            }
-        }
-
-        item {
-            ArcoCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("版本英雄胜率榜", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
-                        ArcoTag("超凡/冠绝", "blue")
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                ArcoSegmented(
-                    options = listOf("all" to "全部", "core" to "核心", "support" to "辅助"),
-                    selectedKey = role,
-                    onSelect = { role = it }
-                )
-                Spacer(Modifier.height(8.dp))
-                if (showLoading) {
-                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                    }
-                } else {
-                    list.forEachIndexed { idx, h ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("${idx + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (idx < 3) arco.blue else arco.text3, modifier = Modifier.width(20.dp))
-                                HeroTile(h.short, h.colorHex, h.heroIconUrl)
-                                Column {
-                                    Text(h.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                                    Text("${h.role} · 样本 ${h.picks}", fontSize = 11.sp, color = arco.text3)
-                                }
-                            }
-                            Text(DotaMeta.fmtPct(h.winRate), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (h.winRate >= 50.0) arco.green else arco.red)
-                        }
-                        HorizontalDivider(color = arco.border, thickness = 0.5.dp)
-                    }
-                }
             }
         }
     }
@@ -2218,147 +2401,187 @@ private fun MineScreen(
 ) {
     val arco = LocalArco.current
     val curAi = localData.settings.currentAiProfile()
+    val aiOn = curAi.apiKey.isNotBlank()
+    // 账号列表的"管理"状态：显示设主号 / 解绑按钮
+    var manage by remember { mutableStateOf(false) }
     ArcoPullRefresh(refreshing = refreshing, onRefresh = onRefresh) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         notice?.let { n -> item { StaleBanner(n, onRetry = onRetry) } }
 
+        // 数据概览
         item {
             ArcoCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AvatarBadge("我", size = 44.dp, circle = true)
-                        Column {
-                            Text("D2Pulse 纯净版 v$currentVersion", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = arco.text1)
-                            Text("100% 本地存储 · 零广告 · 直连 OpenDota", fontSize = 11.sp, color = arco.text3)
-                        }
-                    }
-                    FilledTonalButton(onClick = onToggleTheme, shape = RoundedCornerShape(6.dp), contentPadding = PaddingValues(horizontal = 10.dp)) {
-                        Text(if (localData.settings.darkMode) "☀ 浅色" else "☾ 暗黑", fontSize = 12.sp)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(arco.fill1).padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    StatCell("已绑账号", localData.boundAccounts.size.toString(), arco.text1, Modifier.weight(1f))
-                    StatCell("好友", friendsCount.toString(), arco.green, Modifier.weight(1f).clickable { onOpenSocial("FRIEND") })
-                    StatCell("关注", followsCount.toString(), arco.blue, Modifier.weight(1f).clickable { onOpenSocial("FOLLOW") })
-                    StatCell("黑名单", blacklistCount.toString(), arco.red, Modifier.weight(1f).clickable { onOpenBlacklist() })
+                Row(Modifier.fillMaxWidth()) {
+                    OverviewCell("账号", "${localData.boundAccounts.size}", Modifier.weight(1f)) { }
+                    OverviewCell("好友", "$friendsCount", Modifier.weight(1f)) { onOpenSocial("FRIEND") }
+                    OverviewCell("关注", "$followsCount", Modifier.weight(1f)) { onOpenSocial("FOLLOW") }
+                    OverviewCell("避坑名单", "$blacklistCount", Modifier.weight(1f)) { onOpenBlacklist() }
                 }
             }
         }
 
+        // 账号：点一下进档案；"管理"里设主号、解绑
         item {
-            ArcoCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("已绑定 Dota 2 账号", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
-                    Text("＋ 绑定新号", color = arco.blue, fontSize = 12.sp, modifier = Modifier.clickable { onOpenBind() })
-                }
-                Spacer(Modifier.height(8.dp))
-                if (localData.boundAccounts.isEmpty()) {
-                    Text("暂未绑定账号", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(vertical = 10.dp))
-                } else {
+            SectionHeader(
+                title = "账号",
+                actionLabel = if (localData.boundAccounts.isNotEmpty()) (if (manage) "完成" else "管理") else "",
+                onAction = { manage = !manage }
+            )
+        }
+        item {
+            ArcoCard(padding = 0.dp) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
                     localData.boundAccounts.forEach { acc ->
                         val card = accountCards.find { it.account.accountId == acc.accountId }
                         val name = card?.personaName ?: "玩家 ${acc.accountId}"
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 60.dp)
+                                .clickable(enabled = !manage) { onOpenPlayer(acc.accountId) }
+                                .padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f).clickable { onOpenPlayer(acc.accountId) }
-                            ) {
-                                AvatarBadge(name, size = 36.dp)
-                                Column {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                                        ArcoTag(acc.alias, if (acc.isPrimary) "blue" else "gray")
-                                    }
-                                    Text("ID ${acc.accountId} · ${card?.rankShort ?: ""}", fontSize = 11.sp, color = arco.text3)
+                            AvatarImage(card?.avatarUrl.orEmpty(), name, size = 40.dp, circle = false)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    ArcoTag(acc.alias, if (acc.isPrimary) "blue" else "gray")
                                 }
+                                Text("ID ${acc.accountId} · ${card?.rankShort ?: ""}", fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (!acc.isPrimary) {
-                                    Text("设主号", fontSize = 11.sp, color = arco.blue, modifier = Modifier.clickable { onSetPrimary(acc.accountId) })
+                            if (manage) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (!acc.isPrimary) {
+                                        OutlinedButton(onClick = { onSetPrimary(acc.accountId) }, shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                                            Text("设为主号", fontSize = 13.sp)
+                                        }
+                                    }
+                                    Button(
+                                        onClick = { onUnbind(acc.accountId) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = arco.redBg, contentColor = arco.textRed)
+                                    ) { Text("解绑", fontSize = 13.sp) }
                                 }
-                                Text("解绑", fontSize = 11.sp, color = arco.red, modifier = Modifier.clickable { onUnbind(acc.accountId) })
+                            } else {
+                                Chevron()
                             }
                         }
-                        HorizontalDivider(color = arco.border, thickness = 0.5.dp)
+                        RowDivider()
                     }
+                    ListRow(
+                        title = "绑定新账号",
+                        sub = "Dota 2 数字 ID 或 Steam64 ID",
+                        onClick = onOpenBind,
+                        leading = { RowIcon(Icons.Rounded.PersonAdd, "blue") }
+                    )
                 }
             }
         }
 
+        // 好友与名单
+        item { SectionHeader(title = "好友与名单") }
         item {
-            ArcoCard {
-                MenuRow(
-                    "✦ AI 教练模型设置（DeepSeek / 智谱）",
-                    if (curAi.apiKey.isNotBlank()) "${curAi.model} · 已配置 ›" else "未配置 Key ›",
-                    onOpenAiSettings
-                )
-                HorizontalDivider(color = arco.border, thickness = 0.5.dp)
-                MenuRow("好友 / 关注 / 历史队友", "好友$friendsCount · 关注$followsCount ›") { onOpenSocial("FRIEND") }
-                HorizontalDivider(color = arco.border, thickness = 0.5.dp)
-                MenuRow("避坑黑名单管理", "$blacklistCount 人 ›", onOpenBlacklist)
-                HorizontalDivider(color = arco.border, thickness = 0.5.dp)
-                MenuRow("天梯段位分数对照表", "查看 ›", onOpenRank)
-                HorizontalDivider(color = arco.border, thickness = 0.5.dp)
-                MenuRow(
-                    "检查应用更新",
-                    if (checkingUpdate) "检查中..." else "当前 v$currentVersion ›",
-                    onCheckUpdate
-                )
+            ArcoCard(padding = 0.dp) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    ListRow(title = "好友", sub = "$friendsCount 人", onClick = { onOpenSocial("FRIEND") }, leading = { RowIcon(Icons.Rounded.Groups, "green") })
+                    RowDivider()
+                    ListRow(title = "关注", sub = "$followsCount 人", onClick = { onOpenSocial("FOLLOW") }, leading = { RowIcon(Icons.Rounded.Star, "orange") })
+                    RowDivider()
+                    ListRow(title = "避坑名单", sub = "$blacklistCount 条记录", onClick = onOpenBlacklist, leading = { RowIcon(Icons.Rounded.Shield, "red") })
+                }
+            }
+        }
+
+        // 通用
+        item { SectionHeader(title = "通用") }
+        item {
+            ArcoCard(padding = 0.dp) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    ListRow(
+                        title = "深色模式",
+                        sub = "",
+                        onClick = onToggleTheme,
+                        showChevron = false,
+                        leading = { RowIcon(if (localData.settings.darkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, "orange") },
+                        trailing = { Switch(checked = localData.settings.darkMode, onCheckedChange = { onToggleTheme() }) }
+                    )
+                    RowDivider()
+                    ListRow(title = "天梯段位分数对照表", sub = "先锋到冠绝各段位对应的分数", onClick = onOpenRank, leading = { RowIcon(Icons.Rounded.BarChart, "blue") })
+                    RowDivider()
+                    ListRow(
+                        title = "检查应用更新",
+                        sub = if (checkingUpdate) "检查中..." else "当前 v$currentVersion",
+                        onClick = onCheckUpdate,
+                        showChevron = false,
+                        leading = { RowIcon(Icons.Rounded.Refresh, "green") }
+                    )
+                }
+            }
+        }
+
+        // AI 教练
+        item { SectionHeader(title = "AI 教练") }
+        item {
+            ArcoCard(padding = 0.dp) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    ListRow(
+                        title = "AI 复盘与点评",
+                        sub = if (aiOn) "正在使用 ${curAi.name} · ${curAi.model}" else "填一次你自己的 AI 密钥即可开启，密钥只保存在本机",
+                        onClick = onOpenAiSettings,
+                        leading = { RowIcon(Icons.Rounded.AutoAwesome, "purple") },
+                        trailing = { Text(if (aiOn) "设置" else "去开启", fontSize = 13.sp, color = arco.text3) }
+                    )
+                }
             }
         }
 
         // 数据备份与恢复：四端共用的 JSON 格式，可以和网页 / 小程序 / iOS 互相导入
+        item { SectionHeader(title = "数据备份与恢复", aside = "各端通用") }
         item {
-            ArcoCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("数据备份与恢复", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = arco.text1)
-                    Text("${localData.boundAccounts.size} 个账号 · ${localData.relations.size} 条关系", fontSize = 11.sp, color = arco.text3)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "把已绑定账号、好友 / 关注 / 黑名单导出成一个 JSON 文件，换设备后导入即可恢复（与现有数据合并，不会覆盖）。" +
-                        "备份不含 AI 的 API Key，Android / iOS / 网页 / 小程序之间可以互相导入。",
-                    fontSize = 12.sp,
-                    color = arco.text3,
-                    lineHeight = 18.sp
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onExportBackup, modifier = Modifier.weight(1f), shape = RoundedCornerShape(6.dp)) {
-                        Text("导出备份", fontSize = 12.sp)
-                    }
-                    Button(onClick = onImportBackup, modifier = Modifier.weight(1f), shape = RoundedCornerShape(6.dp)) {
-                        Text("导入备份", fontSize = 12.sp)
-                    }
+            ArcoCard(padding = 0.dp) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    ListRow(title = "导出备份", sub = "账号、好友、关注、避坑名单存成一个文件", onClick = onExportBackup, leading = { RowIcon(Icons.Rounded.Download, "green") })
+                    RowDivider()
+                    ListRow(title = "导入备份", sub = "与现有数据合并，不会覆盖", onClick = onImportBackup, leading = { RowIcon(Icons.Rounded.Upload, "green") })
                 }
             }
+        }
+        item {
+            Text(
+                "D2Pulse v$currentVersion · 无广告 · 数据只保存在本机",
+                fontSize = 12.sp,
+                color = arco.text3,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+            )
         }
     }
     }
 }
 
+/** "我的"页顶部的一个数字：数值大字在上，说明在下 */
 @Composable
-private fun MenuRow(title: String, trailing: String, onClick: () -> Unit) {
+private fun OverviewCell(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val arco = LocalArco.current
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(title, fontSize = 13.sp, color = arco.text1)
-        Text(trailing, fontSize = 12.sp, color = arco.text3)
+        Text(value, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = arco.text1)
+        Spacer(Modifier.height(4.dp))
+        Text(label, fontSize = 12.sp, color = arco.text3)
     }
 }
 
@@ -2382,7 +2605,7 @@ private fun RelationListScreen(
                         onClick = onAdd,
                         shape = RoundedCornerShape(6.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) { Text(if (type == "FRIEND") "＋ 添加好友 ID" else "＋ 记一笔", fontSize = 12.sp) }
+                    ) { Text(if (type == "FRIEND") "添加好友" else "记一笔", fontSize = 12.sp) }
                 }
                 Spacer(Modifier.height(8.dp))
                 if (items.isEmpty()) {
@@ -2405,7 +2628,7 @@ private fun RelationListScreen(
                                         Text(r.personaName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
                                         ArcoTag(if (type == "BLACKLIST") "避坑" else r.rankShort, if (type == "BLACKLIST") "red" else r.rankTag)
                                     }
-                                    Text(r.item.remark.ifBlank { "ID ${r.item.accountId}" }, fontSize = 11.sp, color = arco.text3)
+                                    Text(r.item.remark.ifBlank { "ID ${r.item.accountId}" }, fontSize = 12.sp, color = arco.text3)
                                 }
                             }
                             Text("移除", fontSize = 12.sp, color = arco.red, modifier = Modifier.clickable { onRemove(r.item.accountId) })

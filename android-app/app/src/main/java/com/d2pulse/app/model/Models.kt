@@ -97,7 +97,10 @@ data class BoundAccountCard(
     val displayMmr: Int?,
     val weekWin: Int,
     val weekLose: Int,
-    val recentOutcomes: List<Boolean>
+    val recentOutcomes: List<Boolean>,
+    // 头像和最近 8 场天梯对局：首页的本周战绩卡直接摆出来，不用点进档案
+    val avatarUrl: String = "",
+    val recentMatches: List<MatchSummary> = emptyList()
 )
 
 data class EnrichedRelation(
@@ -166,8 +169,50 @@ data class PlayerOverview(
     val winRate: Double,
     val evaluation: RecentEvaluation,
     val matches: List<MatchSummary>,
-    val peerWithMe: PeerWithMe?
+    val peerWithMe: PeerWithMe?,
+    // 头像和段位阶数（rankTier = 阶数 × 10 + 星数）：资料卡显示段位徽章
+    val avatarUrl: String = "",
+    val rankTier: Int? = null,
+    val leaderboardRank: Int? = null
 )
+
+/** 职业选手榜里的一名选手 */
+data class ProPlayer(
+    val accountId: String,
+    val name: String,
+    val avatarUrl: String = "",
+    val games: Int = 0,
+    val wins: Int = 0,
+    val winRate: Double = 0.0
+)
+
+/** 职业选手榜里的一支队伍（现役阵容） */
+data class ProTeam(
+    val rank: Int,
+    val teamId: String,
+    val name: String,
+    val tag: String = "",
+    val logoUrl: String = "",
+    val rating: Int = 0,
+    val wins: Int = 0,
+    val losses: Int = 0,
+    val lastMatchTime: Long = 0L,
+    val players: List<ProPlayer> = emptyList()
+)
+
+/** 职业选手榜：最近还在打职业比赛的强队及其现役阵容（约 100 人），每天同步一次 */
+data class ProScene(
+    val generatedAt: Long,
+    val activeDays: Int,
+    val teams: List<ProTeam>,
+    /** true = 来自内置快照（还没同步成功，或网络不可用） */
+    val fromSnapshot: Boolean = false
+) {
+    val total: Int get() = teams.sumOf { it.players.size }
+
+    /** 展开成一维的选手列表（按队伍排名、队内出场数） */
+    val players: List<ProPlayer> get() = teams.flatMap { it.players }
+}
 
 data class RadarMetrics(
     val avgGpm: Int = 0,

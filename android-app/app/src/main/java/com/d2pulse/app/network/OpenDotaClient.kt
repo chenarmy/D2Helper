@@ -2,6 +2,8 @@ package com.d2pulse.app.network
 
 import com.d2pulse.app.domain.DotaMeta
 import com.d2pulse.app.domain.MmrEstimator
+import com.d2pulse.app.domain.ProSceneBuilder
+import com.d2pulse.app.domain.ProSceneSnapshot
 import com.d2pulse.app.domain.RankTrendBuilder
 import com.d2pulse.app.model.*
 import kotlinx.coroutines.CancellationException
@@ -12,8 +14,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -50,6 +54,10 @@ class OpenDotaClient(
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
+
+    // /proPlayers 约 5 MB，慢网络下 15 秒读不完：只有这一个接口用更长的读超时
+    private val slowClient by lazy { client.newBuilder().readTimeout(60, TimeUnit.SECONDS).build() }
+    private fun httpFor(url: String) = if (url.contains("/proPlayers")) slowClient else client
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -147,7 +155,7 @@ class OpenDotaClient(
     }
 
     private suspend fun fetchAndStore(url: String, ttlMs: Long): JsonElement =
-        client.newCall(
+        httpFor(url).newCall(
             Request.Builder()
                 .url(url)
                 .header("Accept", "application/json")
@@ -280,7 +288,9 @@ class OpenDotaClient(
                     displayMmr = mmr.mmr,
                     weekWin = wl?.intOrNull("win") ?: 0,
                     weekLose = wl?.intOrNull("lose") ?: 0,
-                    recentOutcomes = outcomes
+                    recentOutcomes = outcomes,
+                    avatarUrl = profileObj?.strOrNull("avatarfull").orEmpty(),
+                    recentMatches = matches.take(8).mapNotNull { parseMatchSummary(it.jsonObject) }
                 )
             }
         }.awaitAll()
@@ -413,7 +423,10 @@ class OpenDotaClient(
             winRate = modeWr,
             evaluation = evaluation,
             matches = matches,
-            peerWithMe = peerWithMe
+            peerWithMe = peerWithMe,
+            avatarUrl = profileObj?.strOrNull("avatarfull").orEmpty(),
+            rankTier = rankTier,
+            leaderboardRank = leaderboardRank
         )
     }
 
@@ -833,8 +846,107 @@ class OpenDotaClient(
     private fun JsonObject.boolOrNull(k: String): Boolean? =
         (this[k] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.booleanOrNull
 
+    // ==================== 职业选手榜 ====================
+    @Volatile
+    private var proScene: ProScene? = null
+
+    @Volatile
+    private var proSyncing: Deferred<Unit>? = null
+
+    /**
+     * 职业选手榜：最近还在打职业比赛的强队 + 现役阵容（约 100 人）。
+     * 先给内置快照，同时开始向 OpenDota 同步（几十个请求，在后台逐个发），同步完成后通过 [onSynced] 交给页面。
+     * 之后各接口走本地缓存（队伍榜 1 天、阵容 7 天），过期才会再同步。
+     */
+    suspend fun loadProScene(onSynced: ((ProScene) -> Unit)? = null): ProScene {
+        proScene?.let { return it }
+        val snapshot = runCatching {
+            ProSceneBuilder.parseScene(json.parseToJsonElement(ProSceneSnapshot.json), fromSnapshot = true)
+        }.getOrNull() ?: ProScene(generatedAt = 0L, activeDays = ProSceneBuilder.ACTIVE_DAYS.toInt(), teams = emptyList(), fromSnapshot = true)
+        val task = proSyncing ?: fetchScope.async { syncProScene() }.also { proSyncing = it }
+        if (onSynced != null) {
+            fetchScope.launch {
+                runCatching { task.await() }
+                proScene?.let(onSynced)
+            }
+        }
+        // 本地已有缓存时几秒内就能拼好，直接给同步后的；否则先用快照
+        return try {
+            withTimeoutOrNull(3500L) { task.await() }
+            proScene ?: snapshot
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            snapshot
+        }
+    }
+
+    private suspend fun syncProScene() {
+        val scope = LoadScope(allowStale = true)
+        val nowSec = System.currentTimeMillis() / 1000L
+        // 请求一个一个发并留出间隔，避开 OpenDota 每分钟 60 次的限制（命中本地缓存的不算）
+        suspend fun paced(path: String, ttlMs: Long): JsonElement? {
+            val before = scope.fetched
+            val value = runCatching { getJson(scope, path, emptyMap(), ttlMs = ttlMs) }.getOrNull() ?: return null
+            if (scope.fetched > before) delay(1100L)
+            return value
+        }
+        val rosters = HashMap<Long, List<ProSceneBuilder.Member>?>()
+        suspend fun rosterOf(id: Long): List<ProSceneBuilder.Member>? {
+            if (!rosters.containsKey(id)) {
+                rosters[id] = paced("/teams/$id/players", TTL_PRO_ROSTER_MS)?.let { ProSceneBuilder.parseRoster(it) }
+            }
+            return rosters[id]
+        }
+        // /teams 每页 1000 支、按评分从高到低。平时第一页就够；休赛期阵容完整的活跃队少，凑不够人时再翻一页
+        val pages = ArrayList<List<ProSceneBuilder.TeamRow>>()
+        while (pages.size < ProSceneBuilder.MAX_PAGES) {
+            val next = pages.size + 1
+            val rows = paced(if (next == 1) "/teams" else "/teams?page=$next", TTL_PRO_TEAMS_MS)
+                ?.let { ProSceneBuilder.parseTeamsPage(it, nowSec) } ?: break
+            if (rows.isEmpty()) break
+            pages.add(rows)
+            // 阵容取过一次就记住了，翻页后重算不会再发请求
+            val picked = ProSceneBuilder.select(pages) { id -> rosterOf(id) }
+            if (picked.sumOf { it.second.size } >= ProSceneBuilder.TARGET_PLAYERS) {
+                finishProScene(picked, scope, nowSec)
+                return
+            }
+            if (pages.size == ProSceneBuilder.MAX_PAGES) {
+                finishProScene(picked, scope, nowSec)
+                return
+            }
+        }
+    }
+
+    private suspend fun finishProScene(
+        picked: List<Pair<ProSceneBuilder.TeamRow, List<ProSceneBuilder.Member>>>,
+        scope: LoadScope,
+        nowSec: Long
+    ) {
+        if (picked.isEmpty()) return
+        proScene = ProSceneBuilder.compose(picked, loadProAvatars(scope), nowSec)
+    }
+
+    /** /proPlayers 只用来补头像（它的分队和位置字段 OpenDota 已不再维护）。只缓存抽出来的头像表，不缓存那 5 MB 原文 */
+    private suspend fun loadProAvatars(scope: LoadScope): Map<String, String> {
+        cache.get(PRO_AVATAR_KEY)?.let { if (it.isFresh()) return ProSceneBuilder.avatarsFromJson(it.value) }
+        val pros = runCatching { getJson(scope, "/proPlayers", emptyMap(), ttlMs = 0L) }.getOrNull()
+        if (pros != null) {
+            val avatars = ProSceneBuilder.parseAvatars(pros)
+            if (avatars.isNotEmpty()) runCatching { cache.put(PRO_AVATAR_KEY, ProSceneBuilder.avatarsToJson(avatars).toString(), TTL_PRO_PLAYERS_MS) }
+            if (avatars.isNotEmpty()) return avatars
+        }
+        // 没取到：有过期的头像表也先用着，只是新选手暂时没有头像
+        return ProSceneBuilder.avatarsFromJson(cache.get(PRO_AVATAR_KEY)?.value)
+    }
+
     companion object {
         private const val TTL_MATCH_MS = 30L * 24 * 3600_000
+        private const val TTL_PRO_TEAMS_MS = 24 * 3600_000L
+        private const val TTL_PRO_ROSTER_MS = 7L * 24 * 3600_000
+        private const val TTL_PRO_PLAYERS_MS = 7L * 24 * 3600_000
+        private const val PRO_AVATAR_KEY = "d2pulse://pro-avatars"
         // 刚结束的对局 OpenDota 可能在几分钟后才补齐字段：只缓存 10 分钟，过期后会自动重取
         private const val TTL_RECENT_MATCH_MS = 10 * 60_000L
         private const val TTL_ITEM_CATALOG_MS = 7L * 24 * 3600_000

@@ -64,7 +64,7 @@ fun AiSettingsScreen(
         ArcoCard {
             Text("当前默认 AI 教练引擎", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
             Spacer(Modifier.height(4.dp))
-            Text("参考 ReadCraft 双模型架构，所有 API Key 100% 仅保存在本机", fontSize = 11.sp, color = arco.text3)
+            Text("参考 ReadCraft 双模型架构，所有 API Key 100% 仅保存在本机", fontSize = 12.sp, color = arco.text3)
             Spacer(Modifier.height(10.dp))
             ArcoSegmented(
                 options = listOf(
@@ -81,7 +81,7 @@ fun AiSettingsScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("DeepSeek（主力配置）", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = arco.blue)
-                    Text("默认 deepseek-chat，支持切换 deepseek-reasoner", fontSize = 11.sp, color = arco.text3)
+                    Text("默认 deepseek-chat，支持切换 deepseek-reasoner", fontSize = 12.sp, color = arco.text3)
                 }
                 TestBadgeBtn(testing = testingProvider == "deepseek") { testProvider("deepseek") }
             }
@@ -117,7 +117,7 @@ fun AiSettingsScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("智谱 GLM Coding Plan", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = arco.text1)
-                    Text("默认 Coding Plan 通道，可一键切换标准端点", fontSize = 11.sp, color = arco.text3)
+                    Text("默认 Coding Plan 通道，可一键切换标准端点", fontSize = 12.sp, color = arco.text3)
                 }
                 TestBadgeBtn(testing = testingProvider == "zhipu") { testProvider("zhipu") }
             }
@@ -207,7 +207,7 @@ private fun TestBadgeBtn(testing: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             text = if (testing) "测速中..." else "⚡ 测速",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (testing) arco.text3 else arco.blue
         )
@@ -224,6 +224,6 @@ private fun EndpointChip(label: String, onClick: () -> Unit) {
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
-        Text(label, fontSize = 11.sp, color = arco.text2)
+        Text(label, fontSize = 12.sp, color = arco.text2)
     }
 }

@@ -20,13 +20,7 @@ object DotaMeta {
     private val STEAM64_BASE = BigInteger("76561197960265728")
     private val MAX_UINT32 = BigInteger("4294967295")
 
-    val PRO_SAMPLES = listOf(
-        Triple("898754153", "Ame", "一号位"),
-        Triple("321580662", "Yatoro", "TI冠军"),
-        Triple("106863163", "Somnus", "中单名宿"),
-        Triple("94054712", "Topson", "绝活中单"),
-        Triple("105248644", "Miracle-", "传奇核心")
-    )
+    // 推荐的职业选手不再写死在这里：名单每天从 OpenDota 同步（见 ProSceneBuilder），断网时用 ProSceneSnapshot
 
     val RANK_TABLE = listOf(
         RankReference("先锋 Herald", "0 ~ 770", "gray"),

@@ -285,6 +285,6 @@ private fun HeroPickCell(
     ) {
         HeroTile(short, colorHex, iconUrl)
         Spacer(Modifier.height(3.dp))
-        Text(label, fontSize = 10.sp, color = arco.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontSize = 12.sp, color = arco.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -22,6 +22,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -39,15 +42,14 @@ import kotlin.math.sin
 @Composable
 fun ArcoCard(
     modifier: Modifier = Modifier,
-    padding: Dp = 14.dp,
+    padding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val arco = LocalArco.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = arco.card,
-        border = BorderStroke(1.dp, arco.border)
+        shape = RoundedCornerShape(16.dp),
+        color = arco.card
     ) {
         Column(modifier = Modifier.padding(padding), content = content)
     }
@@ -59,23 +61,23 @@ fun ArcoTag(
     tone: String = "blue",
     modifier: Modifier = Modifier
 ) {
-    val arco = LocalArco.current
-    val (bg, fg) = tagColors(arco, tone)
+    val (bg, fg) = tagColors(LocalArco.current, tone)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(bg)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(text = text, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
+/** 标签配色：底色淡、文字用能达到对比度的"文字色" */
 fun tagColors(arco: ArcoPalette, tone: String): Pair<Color, Color> = when (tone) {
-    "green" -> arco.greenBg to arco.green
-    "red" -> arco.redBg to arco.red
-    "orange" -> arco.orangeBg to arco.orange
+    "green" -> arco.greenBg to arco.textGreen
+    "red" -> arco.redBg to arco.textRed
+    "orange" -> arco.orangeBg to arco.textOrange
     "purple" -> arco.purpleBg to arco.purple
     "gray" -> arco.fill2 to arco.text2
     else -> arco.blueBg to arco.blue
@@ -92,26 +94,27 @@ fun ArcoSegmented(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(arco.fill2)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         options.forEach { (key, label) ->
             val active = key == selectedKey
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(5.dp))
+                    .heightIn(min = 40.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .background(if (active) arco.card else Color.Transparent)
                     .clickable { onSelect(key) }
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
-                    fontSize = 12.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = if (active) arco.blue else arco.text2,
                     maxLines = 1
                 )
@@ -128,19 +131,19 @@ fun AvatarBadge(
     bg: Color? = null
 ) {
     val arco = LocalArco.current
-    val shape = if (circle) CircleShape else RoundedCornerShape(8.dp)
+    val shape = if (circle) CircleShape else RoundedCornerShape(size * 0.3f)
     Box(
         modifier = Modifier
             .size(size)
             .clip(shape)
-            .background(bg ?: arco.blue),
+            .background(bg ?: arco.accentFill),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text.take(2),
-            color = Color.White,
+            color = arco.onAccent,
             fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
+            fontSize = (size.value * 0.34f).coerceIn(12f, 20f).sp,
             maxLines = 1
         )
     }
@@ -154,9 +157,9 @@ fun HeroTile(
     modifier: Modifier = Modifier
 ) {
     val tileMod = modifier
-        .width(46.dp)
-        .height(28.dp)
-        .clip(RoundedCornerShape(5.dp))
+        .width(64.dp)
+        .height(36.dp)
+        .clip(RoundedCornerShape(8.dp))
         .background(Color(colorHex))
 
     if (iconUrl.isNotBlank()) {
@@ -167,12 +170,12 @@ fun HeroTile(
             modifier = tileMod,
             loading = {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(shortName, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(shortName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             },
             error = {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(shortName, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(shortName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         )
@@ -181,7 +184,7 @@ fun HeroTile(
             Text(
                 text = shortName,
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Clip
@@ -263,16 +266,16 @@ fun StatBar(
     val fill = if (fraction.isFinite()) fraction.coerceIn(0.03f, 1f) else 0.03f
     Column(modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 9.sp, color = arco.text3, maxLines = 1)
-            Text(value, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1)
+            Text(label, fontSize = 12.sp, color = arco.text3, maxLines = 1)
+            Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1)
         }
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(5.dp))
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(arco.fill2)
+                .height(5.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(arco.fill3)
         ) {
             Box(
                 Modifier
@@ -285,29 +288,36 @@ fun StatBar(
 }
 
 /**
- * 同英雄玩家里的数据百分位（0~100）：四根小柱子，高于 80 的标蓝。只画图，不写数字。
- * [columns] 是（名称, 百分位）列表。
+ * 同英雄对比：OpenDota 给的是百分位（这一局的每分钟数据超过了多少同英雄玩家），
+ * 直接写成"前 x%"，比一根没有刻度的柱子看得懂；进前 20% 的标金色。
+ * [columns] 是（名称, 前 x%）列表，例如 经济 to 28。
  */
 @Composable
-fun PercentileChart(columns: List<Pair<String, Int>>, modifier: Modifier = Modifier) {
+fun BenchSentence(columns: List<Pair<String, Int>>, modifier: Modifier = Modifier) {
     val arco = LocalArco.current
-    Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("同英雄", fontSize = 9.sp, color = arco.text3, modifier = Modifier.align(Alignment.CenterVertically))
-        columns.forEach { (label, value) ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.width(18.dp).height(24.dp)) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height((24 * value.coerceIn(0, 100) / 100f).dp.coerceAtLeast(2.dp))
-                            .background(if (value >= 80) arco.blue else arco.text3, RoundedCornerShape(2.dp))
-                    )
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(arco.fill1)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = buildAnnotatedString {
+                withStyle(SpanStyle(color = arco.text3, fontSize = 12.sp)) { append("和同英雄玩家相比，这一局  ") }
+                columns.forEach { (label, top) ->
+                    withStyle(SpanStyle(color = arco.text2, fontSize = 12.sp)) { append("$label ") }
+                    withStyle(
+                        SpanStyle(
+                            color = if (top <= 20) arco.goldText else arco.text1,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    ) { append("前 $top%") }
+                    withStyle(SpanStyle(color = arco.text3, fontSize = 12.sp)) { append("   ") }
                 }
-                Spacer(Modifier.height(2.dp))
-                Text(label, fontSize = 9.sp, color = arco.text3, maxLines = 1)
             }
-        }
+        )
     }
 }
 
@@ -318,7 +328,7 @@ private fun ItemFallbackText(name: String) {
         Text(
             text = name.take(2),
             color = arco.text3,
-            fontSize = 9.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Clip
@@ -334,10 +344,10 @@ fun SplitWinBar(win: Int, lose: Int, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(6.dp)
+            .height(8.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(arco.fill2),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+            .background(arco.fill3),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         if (total == 0) {
             Box(Modifier.fillMaxSize().background(arco.border))
@@ -456,28 +466,24 @@ fun AiAnalysisCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("✦ $title", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1)
                 ArcoTag(modelBadge, if (hasApiKey) "purple" else "gray")
             }
             if (!hasApiKey) {
-                Text(
-                    "去配置 Key ›",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = arco.blue,
-                    modifier = Modifier.clickable { onOpenSettings() }
-                )
+                Box(Modifier.clickable { onOpenSettings() }.padding(vertical = 12.dp, horizontal = 4.dp)) {
+                    Text("去开启 ›", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.blue)
+                }
             } else {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(if (loading) arco.fill2 else arco.blueBg)
                         .clickable(enabled = !loading) { onAnalyze() }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
                         text = if (loading) "分析中..." else if (result != null) rerunLabel else buttonText,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (loading) arco.text3 else arco.blue
                     )
@@ -507,7 +513,7 @@ fun AiAnalysisCard(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Text(
                         "复制",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = arco.blue,
                         modifier = Modifier.clickable { onCopy(result) }
                     )
