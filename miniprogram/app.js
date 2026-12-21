@@ -43,17 +43,18 @@ App({
     this.applyNavTheme(theme);
   },
 
+  // 导航栏和标签栏跟随主题：浅色是暖白底 + 金色选中，深色是近黑底 + 亮金色选中
   applyNavTheme(theme) {
     const isDark = theme === 'dark';
     wx.setNavigationBarColor({
       frontColor: isDark ? '#ffffff' : '#000000',
-      backgroundColor: isDark ? '#232324' : '#ffffff',
+      backgroundColor: isDark ? '#120F0E' : '#F6F4F1',
       fail: () => {}
     });
     wx.setTabBarStyle({
-      color: isDark ? '#86909C' : '#86909C',
-      selectedColor: isDark ? '#3C7EFF' : '#165DFF',
-      backgroundColor: isDark ? '#232324' : '#FFFFFF',
+      color: isDark ? '#8C8177' : '#8A8178',
+      selectedColor: isDark ? '#E3B85C' : '#8A6A16',
+      backgroundColor: isDark ? '#120F0E' : '#F6F4F1',
       borderStyle: isDark ? 'white' : 'black',
       fail: () => {}
     });

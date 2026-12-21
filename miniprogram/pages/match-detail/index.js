@@ -1,7 +1,8 @@
 const api = require('../../utils/api');
+const icons = require('../../utils/icons');
 
-// 同英雄玩家里的数据百分位（OpenDota benchmarks）：[字段, 显示名]
-const BENCH_LABELS = [['gold_per_min', 'GPM'], ['hero_damage_per_min', '输出'], ['last_hits_per_min', '补刀'], ['xp_per_min', 'XPM']];
+// 同英雄对比（OpenDota benchmarks 的百分位）：[字段, 显示名]。界面上写成"前 x%"，比没有刻度的小柱子看得懂
+const BENCH_LABELS = [['gold_per_min', '经济'], ['hero_damage_per_min', '输出'], ['last_hits_per_min', '补刀'], ['xp_per_min', '经验']];
 
 // MVP 等标记的配色（与服务端的 badges 文字对应）
 const BADGE_CLS = { MVP: 'a-tag-orange', '魂': 'a-tag-purple', '输出王': 'a-tag-red', '承伤王': 'a-tag-green' };
@@ -17,6 +18,7 @@ const fmtPct = (v) => `${(Number(v) || 0).toFixed(1)}%`;
 Page({
   data: {
     theme: 'light',
+    icons: icons.light,
     matchId: '',
     loading: false,
     error: '',
@@ -31,8 +33,10 @@ Page({
   },
 
   onLoad(options) {
+    const theme = getApp().globalData.theme || 'light';
     this.setData({
-      theme: getApp().globalData.theme || 'light',
+      theme,
+      icons: icons[theme] || icons.light,
       matchId: options.id || ''
     });
     if (options.id) this.loadDetail(false);
@@ -69,15 +73,10 @@ Page({
         wards: maxOf((p) => (Number(p.obsPlaced) || 0) + (Number(p.senPlaced) || 0)),
         taken: maxOf((p) => p.damageTaken)
       };
-      // 一条数据条：名称、数值、占本场最大值的百分比、颜色（非有限值不应该出现，出现时按 0 处理）
-      const bar = (label, value, v, maxValue, tone) => {
+      // 一条数据条：名称、数值、占本场最大值的百分比（非有限值不应该出现，出现时按 0 处理）。颜色统一用队伍色
+      const bar = (label, value, v, maxValue) => {
         const n = Number.isFinite(Number(v)) ? Number(v) : 0;
-        return {
-          label,
-          value,
-          pct: Math.max(3, Math.min(100, Math.round((n / maxValue) * 100))),
-          tone
-        };
+        return { label, value, pct: Math.max(3, Math.min(100, Math.round((n / maxValue) * 100))) };
       };
       // 好友 / 黑名单 / 与我主号同队记录：看战报时一眼认出熟人。数据来自首页已缓存的接口，没有就不显示
       const rel = this.relationIndex();
@@ -101,48 +100,67 @@ Page({
           return entry;
         });
         const combat = [
-          bar('伤害输出', fmtK(p.heroDamage), p.heroDamage, max.damage, 'red'),
-          bar('推塔', fmtK(p.towerDamage), p.towerDamage, max.tower, 'green'),
-          bar('治疗', fmtK(p.heroHealing), p.heroHealing, max.healing, 'green'),
-          bar('真假眼', `${p.senPlaced || 0}/${p.obsPlaced || 0}`, (Number(p.obsPlaced) || 0) + (Number(p.senPlaced) || 0), max.wards, 'purple')
+          bar('英雄伤害', fmtK(p.heroDamage), p.heroDamage, max.damage),
+          bar('建筑伤害', fmtK(p.towerDamage), p.towerDamage, max.tower),
+          bar('治疗队友', fmtK(p.heroHealing), p.heroHealing, max.healing),
+          bar('真假眼', `${p.senPlaced || 0} / ${p.obsPlaced || 0}`, (Number(p.obsPlaced) || 0) + (Number(p.senPlaced) || 0), max.wards)
         ];
         // OpenDota 对新对局不再提供承伤数据：没有就不显示这一项
-        if (p.damageTaken != null) combat.push(bar('承受伤害', fmtK(p.damageTaken), p.damageTaken, max.taken, 'orange'));
+        if (p.damageTaken != null) combat.push(bar('承受伤害', fmtK(p.damageTaken), p.damageTaken, max.taken));
         return {
           ...p,
           badges: (p.badges || []).map((text) => ({ text, cls: BADGE_CLS[text] || 'a-tag-blue' })),
           items,
           tight: items.length > 8,
-          // 同英雄玩家里的百分位：小柱子的高度
+          // 同英雄玩家里的百分位：换算成"前 x%"（进前 20% 的标金色）
           benchItems: BENCH_LABELS
             .filter(([k]) => typeof bench[k] === 'number')
-            .map(([k, label]) => ({ label, pct: bench[k], top: bench[k] >= 80, h: Math.max(8, Math.min(100, bench[k])) })),
+            .map(([k, label]) => {
+              const topPct = Math.min(99, Math.max(1, 100 - Math.round(bench[k])));
+              return { label, top: bench[k] >= 80, text: `前 ${topPct}%` };
+            }),
           bars: [
-            bar('输出', fmtK(p.heroDamage), p.heroDamage, max.damage, 'red'),
-            bar('经济', fmtK(p.netWorth), p.netWorth, max.net, 'orange'),
-            bar('参战', fmtPct(p.killParticipation), Number(p.killParticipation) / 100, 1, 'blue')
+            bar('输出', fmtK(p.heroDamage), p.heroDamage, max.damage),
+            bar('经济', fmtK(p.netWorth), p.netWorth, max.net),
+            bar('参战', fmtPct(p.killParticipation), Number(p.killParticipation) / 100, 1)
           ],
           combat,
           econ: [
-            bar('经济', fmtK(p.netWorth), p.netWorth, max.net, 'orange'),
-            bar('GPM', String(p.gpm || 0), p.gpm, max.gpm, 'orange'),
-            bar('XPM', String(p.xpm || 0), p.xpm, max.xpm, 'blue'),
-            bar('正反补', `${p.lastHits || 0}/${p.denies || 0}`, p.lastHits, max.lastHits, 'gray')
+            bar('总经济', fmtK(p.netWorth), p.netWorth, max.net),
+            bar('每分钟经济', String(p.gpm || 0), p.gpm, max.gpm),
+            bar('每分钟经验', String(p.xpm || 0), p.xpm, max.xpm),
+            bar('正补 / 反补', `${p.lastHits || 0} / ${p.denies || 0}`, p.lastHits, max.lastHits)
           ],
           partyN: partyN > 1 ? partyN : 0,
           relTags: rel.tagsOf(p.accountId)
         };
       });
+      // 头部的双方对比：左天辉右夜魇，横条是天辉占的比重
+      const cmpOf = (label, a, b) => {
+        const left = Number(a) || 0;
+        const right = Number(b) || 0;
+        return { label, left: fmtK(left), right: fmtK(right), pct: Math.round((left / Math.max(1, left + right)) * 100) };
+      };
+      // BP：每队先摆选用的英雄，禁用的接在后面（5 列一格，行列对齐）
       const draft = d.draft || [];
+      const byOrder = (a, b) => (a.order || 0) - (b.order || 0);
+      const draftOf = (wantDire) => draft
+        .filter((x) => (x.team === 'dire') === wantDire)
+        .sort((a, b) => (Number(Boolean(a.isPick)) < Number(Boolean(b.isPick)) ? 1 : Number(Boolean(a.isPick)) > Number(Boolean(b.isPick)) ? -1 : byOrder(a, b)));
       this.setData({
         detail: {
           ...d,
           when: api.relativeTime(d.startTime) || d.ago || '',
           radiant: enrich(d.radiant),
-          dire: enrich(d.dire)
+          dire: enrich(d.dire),
+          cmp: [
+            cmpOf('经济', d.radiantNetWorth, d.direNetWorth),
+            cmpOf('英雄伤害', d.radiantHeroDamage, d.direHeroDamage),
+            cmpOf('建筑伤害', d.radiantTowerDamage, d.direTowerDamage)
+          ]
         },
-        draftRadiant: draft.filter((x) => x.team !== 'dire'),
-        draftDire: draft.filter((x) => x.team === 'dire'),
+        draftRadiant: draftOf(false),
+        draftDire: draftOf(true),
         loading: false,
         error: ''
       });

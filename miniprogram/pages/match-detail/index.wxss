@@ -1,45 +1,95 @@
-.score-line {
+/* 比分：一行五格左右镜像 */
+.score-card { text-align: center; padding: 32rpx 32rpx 24rpx; }
+.score-tags { display: flex; justify-content: center; gap: 12rpx; }
+.score-row {
+  display: grid;
+  grid-template-columns: auto minmax(80rpx, 1fr) auto minmax(80rpx, 1fr) auto;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 28rpx;
+}
+.score-side { display: flex; align-items: center; gap: 12rpx; }
+.score-team { font-size: 26rpx; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.score-side .a-tag { font-weight: 800; }
+.score-num { font-size: 80rpx; font-weight: 800; line-height: 1; letter-spacing: -2rpx; text-align: center; }
+.score-num.rad { color: var(--text-green); }
+.score-num.dire { color: var(--text-red); }
+.score-mid {
+  display: flex;
+  justify-content: center;
+  min-width: 104rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--fill-2);
+  box-sizing: border-box;
+}
+.score-mid text { font-size: 24rpx; font-weight: 600; color: var(--text-3); }
+.score-cmp { margin-top: 32rpx; padding-top: 24rpx; border-top: 1rpx solid var(--border-2); text-align: left; }
+.cmp-row { display: flex; align-items: center; justify-content: space-between; font-size: 24rpx; margin-top: 16rpx; }
+.cmp-row .t-win, .cmp-row .t-loss { font-size: 26rpx; }
+.cmp-lbl { color: var(--text-3); }
+.cmp-track { height: 12rpx; border-radius: 999rpx; background: var(--red-6); overflow: hidden; margin-top: 8rpx; }
+.cmp-fill { height: 100%; background: var(--green-6); border-radius: 999rpx; }
+.score-id { margin-top: 24rpx; font-size: 24rpx; color: var(--text-3); }
+
+/* BP 阵容：每队 5 列，先选用后禁用；禁用的变灰并划一道斜线 */
+.draft-team { display: grid; grid-template-columns: 60rpx 1fr; align-items: center; gap: 16rpx; padding: 16rpx 0; }
+.draft-team + .draft-team { border-top: 1rpx solid var(--border-2); }
+.draft-side { font-size: 24rpx; font-weight: 700; }
+.draft-side.rad { color: var(--text-green); }
+.draft-side.dire { color: var(--text-red); }
+.draft-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8rpx; }
+.draft-hero { position: relative; width: 100%; padding-top: 56.25%; border-radius: 12rpx; overflow: hidden; background: var(--fill-2); }
+.dh-img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.dh-txt {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 28rpx;
-  margin: 12rpx 0;
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #FFFFFF;
 }
-.score-num { font-size: 46rpx; font-weight: 800; }
-.team-bar {
-  display: flex;
-  justify-content: space-between;
-  padding: 12rpx 18rpx;
-  border-radius: 10rpx;
-  font-size: 24rpx;
-  font-weight: 600;
-  margin-bottom: 12rpx;
+.draft-hero.ban .dh-img { filter: grayscale(1); opacity: 0.55; }
+.draft-hero.ban::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(to top right, rgba(0, 0, 0, 0) 46.5%, rgba(255, 255, 255, 0.85) 46.5%, rgba(255, 255, 255, 0.85) 53.5%, rgba(0, 0, 0, 0) 53.5%);
 }
-.team-bar.rad { background: var(--green-1); color: var(--green-6); }
-.team-bar.dire { background: var(--red-1); color: var(--red-6); }
-.seg-card { padding: 12rpx 16rpx; }
-.seg-card .a-segmented { margin: 0; }
 
-/* 一位玩家：头部一行，下面是当前页签的数据 */
-.dp-row {
-  display: block;
-  padding: 16rpx 0;
-  border-bottom: 1rpx solid var(--border-1);
-}
+/* 数据页签：滚动时吸顶 */
+.sticky-seg { position: sticky; top: 0; z-index: 20; padding: 16rpx 0; margin: -8rpx 0 16rpx; background: var(--bg-canvas); }
+
+/* 队伍卡与选手行 */
+.team-card { padding: 24rpx 32rpx 8rpx; }
+.team-bar { display: flex; align-items: center; justify-content: space-between; padding: 8rpx 0 20rpx; font-size: 28rpx; font-weight: 700; }
+.team-bar.rad { color: var(--text-green); }
+.team-bar.dire { color: var(--text-red); }
+.tb-name { display: flex; align-items: center; gap: 16rpx; }
+.tb-dot { width: 16rpx; height: 16rpx; border-radius: 50%; background: currentColor; }
+.tb-result { font-size: 24rpx; font-weight: 600; color: var(--text-3); }
+
+.dp-row { display: block; padding: 24rpx 0; border-bottom: 1rpx solid var(--border-2); }
 .dp-row:last-child { border-bottom: none; }
-.p-head { display: flex; align-items: flex-start; gap: 14rpx; }
+.p-head { display: flex; align-items: center; gap: 20rpx; }
+.p-tile { width: 120rpx; height: 68rpx; border-radius: 16rpx; }
 .p-main { flex: 1; min-width: 0; }
-.tag-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8rpx;
-}
-.p-name { font-size: 25rpx; font-weight: 600; color: var(--text-1); }
-.p-anon { font-size: 25rpx; color: var(--text-3); }
-.p-hero { font-size: 20rpx; color: var(--text-3); }
-.p-kda { flex-shrink: 0; margin-left: 12rpx; text-align: right; }
-.p-kda-num { display: block; font-size: 25rpx; font-weight: 700; color: var(--text-1); }
+.tag-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8rpx 12rpx; }
+.sub-row { margin-top: 6rpx; }
+.p-name { font-size: 30rpx; font-weight: 600; color: var(--text-1); }
+.p-anon { font-size: 30rpx; color: var(--text-3); }
+.p-hero { font-size: 24rpx; color: var(--text-3); }
+.p-kda { flex-shrink: 0; text-align: right; }
+.p-kda-num { display: block; font-size: 30rpx; font-weight: 700; color: var(--text-1); white-space: nowrap; }
+.p-lv { display: block; font-size: 24rpx; color: var(--text-3); margin-top: 4rpx; }
 
 /* 出装：身上 6 格 | 背包 + 中立物品，只用一条细竖线分隔（不加边框和文字，图标上有 title 提示名称） */
 .item-tags {
@@ -47,21 +97,21 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: 6rpx;
-  margin-top: 12rpx;
+  margin-top: 20rpx;
   overflow: hidden;
 }
 .it-icon {
   flex-shrink: 0;
-  width: 52rpx;
-  height: 52rpx;
-  border-radius: 8rpx;
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 14rpx;
   background: var(--fill-2);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
 }
-.item-tags.tight .it-icon { width: 46rpx; height: 46rpx; }
+.item-tags.tight .it-icon { width: 54rpx; height: 54rpx; }
 .it-img { width: 100%; height: 100%; display: block; }
 .it-chip {
   font-size: 18rpx;
@@ -72,108 +122,46 @@
 }
 .item-sep { flex-shrink: 0; width: 2rpx; height: 32rpx; margin: 0 4rpx; background: var(--border-3); }
 
-/* 数据条：名称 + 数值 + 横条（长度是本场 10 人里最大值的占比），代替成行的文字数字 */
+/* 数据条：名称 + 数值 + 横条（长度是本场 10 人里最大值的占比），颜色统一用队伍色 */
 .stat-row-3 {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
-  gap: 16rpx;
-  margin-top: 14rpx;
+  gap: 20rpx;
+  margin-top: 20rpx;
 }
 .stat-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16rpx;
-  margin-top: 14rpx;
+  gap: 20rpx;
+  margin-top: 20rpx;
 }
 .stat-bar { min-width: 0; }
 .sb-head {
   display: flex;
   justify-content: space-between;
   gap: 8rpx;
-  font-size: 20rpx;
+  font-size: 24rpx;
   color: var(--text-3);
   line-height: 1.3;
 }
-.sb-val { color: var(--text-1); font-weight: 600; white-space: nowrap; }
-.sb-track {
-  height: 8rpx;
-  border-radius: 999rpx;
-  background: var(--fill-2);
-  margin-top: 6rpx;
-  overflow: hidden;
-}
+.sb-val { color: var(--text-1); font-weight: 700; white-space: nowrap; }
+.sb-track { height: 10rpx; border-radius: 999rpx; background: var(--fill-3); margin-top: 10rpx; overflow: hidden; }
 .sb-fill { height: 100%; border-radius: 999rpx; }
-.t-red { background: var(--red-6); }
-.t-orange { background: var(--orange-6); }
-.t-green { background: var(--green-6); }
-.t-blue { background: var(--arcoblue-6); }
-.t-purple { background: var(--purple-6); }
-.t-gray { background: var(--border-3); }
+.t-rad { background: var(--green-6); }
+.t-dire { background: var(--red-6); }
 
-/* 同英雄玩家里的数据百分位：四根小柱子，高于 80 的标蓝（不写数字） */
+/* 同英雄对比：一句话 + 四个数，进前 20% 标金色 */
 .bench {
   display: flex;
-  align-items: flex-end;
-  gap: 24rpx;
-  margin-top: 14rpx;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4rpx 20rpx;
+  margin-top: 20rpx;
+  padding: 16rpx 24rpx;
+  border-radius: 20rpx;
+  background: var(--fill-1);
 }
-.bench-lbl { font-size: 20rpx; color: var(--text-3); align-self: center; }
-.bench-col {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4rpx;
-}
-.bench-track {
-  position: relative;
-  width: 36rpx;
-  height: 48rpx;
-  border-radius: 4rpx;
-  background: var(--fill-2);
-  overflow: hidden;
-}
-.bench-fill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 4rpx;
-  background: var(--border-3);
-}
-.bench-col.top .bench-fill { background: var(--arcoblue-6); }
-.bench-name { font-size: 20rpx; color: var(--text-3); line-height: 1; }
-
-/* BP 阵容 */
-.draft-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 14rpx;
-  padding: 6rpx 0;
-}
-.draft-side {
-  flex-shrink: 0;
-  width: 56rpx;
-  font-size: 22rpx;
-  font-weight: 600;
-  line-height: 52rpx;
-}
-.draft-heroes { display: flex; flex-wrap: wrap; gap: 8rpx; min-width: 0; }
-.draft-hero { position: relative; }
-.draft-hero .hero-tile { width: 68rpx; height: 52rpx; }
-.draft-hero.ban .hero-tile { background: var(--fill-3) !important; color: var(--text-3); }
-.draft-hero.ban::after {
-  content: "✕";
-  position: absolute;
-  top: -8rpx;
-  right: -8rpx;
-  width: 26rpx;
-  height: 26rpx;
-  border-radius: 50%;
-  background: var(--red-6);
-  color: #FFFFFF;
-  font-size: 18rpx;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
+.bench-lbl { font-size: 24rpx; color: var(--text-3); }
+.bench-item { display: flex; align-items: baseline; gap: 8rpx; font-size: 24rpx; color: var(--text-2); }
+.bench-item .pct { font-size: 26rpx; font-weight: 700; color: var(--text-1); }
+.bench-item.top .pct { color: var(--gold-text); }

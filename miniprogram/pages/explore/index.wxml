@@ -1,31 +1,62 @@
 <view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <!-- 职业选手：名单每天从 OpenDota 同步 -->
+  <view class="sec" style="margin-top:8rpx;">
+    <text class="sec-title">职业选手</text>
+    <text class="a-link" bindtap="goPros">{{proTotal ? '全部 ' + proTotal + ' 人 ›' : '全部 ›'}}</text>
+  </view>
   <view class="a-card">
-    <view class="a-card-head">
-      <view class="a-card-title">
-        <text>版本英雄胜率榜</text>
-        <text class="a-tag a-tag-blue">超凡 / 冠绝</text>
-      </view>
-    </view>
-
-    <view class="a-segmented" style="margin-bottom:20rpx;">
-      <view class="a-seg-item {{role === 'all' ? 'active' : ''}}" data-role="all" bindtap="onRoleTap">全部</view>
-      <view class="a-seg-item {{role === 'core' ? 'active' : ''}}" data-role="core" bindtap="onRoleTap">核心</view>
-      <view class="a-seg-item {{role === 'support' ? 'active' : ''}}" data-role="support" bindtap="onRoleTap">辅助</view>
-    </view>
-
-    <view wx:if="{{loading}}" class="empty-box">正在获取最新高分局统计...</view>
-    <block wx:else>
-      <view class="meta-row" wx:for="{{heroes}}" wx:key="heroId">
-        <view class="row-center">
-          <text class="rank-no {{index < 3 ? 'top' : ''}}">{{index + 1}}</text>
-          <view class="hero-tile" style="background:{{item.bg}}">{{item.short}}</view>
-          <view>
-            <view style="font-weight:600;">{{item.name}}</view>
-            <view class="text-sub">{{item.role}} · 样本 {{item.picks}} 场</view>
+    <scroll-view wx:if="{{proStrip.length}}" scroll-x class="strip-scroll">
+      <view class="astrip">
+        <view class="achip" wx:for="{{proStrip}}" wx:key="id" data-id="{{item.id}}" bindtap="goPlayer">
+          <view class="a-avatar circle" style="width:104rpx;height:104rpx;font-size:30rpx;background:var(--fill-3);color:var(--text-1);">
+            <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" lazy-load data-path="proStrip[{{index}}].avatarUrl" binderror="onImgError" />
+            <text wx:else>{{item.initial}}</text>
           </view>
+          <text class="nm">{{item.name}}</text>
+          <text class="sb">{{item.team}}</text>
         </view>
-        <text class="{{item.winRate >= 50 ? 'win-text' : 'loss-text'}}" style="font-size:28rpx;font-weight:700;">{{item.winRate}}%</text>
       </view>
-    </block>
+    </scroll-view>
+    <view wx:else class="astrip">
+      <view class="achip" wx:for="{{[1, 2, 3, 4]}}" wx:key="*this"><view class="sk sk-chip"></view><view class="sk sk-line" style="width:96rpx;margin:0;"></view></view>
+    </view>
+  </view>
+
+  <!-- 版本英雄胜率榜：一格一个英雄 -->
+  <view class="sec">
+    <text class="sec-title">版本英雄胜率榜</text>
+    <text class="a-tag a-tag-blue">超凡段位</text>
+  </view>
+  <view class="a-segmented" style="margin-bottom:24rpx;">
+    <view class="a-seg-item {{role === 'all' ? 'active' : ''}}" data-role="all" bindtap="onRoleTap">全部</view>
+    <view class="a-seg-item {{role === 'core' ? 'active' : ''}}" data-role="core" bindtap="onRoleTap">核心</view>
+    <view class="a-seg-item {{role === 'support' ? 'active' : ''}}" data-role="support" bindtap="onRoleTap">辅助</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="hgrid">
+    <view class="htile" wx:for="{{[1, 2, 3, 4, 5, 6]}}" wx:key="*this"><view class="sk" style="position:absolute;left:0;top:0;width:100%;height:100%;"></view></view>
+  </view>
+  <block wx:elif="{{shownHeroes.length}}">
+    <view class="hgrid">
+      <view wx:for="{{shownHeroes}}" wx:key="heroId" class="htile {{item.top ? 'top' : ''}}">
+        <image wx:if="{{item.heroIconUrl}}" class="ht-img" src="{{item.heroIconUrl}}" mode="aspectFill" lazy-load data-path="shownHeroes[{{index}}].heroIconUrl" binderror="onImgError" />
+        <view class="ht-shade"></view>
+        <text class="ht-rank">{{item.rank}}</text>
+        <text class="ht-picks">{{item.picksText}}</text>
+        <view class="ht-body">
+          <text class="ht-name">{{item.name}}</text>
+          <view class="ht-rate"><text class="{{item.rateCls}}">{{item.winRate}}%</text><text class="role">{{item.role}}</text></view>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{heroes.length > 12}}" class="a-btn a-btn-secondary a-btn-block" style="margin-top:24rpx;" bindtap="onToggleExpanded">
+      {{expanded ? '只看前 12 名' : '展开全部 ' + heroes.length + ' 个英雄'}}
+    </view>
+  </block>
+  <view wx:else class="a-card">
+    <view class="empty">
+      <text class="empty-t">暂时拿不到版本数据</text>
+      <text class="empty-s">稍后再试</text>
+    </view>
   </view>
 </view>

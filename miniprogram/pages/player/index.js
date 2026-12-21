@@ -1,4 +1,5 @@
 const api = require('../../utils/api');
+const icons = require('../../utils/icons');
 
 // 对局列表的筛选选项：0 表示不限
 const DAY_OPTIONS = [0, 7, 30, 90, 365];
@@ -21,6 +22,7 @@ function decorateMatches(list) {
 Page({
   data: {
     theme: 'light',
+    icons: icons.light,
     accountId: '',
     mode: 'ranked',
     subTab: 'matches',
@@ -28,6 +30,10 @@ Page({
     loading: false,
     error: '',
     overview: null,
+    // 资料卡：最近一场的英雄原图当封面；段位徽章 = 段位阶数（1~8）+ 星数
+    heroBg: '',
+    medal: { shown: false, tier: 0, star: 0 },
+    rankLabel: '',
     radar: null,
     heroes: [],
     heroesLoading: false,
@@ -52,8 +58,10 @@ Page({
   },
 
   onLoad(options) {
+    const theme = getApp().globalData.theme || 'light';
     this.setData({
-      theme: getApp().globalData.theme || 'light',
+      theme,
+      icons: icons[theme] || icons.light,
       accountId: options.id || ''
     });
     // 不筛选时"加载更多"从概览自带的 20 场之后开始
@@ -97,11 +105,18 @@ Page({
         title: !hasProfile ? '未找到账号'
           : (data.relation.isBound ? '我的档案' : (data.profile.personaName || '玩家档案'))
       });
+      const profile = data.profile || {};
+      const rankTier = Number(profile.rankTier) || 0;
+      const tier = Math.floor(rankTier / 10);
+      const first = (data.matches || [])[0];
       this.setData({
         overview: { ...data, matches: decorateMatches(data.matches) },
         error: '',
         loading: false,
-        hasMore: this.data.filtersActive || (data.matches || []).length >= OVERVIEW_PAGE
+        hasMore: this.data.filtersActive || (data.matches || []).length >= OVERVIEW_PAGE,
+        heroBg: (first && first.heroIconUrl) || '',
+        medal: { shown: tier >= 1 && tier <= 8, tier, star: tier < 8 ? rankTier % 10 : 0 },
+        rankLabel: profile.rankName || profile.rankShort || ''
       });
       this.syncDisplayMatches();
     };
@@ -242,6 +257,12 @@ Page({
     this.loadMatchList(false);
   },
 
+  // 图片加载失败：清掉地址，格子里留英雄缩写
+  onImgError(e) {
+    const path = e.currentTarget.dataset.path;
+    if (path) this.setData({ [path]: '' });
+  },
+
   heroNameOf(heroId) {
     const known = this.data.heroList.find((h) => h.heroId === heroId);
     if (known) return known.name;
@@ -360,12 +381,12 @@ Page({
       ctx.clearRect(0, 0, W, H);
 
       const isDark = this.data.theme === 'dark';
-      const gridColor = isDark ? '#3A3A3E' : '#E5E6EB';
-      const strokeColor = isDark ? '#5E96FF' : '#165DFF';
-      const textMain = isDark ? '#FFFFFF' : '#1D2129';
-      const textSub = isDark ? 'rgba(255,255,255,0.55)' : '#86909C';
-      const upColor = isDark ? '#23C343' : '#00B42A';
-      const downColor = isDark ? '#F76560' : '#F53F3F';
+      const gridColor = isDark ? '#332C27' : '#E9E5DF';
+      const strokeColor = isDark ? '#E3B85C' : '#A87F1F';
+      const textMain = isDark ? '#F4EEE6' : '#1A1715';
+      const textSub = isDark ? '#8C8177' : '#8A8178';
+      const upColor = isDark ? '#6FBF4A' : '#2E9E4F';
+      const downColor = isDark ? '#E0523F' : '#D4453A';
 
       const valueOf = (p) => p.mmr || p.estimatedMmr || 0;
       const values = pts.map(valueOf);
@@ -475,11 +496,11 @@ Page({
       ctx.clearRect(0, 0, W, H);
 
       const isDark = this.data.theme === 'dark';
-      const gridColor = isDark ? '#3A3A3E' : '#E5E6EB';
-      const fillColor = isDark ? 'rgba(60,126,255,0.24)' : 'rgba(22,93,255,0.18)';
-      const strokeColor = isDark ? '#5E96FF' : '#165DFF';
-      const textMain = isDark ? '#FFFFFF' : '#1D2129';
-      const textSub = isDark ? 'rgba(255,255,255,0.55)' : '#86909C';
+      const gridColor = isDark ? '#332C27' : '#E9E5DF';
+      const fillColor = isDark ? 'rgba(227, 184, 92, 0.16)' : 'rgba(168, 127, 31, 0.14)';
+      const strokeColor = isDark ? '#E3B85C' : '#A87F1F';
+      const textMain = isDark ? '#F4EEE6' : '#1A1715';
+      const textSub = isDark ? '#8C8177' : '#8A8178';
 
       const cx = W / 2, cy = H / 2 + 2, R = 64;
       for (let ring = 1; ring <= 4; ring++) {

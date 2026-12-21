@@ -1,16 +1,18 @@
 const api = require('../../utils/api');
+const icons = require('../../utils/icons');
 
 Page({
-  data: { theme: 'light', list: [] },
+  data: { theme: 'light', icons: icons.light, list: [] },
 
   onShow() {
-    this.setData({ theme: getApp().globalData.theme || 'light' });
+    const theme = getApp().globalData.theme || 'light';
+    this.setData({ theme, icons: icons[theme] || icons.light });
     this.loadList();
   },
 
   async loadList() {
     const path = '/api/relations?type=BLACKLIST';
-    const apply = (res) => this.setData({ list: res.list || [] });
+    const apply = (res) => this.setData({ list: (res.list || []).map((f) => ({ ...f, initial: String(f.personaName || 'D2').slice(0, 2) })) });
     // 本地有缓存就先秒开，再后台校验最新数据
     const cached = api.peekCache(path);
     if (cached) apply(cached);

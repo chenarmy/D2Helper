@@ -1,22 +1,32 @@
 <view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
-  <view class="a-card">
-    <view class="a-card-head">
-      <text class="a-card-title">黑名单 ({{list.length}})</text>
-      <view class="a-btn a-btn-danger-soft" bindtap="onAdd">＋ 记一笔</view>
-    </view>
+  <view class="sec" style="margin-top:8rpx;">
+    <text class="sec-title">避坑名单</text>
+    <text class="a-link" bindtap="onAdd">记一笔</text>
+  </view>
 
-    <block wx:if="{{list.length > 0}}">
-      <view class="b-row" wx:for="{{list}}" wx:key="accountId">
-        <view style="flex:1;" data-id="{{item.accountId}}" bindtap="goPlayer">
-          <view class="row-center" style="gap:10rpx;">
-            <text style="font-weight:600;">{{item.personaName}}</text>
-            <text class="a-tag a-tag-red">{{item.tag || '避坑'}}</text>
-          </view>
-          <view class="text-sub" style="margin-top:6rpx;">{{item.remark || ('ID ' + item.accountId)}}</view>
-        </view>
-        <view class="a-btn a-btn-outline" data-id="{{item.accountId}}" bindtap="onRemove">移除</view>
+  <view wx:if="{{list.length}}" class="a-card list">
+    <view class="list-row" wx:for="{{list}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
+      <view class="a-avatar circle" style="width:88rpx;height:88rpx;font-size:28rpx;background:var(--fill-3);color:var(--text-1);">
+        <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
+        <text wx:else>{{item.initial}}</text>
       </view>
-    </block>
-    <view wx:else class="empty-box">暂无避坑记录</view>
+      <view class="row-main">
+        <view class="row-title">
+          <text class="rt-name">{{item.personaName}}</text>
+          <text class="a-tag a-tag-red">{{item.tag || '避坑'}}</text>
+        </view>
+        <view class="row-sub">{{item.remark || ('ID ' + item.accountId)}}</view>
+      </view>
+      <view class="a-btn a-btn-secondary a-btn-sm" data-id="{{item.accountId}}" catchtap="onRemove">移除</view>
+    </view>
+  </view>
+
+  <view wx:else class="a-card">
+    <view class="empty">
+      <image class="empty-ico" src="{{icons.shield}}" />
+      <text class="empty-t">名单还是空的</text>
+      <text class="empty-s">遇到不想再排到一起的队友，记在这里</text>
+      <view class="a-btn a-btn-danger-soft a-btn-sm" style="margin-top:16rpx;" bindtap="onAdd">记一笔</view>
+    </view>
   </view>
 </view>

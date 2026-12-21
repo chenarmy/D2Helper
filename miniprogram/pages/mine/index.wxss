@@ -1,17 +1,7 @@
-.acct-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18rpx 0;
-  border-bottom: 1rpx solid var(--border-1);
-}
-.acct-row:last-child { border-bottom: none; }
-.menu-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20rpx 0;
-  border-bottom: 1rpx solid var(--border-1);
-  font-size: 26rpx;
-}
-.menu-row:last-child { border-bottom: none; }
+/* 我的：数据概览 + 分组列表 */
+.mine-stats { display: grid; grid-template-columns: repeat(3, 1fr); padding: 32rpx 16rpx; }
+.ms-item { position: relative; text-align: center; }
+.ms-item + .ms-item::before { content: ""; position: absolute; left: 0; top: 8rpx; bottom: 8rpx; width: 1rpx; background: var(--border-2); }
+.ms-item .sv { display: block; font-size: 40rpx; font-weight: 800; color: var(--text-1); line-height: 1.2; }
+.ms-item .sl { display: block; font-size: 24rpx; color: var(--text-3); margin-top: 8rpx; }
+.mine-foot { text-align: center; font-size: 24rpx; color: var(--text-3); padding: 8rpx 0 24rpx; }

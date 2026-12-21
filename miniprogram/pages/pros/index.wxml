@@ -1,0 +1,53 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view class="a-search">
+    <image class="search-ico" src="{{icons.search}}" />
+    <input placeholder="搜索选手或队伍" value="{{query}}" confirm-type="search" bindinput="onSearchInput" />
+    <view wx:if="{{query}}" class="icon-btn" style="width:72rpx;height:72rpx;background:transparent;" bindtap="onClearSearch">
+      <image src="{{icons.x}}" />
+    </view>
+  </view>
+  <view wx:if="{{meta}}" class="pros-meta">{{meta}}</view>
+
+  <block wx:if="{{scene && cards.length === 0}}">
+    <view class="a-card"><view class="empty"><text class="empty-t">没有匹配的选手或队伍</text></view></view>
+  </block>
+
+  <!-- 加载中 -->
+  <block wx:elif="{{!scene}}">
+    <view class="a-card" wx:for="{{[1, 2, 3]}}" wx:key="*this">
+      <view class="sk-row"><view class="sk" style="width:64rpx;height:64rpx;border-radius:16rpx;"></view><view class="sk-col"><view class="sk sk-line" style="width:44%;"></view><view class="sk sk-line" style="width:70%;"></view></view></view>
+      <view class="sk-row" style="margin-top:8rpx;"><view class="sk" style="width:80rpx;height:80rpx;border-radius:50%;"></view><view class="sk-col"><view class="sk sk-line" style="width:36%;"></view></view></view>
+    </view>
+    <view class="sk-note">正在加载职业选手…</view>
+  </block>
+
+  <!-- 按队伍分组 -->
+  <block wx:else>
+    <view class="a-card team-pros" wx:for="{{cards}}" wx:for-index="ti" wx:key="teamId" wx:for-item="t">
+      <view class="tp-head">
+        <view class="tp-logo">
+          <image wx:if="{{t.logoUrl}}" src="{{t.logoUrl}}" mode="aspectFit" lazy-load data-path="cards[{{ti}}].logoUrl" binderror="onImgError" />
+          <text wx:else>{{t.logoText}}</text>
+        </view>
+        <view class="tp-main">
+          <view class="tp-name">
+            <text wx:if="{{t.rank}}" class="tp-rank {{t.rankTop ? 'top' : ''}}">{{t.rank}}</text>
+            <text class="tp-nm">{{t.name}}</text>
+          </view>
+          <view class="tp-sub">{{t.sub}}</view>
+        </view>
+      </view>
+      <view class="list-row" wx:for="{{t.players}}" wx:for-index="pi" wx:for-item="p" wx:key="id" data-id="{{p.id}}" bindtap="goPlayer">
+        <view class="a-avatar circle" style="width:80rpx;height:80rpx;font-size:26rpx;background:var(--fill-3);color:var(--text-1);">
+          <image wx:if="{{p.avatarUrl}}" src="{{p.avatarUrl}}" mode="aspectFill" lazy-load data-path="cards[{{ti}}].players[{{pi}}].avatarUrl" binderror="onImgError" />
+          <text wx:else>{{p.initial}}</text>
+        </view>
+        <view class="row-main">
+          <view class="row-title"><text class="rt-name">{{p.name}}</text></view>
+          <view class="row-sub">{{p.sub}}</view>
+        </view>
+        <view class="chev"></view>
+      </view>
+    </view>
+  </block>
+</view>

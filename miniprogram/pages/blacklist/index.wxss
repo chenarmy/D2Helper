@@ -1,8 +1,1 @@
-.b-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18rpx 0;
-  border-bottom: 1rpx solid var(--border-1);
-}
-.b-row:last-child { border-bottom: none; }
+/* 避坑名单：用的都是 app.wxss 里的列表行（.list-row）和空状态（.empty） */

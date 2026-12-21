@@ -1,21 +1,40 @@
 const api = require('../../utils/api');
+const icons = require('../../utils/icons');
+const pros = require('../../utils/pros');
+
+// 胜率榜默认只摆前 12 个（4 行），其余的按一下再展开
+const DEFAULT_SHOWN = 12;
+
+const picksText = (n) => Number(n) >= 10000 ? `${(Number(n) / 10000).toFixed(1).replace(/\.0$/, '')}万场` : `${n || 0}场`;
 
 Page({
   data: {
     theme: 'light',
+    icons: icons.light,
     role: 'all',
     loading: false,
-    heroes: []
+    heroes: [],
+    shownHeroes: [],
+    expanded: false,
+    // 职业选手榜：由服务端每天同步，这里只摆前一排
+    proStrip: [],
+    proTotal: 0
   },
 
   onShow() {
-    this.setData({ theme: getApp().globalData.theme || 'light' });
+    const theme = getApp().globalData.theme || 'light';
+    this.setData({ theme, icons: icons[theme] || icons.light });
     if (!this.data.heroes.length) this.loadMeta();
+    this.loadPros();
   },
 
   onRoleTap(e) {
-    this.setData({ role: e.currentTarget.dataset.role });
+    this.setData({ role: e.currentTarget.dataset.role, expanded: false });
     this.loadMeta();
+  },
+
+  onToggleExpanded() {
+    this.setData({ expanded: !this.data.expanded }, () => this.applyHeroes());
   },
 
   async loadMeta() {
@@ -23,7 +42,17 @@ Page({
     const path = `/api/meta/heroes?role=${this.data.role}`;
     const apply = (res) => {
       if (token !== this._metaReq) return;
-      this.setData({ heroes: res.list || [], loading: false });
+      this.setData({
+        heroes: (res.list || []).map((h, i) => ({
+          ...h,
+          rank: i + 1,
+          top: i < 3,
+          picksText: picksText(h.picks),
+          rateCls: h.winRate >= 50 ? 'up' : 'down'
+        })),
+        loading: false
+      });
+      this.applyHeroes();
     };
     // 本地有缓存就先秒开，再后台校验最新数据
     const cached = api.peekCache(path);
@@ -37,5 +66,33 @@ Page({
         this.setData({ loading: false });
       }
     }
+  },
+
+  applyHeroes() {
+    const { heroes, expanded } = this.data;
+    this.setData({ shownHeroes: expanded ? heroes : heroes.slice(0, DEFAULT_SHOWN) });
+  },
+
+  // 本地缓存或内置快照先摆出来，再向服务端校验
+  loadPros() {
+    const token = this._proReq = (this._proReq || 0) + 1;
+    pros.loadProScene((scene) => {
+      if (token !== this._proReq) return;
+      this.setData({ proStrip: pros.strip(scene, 10), proTotal: scene.total || 0 });
+    });
+  },
+
+  // 图片加载失败：清掉地址（格子留底色和文字，头像留缩写）
+  onImgError(e) {
+    const path = e.currentTarget.dataset.path;
+    if (path) this.setData({ [path]: '' });
+  },
+
+  goPlayer(e) {
+    wx.navigateTo({ url: `/pages/player/index?id=${e.currentTarget.dataset.id}` });
+  },
+
+  goPros() {
+    wx.navigateTo({ url: '/pages/pros/index' });
   }
 });

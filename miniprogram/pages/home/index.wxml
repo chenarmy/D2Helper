@@ -4,11 +4,11 @@
     <text class="stale-retry" bindtap="onRetry">重试</text>
   </view>
 
-  <!-- Global Search -->
-  <view class="search-box">
+  <!-- 搜索 -->
+  <view class="a-search">
+    <image class="search-ico" src="{{icons.search}}" />
     <input
-      class="search-input"
-      placeholder="输入 Dota 2 数字 ID / Steam64 / 昵称"
+      placeholder="搜索玩家：ID / 昵称"
       value="{{searchQuery}}"
       confirm-type="search"
       bindinput="onSearchInput"
@@ -17,188 +17,140 @@
     <view class="a-btn a-btn-primary" bindtap="onSearchSubmit">查询</view>
   </view>
 
-  <!-- Search Results Dropdown -->
-  <view class="a-card" wx:if="{{searchResults.length > 0}}">
-    <view class="a-card-head">
+  <view class="a-card list" wx:if="{{searchResults.length > 0}}">
+    <view class="a-card-head" style="padding:24rpx 0 8rpx;">
       <text class="a-card-title">搜索结果</text>
       <text class="a-link" bindtap="clearSearch">收起</text>
     </view>
-    <view
-      class="list-row"
-      wx:for="{{searchResults}}"
-      wx:key="accountId"
-      data-id="{{item.accountId}}"
-      bindtap="goPlayer"
-    >
-      <view class="row-center">
-        <view class="a-avatar circle">
-          <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
-          <text wx:else>D2</text>
-        </view>
-        <view>
-          <view class="bold-name">{{item.personaName}}</view>
-          <view class="text-sub">ID: {{item.accountId}}</view>
-        </view>
+    <view class="list-row" wx:for="{{searchResults}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
+      <view class="a-avatar circle" style="width:80rpx;height:80rpx;font-size:26rpx;">
+        <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" data-path="searchResults[{{index}}].avatarUrl" binderror="onImgError" />
+        <text wx:else>{{item.initial}}</text>
       </view>
-      <text class="a-tag a-tag-blue">查看 ›</text>
+      <view class="row-main">
+        <view class="row-title"><text class="rt-name">{{item.personaName}}</text></view>
+        <view class="row-sub">ID {{item.accountId}}</view>
+      </view>
+      <text class="a-tag a-tag-blue">查看</text>
     </view>
   </view>
 
-  <!-- Multi-Account Switcher Pills -->
-  <scroll-view scroll-x class="chip-scroll">
-    <view class="chip-row">
-      <view class="acct-chip {{activeFilter === 'all' ? 'active' : ''}}" data-id="all" bindtap="onSelectFilter">
-        全部账号 ({{accounts.length}})
-      </view>
-      <view
-        wx:for="{{accounts}}"
-        wx:key="accountId"
-        class="acct-chip {{activeFilter === item.accountId ? 'active' : ''}}"
-        data-id="{{item.accountId}}"
-        bindtap="onSelectFilter"
-      >
-        {{item.personaName}}
-      </view>
-      <view class="acct-chip dashed" bindtap="onBindTap">＋ 绑定新号</view>
+  <!-- 首次加载：先摆出本周战绩卡的形状 -->
+  <view wx:if="{{loading && accounts.length === 0}}" class="a-card sk-card">
+    <view class="sk-row"><view class="sk sk-avatar"></view><view class="sk-col"><view class="sk sk-line" style="width:40%;"></view><view class="sk sk-line" style="width:26%;"></view></view></view>
+    <view class="sk sk-line big" style="width:28%;margin-top:32rpx;"></view>
+    <view class="sk sk-line" style="width:100%;height:16rpx;margin-top:24rpx;"></view>
+  </view>
+
+  <!-- 新用户：一张带输入框的引导卡 -->
+  <view wx:elif="{{accounts.length === 0}}" class="a-card onboard">
+    <view class="onboard-title">绑定你的 Dota 2 ID</view>
+    <view class="onboard-text">本周战绩、每一局的战报，打开就能看。没有广告，数据只存在你自己的设备上。</view>
+    <view class="onboard-row">
+      <input class="a-input" placeholder="Dota 2 数字 ID 或 Steam64 ID" value="{{bindInput}}" confirm-type="done" bindinput="onBindInput" bindconfirm="onBindConfirm" />
+      <view class="a-btn a-btn-primary onboard-btn" bindtap="onBindConfirm">绑定并查看</view>
+    </view>
+    <view class="onboard-hint">不知道自己的 ID？在上方搜索框搜昵称，打开档案后点「绑定为我的号」。</view>
+  </view>
+
+  <!-- 只有两个以上账号才需要切换；绑定更多账号的入口在"我的"里 -->
+  <scroll-view wx:if="{{accounts.length > 1}}" scroll-x class="strip-scroll" style="margin-bottom:20rpx;">
+    <view class="astrip" style="gap:12rpx;">
+      <view class="acct-chip {{activeFilter === 'all' ? 'active' : ''}}" data-id="all" bindtap="onSelectFilter">全部账号 ({{accounts.length}})</view>
+      <view class="acct-chip {{activeFilter === item.accountId ? 'active' : ''}}" wx:for="{{accounts}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="onSelectFilter">{{item.personaName}}</view>
     </view>
   </scroll-view>
 
-  <!-- Multi-Account Weekly Dashboard -->
-  <view class="a-card">
-    <view class="a-card-head">
-      <view class="a-card-title">
-        <text>本周天梯概览</text>
-        <text wx:if="{{summary.total > 0}}" class="a-tag {{summary.winRate >= 50 ? 'a-tag-green' : 'a-tag-red'}}">胜率 {{summary.winRate}}%</text>
+  <!-- 本周战绩：胜率大字 + 最近 8 场的英雄格子（点格子直接进战报） -->
+  <view class="a-card week-card" wx:for="{{filteredAccounts}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
+    <view class="week-head">
+      <view class="a-avatar" style="width:96rpx;height:96rpx;border-radius:28rpx;font-size:32rpx;">
+        <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
+        <text wx:else>{{item.initial}}</text>
       </view>
-      <text class="text-sub">{{summary.win}} 胜 {{summary.lose}} 负</text>
-    </view>
-
-    <view wx:if="{{loading && accounts.length === 0}}" class="empty-box">正在同步 OpenDota 实时数据...</view>
-
-    <block wx:elif="{{filteredAccounts.length > 0}}">
-      <view
-        class="bound-item"
-        wx:for="{{filteredAccounts}}"
-        wx:key="accountId"
-        data-id="{{item.accountId}}"
-        bindtap="goPlayer"
-      >
-        <view class="row-between">
-          <view class="row-center">
-            <view class="a-avatar">
-              <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
-              <text wx:else>ID</text>
-            </view>
-            <view>
-              <view class="row-center" style="gap:10rpx;">
-                <text class="bold-name">{{item.personaName}}</text>
-                <text class="a-tag {{item.isPrimary ? 'a-tag-blue' : 'a-tag-gray'}}">{{item.alias}}</text>
-              </view>
-              <view class="text-sub">{{item.rankShort}} · {{item.displayMmr != null ? '≈' + item.displayMmr + ' 分' : '--'}} · ID {{item.accountId}}</view>
-            </view>
-          </view>
-          <view style="text-align:right;">
-            <view class="wl-txt">
-              <text class="win-text">{{item.weekWin}}胜</text>
-              <text style="margin:0 6rpx;color:var(--text-3);">/</text>
-              <text class="loss-text">{{item.weekLose}}负</text>
-            </view>
-            <view class="dot-row">
-              <view wx:for="{{item.recentOutcomes}}" wx:for-item="win" wx:key="*this" class="mini-dot {{win ? 'w' : 'l'}}"></view>
-            </view>
-          </view>
+      <view class="week-id">
+        <view class="week-name">
+          <text class="wn">{{item.personaName}}</text>
+          <text wx:if="{{item.alias}}" class="a-tag a-tag-gray">{{item.alias}}</text>
         </view>
-        <view class="split-bar">
-          <view class="w-bar" style="width:{{item.weekPct}}%;"></view>
-          <view class="l-bar" style="width:{{100 - item.weekPct}}%;"></view>
+        <view class="week-sub">
+          <text class="t-gold">{{item.rankShort || '未定级'}}</text>
+          <block wx:if="{{item.displayMmr != null}}"><text class="dot">·</text><text>{{'≈' + item.displayMmr + ' 分'}}</text></block>
         </view>
       </view>
-    </block>
-
-    <view wx:else class="empty-box">
-      <view>暂未绑定 Dota 2 账号，支持多号同时追踪</view>
-      <view class="a-btn a-btn-primary" style="margin-top:20rpx;" bindtap="onBindTap">＋ 绑定我的第一个 ID</view>
+      <view class="week-wl"><text class="t-win">{{item.weekWin}} 胜</text><text class="t-dim"> / </text><text class="t-loss">{{item.weekLose}} 负</text></view>
+      <view class="chev"></view>
     </view>
-  </view>
-
-  <!-- 2x2 Arco Tool Grid -->
-  <view class="tool-grid">
-    <view class="tool-tile" bindtap="goExplore">
-      <view class="tool-badge blue">♛</view>
-      <view>
-        <view class="bold-name">版本答案</view>
-        <view class="text-sub">高分局胜率榜</view>
+    <view class="week-body">
+      <view class="week-rate"><text class="wr {{item.weekCls}}">{{item.weekText}}</text><text class="wr-lbl">本周胜率</text></view>
+      <view class="split-bar">
+        <view class="w-bar" style="width:{{item.weekPct}}%;"></view>
+        <view class="l-bar" style="width:{{100 - item.weekPct}}%;"></view>
       </view>
-    </view>
-    <view class="tool-tile" bindtap="goFriends">
-      <view class="tool-badge green">★</view>
-      <view>
-        <view class="bold-name">好友通讯录</view>
-        <view class="text-sub">{{friends.length}} 位好友</view>
-      </view>
-    </view>
-    <view class="tool-tile" bindtap="goBlacklist">
-      <view class="tool-badge red">⛨</view>
-      <view>
-        <view class="bold-name">避坑黑名单</view>
-        <view class="text-sub">{{blacklist.length}} 条记录</view>
-      </view>
-    </view>
-    <view class="tool-tile" bindtap="onBindTap">
-      <view class="tool-badge orange">＋</view>
-      <view>
-        <view class="bold-name">多号绑定</view>
-        <view class="text-sub">添加主号/小号</view>
+      <view wx:if="{{item.recentMatches.length}}" class="form-matrix cols-8 tiles">
+        <view
+          wx:for="{{item.recentMatches}}"
+          wx:for-item="m"
+          wx:key="matchId"
+          class="form-cell {{m.win ? 'w' : 'l'}} {{m.mvp ? 'mvp' : ''}}"
+          data-id="{{m.matchId}}"
+          catchtap="goMatchDetail"
+        >
+          <text class="fc-txt">{{m.heroShort}}</text>
+          <image wx:if="{{m.heroIconUrl}}" class="fc-img" src="{{m.heroIconUrl}}" mode="aspectFill" lazy-load />
+          <text wx:if="{{m.mvp}}" class="fc-mvp">MVP</text>
+        </view>
       </view>
     </view>
   </view>
 
-  <!-- Friends Quick Access -->
-  <view class="a-card">
-    <view class="a-card-head">
-      <text class="a-card-title">好友战绩速查</text>
-      <text class="a-link" bindtap="goFriends">管理 ›</text>
-    </view>
-    <block wx:if="{{friends.length > 0}}">
-      <view
-        class="list-row"
-        wx:for="{{friends}}"
-        wx:key="accountId"
-        data-id="{{item.accountId}}"
-        bindtap="goPlayer"
-      >
-        <view class="row-center">
-          <view class="a-avatar circle">
-            <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
-            <text wx:else>友</text>
-          </view>
-          <view>
-            <view class="row-center" style="gap:10rpx;">
-              <text class="bold-name">{{item.personaName}}</text>
-              <text class="a-tag a-tag-blue">{{item.rankShort}}</text>
-            </view>
-            <view class="text-sub">{{item.remark || ('ID ' + item.accountId)}}</view>
-          </view>
-        </view>
-        <text class="a-link">查看 ›</text>
-      </view>
-    </block>
-    <view wx:else class="empty-box">点击右上角添加好友 ID，随时一键查看战绩</view>
+  <!-- 快捷入口：一行四个 -->
+  <view class="qactions">
+    <view class="qaction" bindtap="goExplore"><view class="qico"><image src="{{icons.trophy}}" /></view><text>版本答案</text></view>
+    <view class="qaction" bindtap="goFriends"><view class="qico"><image src="{{icons.users}}" /></view><text>开黑好友</text></view>
+    <view class="qaction" bindtap="goBlacklist"><view class="qico"><image src="{{icons.shield}}" /></view><text>避坑名单</text></view>
+    <view class="qaction" bindtap="onBindTap"><view class="qico"><image src="{{icons.plus}}" /></view><text>添加账号</text></view>
   </view>
 
-  <!-- Pro Public Samples -->
+  <!-- 职业选手：名单每天从 OpenDota 同步 -->
+  <view class="sec">
+    <text class="sec-title">{{accounts.length ? '职业选手' : '先看看职业选手'}}</text>
+    <text class="a-link" bindtap="goPros">{{proTotal ? '全部 ' + proTotal + ' 人 ›' : '全部 ›'}}</text>
+  </view>
   <view class="a-card">
-    <view class="a-card-head">
-      <text class="a-card-title">热门公开玩家（实测直达）</text>
-    </view>
-    <scroll-view scroll-x class="chip-scroll">
-      <view class="pro-row">
-        <view class="pro-card" wx:for="{{proSamples}}" wx:key="id" data-id="{{item.id}}" bindtap="goPlayer">
-          <view class="a-avatar circle">{{item.short}}</view>
-          <text class="pro-name">{{item.name}}</text>
-          <text class="text-sub">{{item.desc}}</text>
+    <scroll-view wx:if="{{proStrip.length}}" scroll-x class="strip-scroll">
+      <view class="astrip">
+        <view class="achip" wx:for="{{proStrip}}" wx:key="id" data-id="{{item.id}}" bindtap="goPlayer">
+          <view class="a-avatar circle" style="width:104rpx;height:104rpx;font-size:30rpx;background:var(--fill-3);color:var(--text-1);">
+            <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" lazy-load data-path="proStrip[{{index}}].avatarUrl" binderror="onImgError" />
+            <text wx:else>{{item.initial}}</text>
+          </view>
+          <text class="nm">{{item.name}}</text>
+          <text class="sb">{{item.team}}</text>
         </view>
       </view>
     </scroll-view>
+    <view wx:else class="astrip">
+      <view class="achip" wx:for="{{[1, 2, 3, 4]}}" wx:key="*this"><view class="sk sk-chip"></view><view class="sk sk-line" style="width:96rpx;margin:0;"></view></view>
+    </view>
   </view>
+
+  <!-- 好友 -->
+  <block wx:if="{{friends.length}}">
+    <view class="sec"><text class="sec-title">好友</text><text class="a-link" bindtap="goFriends">全部 ›</text></view>
+    <view class="a-card">
+      <scroll-view scroll-x class="strip-scroll">
+        <view class="astrip">
+          <view class="achip" wx:for="{{friends}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
+            <view class="a-avatar circle" style="width:104rpx;height:104rpx;font-size:30rpx;">
+              <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" data-path="friends[{{index}}].avatarUrl" binderror="onImgError" />
+              <text wx:else>{{item.initial}}</text>
+            </view>
+            <text class="nm">{{item.personaName}}</text>
+            <text class="sb">{{item.rankShort || ''}}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </block>
 </view>

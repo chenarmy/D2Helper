@@ -1,25 +1,30 @@
 const api = require('../../utils/api');
+const icons = require('../../utils/icons');
 
 Page({
   data: {
     theme: 'light',
+    icons: icons.light,
     accounts: [],
     friendsCount: 0,
     blacklistCount: 0,
+    // 账号列表的"管理"状态：显示设主号 / 解绑按钮
+    manage: false,
     // 大于 0 表示有接口刷新失败、页面正在显示本地缓存（值 = 缓存时间）
     staleAt: 0,
     staleText: ''
   },
 
   onShow() {
-    this.setData({ theme: getApp().globalData.theme || 'light' });
+    const theme = getApp().globalData.theme || 'light';
+    this.setData({ theme, icons: icons[theme] || icons.light });
     this.loadData();
   },
 
   async loadData() {
     const token = this._loadReq = (this._loadReq || 0) + 1;
     const isLatest = () => token === this._loadReq;
-    const applyAccounts = (d) => { if (isLatest()) this.setData({ accounts: d.accounts || [] }); };
+    const applyAccounts = (d) => { if (isLatest()) this.setData({ accounts: (d.accounts || []).map((a) => ({ ...a, initial: String(a.personaName || 'ID').slice(0, 2) })) }); };
     const applyFriends = (d) => { if (isLatest()) this.setData({ friendsCount: (d.list || []).length }); };
     const applyBlacklist = (d) => { if (isLatest()) this.setData({ blacklistCount: (d.list || []).length }); };
     const jobs = [
@@ -50,6 +55,10 @@ Page({
 
   onRetry() {
     this.loadData();
+  },
+
+  onToggleManage() {
+    this.setData({ manage: !this.data.manage });
   },
 
   // ==================== 数据备份与恢复 ====================

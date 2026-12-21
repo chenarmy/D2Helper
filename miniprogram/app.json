@@ -5,20 +5,21 @@
     "pages/mine/index",
     "pages/player/index",
     "pages/match-detail/index",
+    "pages/pros/index",
     "pages/friends/index",
     "pages/blacklist/index"
   ],
   "window": {
     "backgroundTextStyle": "dark",
-    "navigationBarBackgroundColor": "#FFFFFF",
+    "navigationBarBackgroundColor": "#F6F4F1",
     "navigationBarTitleText": "D2Pulse · 战绩",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#F2F3F5"
+    "backgroundColor": "#F6F4F1"
   },
   "tabBar": {
-    "color": "#86909C",
-    "selectedColor": "#165DFF",
-    "backgroundColor": "#FFFFFF",
+    "color": "#8A8178",
+    "selectedColor": "#8A6A16",
+    "backgroundColor": "#F6F4F1",
     "borderStyle": "black",
     "list": [
       {

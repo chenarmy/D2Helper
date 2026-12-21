@@ -1,28 +1,32 @@
 <view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
-  <view class="a-card">
-    <view class="a-card-head">
-      <text class="a-card-title">好友列表 ({{list.length}})</text>
-      <view class="a-btn a-btn-primary" bindtap="onAdd">＋ 添加好友 ID</view>
-    </view>
+  <view class="sec" style="margin-top:8rpx;">
+    <text class="sec-title">好友</text>
+    <text class="a-link" bindtap="onAdd">添加好友</text>
+  </view>
 
-    <block wx:if="{{list.length > 0}}">
-      <view class="f-row" wx:for="{{list}}" wx:key="accountId">
-        <view class="row-center" style="flex:1;" data-id="{{item.accountId}}" bindtap="goPlayer">
-          <view class="a-avatar circle">
-            <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
-            <text wx:else>友</text>
-          </view>
-          <view>
-            <view class="row-center" style="gap:10rpx;">
-              <text style="font-weight:600;">{{item.personaName}}</text>
-              <text class="a-tag a-tag-blue">{{item.rankShort}}</text>
-            </view>
-            <view class="text-sub">{{item.remark || ('ID ' + item.accountId)}}</view>
-          </view>
-        </view>
-        <view class="a-btn a-btn-outline" data-id="{{item.accountId}}" bindtap="onRemove">移除</view>
+  <view wx:if="{{list.length}}" class="a-card list">
+    <view class="list-row" wx:for="{{list}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
+      <view class="a-avatar circle" style="width:88rpx;height:88rpx;font-size:28rpx;">
+        <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
+        <text wx:else>{{item.initial}}</text>
       </view>
-    </block>
-    <view wx:else class="empty-box">暂无好友，点击右上角输入对方 Dota 2 ID 即可追踪</view>
+      <view class="row-main">
+        <view class="row-title">
+          <text class="rt-name">{{item.personaName}}</text>
+          <text class="a-tag a-tag-blue">{{item.rankShort}}</text>
+        </view>
+        <view class="row-sub">{{item.remark || ('ID ' + item.accountId)}}</view>
+      </view>
+      <view class="a-btn a-btn-secondary a-btn-sm" data-id="{{item.accountId}}" catchtap="onRemove">移除</view>
+    </view>
+  </view>
+
+  <view wx:else class="a-card">
+    <view class="empty">
+      <image class="empty-ico" src="{{icons.users}}" />
+      <text class="empty-t">还没有好友</text>
+      <text class="empty-s">把常一起开黑的熟人加进来，随时看他们的战绩</text>
+      <view class="a-btn a-btn-primary a-btn-sm" style="margin-top:16rpx;" bindtap="onAdd">添加好友</view>
+    </view>
   </view>
 </view>

@@ -2,27 +2,30 @@
 <template name="player-row">
   <view class="dp-row" data-id="{{accountId}}" data-pub="{{isPublic}}" bindtap="onPlayerTap">
     <view class="p-head">
-      <view class="hero-tile" style="background:{{heroBg}}">{{heroShort}}</view>
+      <view class="hero-tile p-tile" style="background:{{heroBg}};">
+        <text>{{heroShort}}</text>
+        <image wx:if="{{heroIconUrl}}" src="{{heroIconUrl}}" mode="aspectFill" lazy-load />
+      </view>
       <view class="p-main">
         <view class="tag-row">
           <text class="{{isPublic ? 'p-name' : 'p-anon'}}">{{name}}</text>
           <text wx:if="{{!isPublic}}" class="a-tag a-tag-gray">匿名</text>
           <text wx:for="{{badges}}" wx:for-item="b" wx:key="text" class="a-tag {{b.cls}}">{{b.text}}</text>
         </view>
-        <view class="tag-row" style="margin-top:4rpx;">
+        <view class="tag-row sub-row">
           <text class="p-hero">{{heroName}}</text>
-          <text wx:if="{{rankShort}}" class="a-tag a-tag-gray">{{rankShort}}</text>
+          <block wx:if="{{rankShort}}"><text class="dot">·</text><text class="p-hero">{{rankShort}}</text></block>
           <text wx:if="{{partyN}}" class="a-tag a-tag-orange">开黑 {{partyN}}</text>
           <text wx:for="{{relTags}}" wx:for-item="tag" wx:key="text" class="a-tag {{tag.cls}}">{{tag.text}}</text>
         </view>
       </view>
       <view class="p-kda">
-        <text class="p-kda-num">{{kills}}/{{deaths}}/{{assists}}</text>
-        <text class="text-sub">Lv.{{level}}</text>
+        <text class="p-kda-num">{{kills}} / {{deaths}} / {{assists}}</text>
+        <text class="p-lv">Lv.{{level}}</text>
       </view>
     </view>
 
-    <!-- 出装：身上 6 格 | 背包 + 中立物品（只用一条细竖线分隔）；下面是输出 / 经济 / 参战三条横条和同英雄百分位柱状图 -->
+    <!-- 出装：身上 6 格 | 背包 + 中立物品（只用一条细竖线分隔）；下面是输出 / 经济 / 参战三条横条和同英雄对比 -->
     <block wx:if="{{tab === 'overview'}}">
       <view class="item-tags {{tight ? 'tight' : ''}}">
         <block wx:for="{{items}}" wx:for-item="it" wx:for-index="ii" wx:key="key">
@@ -46,14 +49,13 @@
       <view class="stat-row-3">
         <view wx:for="{{bars}}" wx:for-item="s" wx:key="label" class="stat-bar">
           <view class="sb-head"><text>{{s.label}}</text><text class="sb-val">{{s.value}}</text></view>
-          <view class="sb-track"><view class="sb-fill t-{{s.tone}}" style="width:{{s.pct}}%;"></view></view>
+          <view class="sb-track"><view class="sb-fill {{team === 'radiant' ? 't-rad' : 't-dire'}}" style="width:{{s.pct}}%;"></view></view>
         </view>
       </view>
       <view wx:if="{{benchItems.length}}" class="bench">
-        <text class="bench-lbl">同英雄</text>
-        <view wx:for="{{benchItems}}" wx:for-item="b" wx:key="label" class="bench-col {{b.top ? 'top' : ''}}">
-          <view class="bench-track"><view class="bench-fill" style="height:{{b.h}}%;"></view></view>
-          <text class="bench-name">{{b.label}}</text>
+        <text class="bench-lbl">和同英雄玩家相比，这一局</text>
+        <view wx:for="{{benchItems}}" wx:for-item="b" wx:key="label" class="bench-item {{b.top ? 'top' : ''}}">
+          <text>{{b.label}}</text><text class="pct">{{b.text}}</text>
         </view>
       </view>
     </block>
@@ -62,13 +64,13 @@
     <view wx:elif="{{tab === 'combat'}}" class="stat-grid">
       <view wx:for="{{combat}}" wx:for-item="s" wx:key="label" class="stat-bar">
         <view class="sb-head"><text>{{s.label}}</text><text class="sb-val">{{s.value}}</text></view>
-        <view class="sb-track"><view class="sb-fill t-{{s.tone}}" style="width:{{s.pct}}%;"></view></view>
+        <view class="sb-track"><view class="sb-fill {{team === 'radiant' ? 't-rad' : 't-dire'}}" style="width:{{s.pct}}%;"></view></view>
       </view>
     </view>
     <view wx:else class="stat-grid">
       <view wx:for="{{econ}}" wx:for-item="s" wx:key="label" class="stat-bar">
         <view class="sb-head"><text>{{s.label}}</text><text class="sb-val">{{s.value}}</text></view>
-        <view class="sb-track"><view class="sb-fill t-{{s.tone}}" style="width:{{s.pct}}%;"></view></view>
+        <view class="sb-track"><view class="sb-fill {{team === 'radiant' ? 't-rad' : 't-dire'}}" style="width:{{s.pct}}%;"></view></view>
       </view>
     </view>
   </view>
@@ -82,51 +84,77 @@
 
   <view wx:if="{{error && !detail}}" class="a-card">
     <view class="empty-box" style="line-height:1.7;">{{error}}</view>
-    <view class="a-btn a-btn-primary" bindtap="onRetry">重试</view>
+    <view class="a-btn a-btn-primary a-btn-block" style="margin-top:24rpx;" bindtap="onRetry">重试</view>
   </view>
 
-  <view wx:elif="{{loading || !detail}}" class="a-card empty-box">加载 10 人对局战报...</view>
+  <block wx:elif="{{loading || !detail}}">
+    <view class="a-card">
+      <view class="sk sk-line" style="width:40%;height:28rpx;margin:0 auto;"></view>
+      <view class="sk-row" style="justify-content:space-between;margin-top:32rpx;padding:0 48rpx;">
+        <view class="sk sk-line big" style="width:120rpx;"></view>
+        <view class="sk sk-line big" style="width:120rpx;"></view>
+      </view>
+      <view class="sk sk-line" style="width:100%;height:12rpx;margin-top:24rpx;"></view>
+    </view>
+    <view class="sk-row"><view class="sk" style="width:120rpx;height:68rpx;border-radius:16rpx;"></view><view class="sk-col"><view class="sk sk-line" style="width:40%;"></view><view class="sk sk-line" style="width:64%;"></view></view></view>
+    <view class="sk-row"><view class="sk" style="width:120rpx;height:68rpx;border-radius:16rpx;"></view><view class="sk-col"><view class="sk sk-line" style="width:40%;"></view><view class="sk sk-line" style="width:64%;"></view></view></view>
+    <view class="sk-note">正在加载对局明细…</view>
+  </block>
 
   <block wx:else>
-    <view class="a-card" style="text-align:center;">
-      <view class="row-center" style="justify-content:center;gap:12rpx;margin-bottom:12rpx;">
+    <!-- 比分：一行五格左右镜像，队名和胜负标在外侧，两个数字居中，时长在正中 -->
+    <view class="a-card score-card">
+      <view class="score-tags">
         <text class="a-tag a-tag-gray">{{detail.mode}}</text>
         <text class="a-tag a-tag-gray">{{detail.when}}</text>
       </view>
-      <view class="{{detail.radiantWin ? 'win-text' : 'loss-text'}}" style="font-size:34rpx;font-weight:700;">
-        {{detail.radiantWin ? '天辉胜利' : '夜魇胜利'}}
+      <view class="score-row">
+        <view class="score-side">
+          <text class="score-team">天辉</text>
+          <text class="a-tag {{detail.radiantWin ? 'a-tag-green' : 'a-tag-red'}}">{{detail.radiantWin ? '胜' : '负'}}</text>
+        </view>
+        <text class="score-num rad">{{detail.radiantScore}}</text>
+        <view class="score-mid"><text>{{detail.duration}}</text></view>
+        <text class="score-num dire">{{detail.direScore}}</text>
+        <view class="score-side">
+          <text class="a-tag {{!detail.radiantWin ? 'a-tag-green' : 'a-tag-red'}}">{{!detail.radiantWin ? '胜' : '负'}}</text>
+          <text class="score-team">夜魇</text>
+        </view>
       </view>
-      <view class="score-line">
-        <text class="win-text score-num">{{detail.radiantScore}}</text>
-        <text class="text-sub">{{detail.duration}}</text>
-        <text class="loss-text score-num">{{detail.direScore}}</text>
+      <view class="score-cmp">
+        <block wx:for="{{detail.cmp}}" wx:key="label">
+          <view class="cmp-row"><text class="t-win">{{item.left}}</text><text class="cmp-lbl">{{item.label}}</text><text class="t-loss">{{item.right}}</text></view>
+          <view class="cmp-track"><view class="cmp-fill" style="width:{{item.pct}}%;"></view></view>
+        </block>
       </view>
-      <view class="text-sub" bindtap="onCopyMatchId">Match ID {{detail.matchId}}</view>
+      <view class="score-id" bindtap="onCopyMatchId">对局编号 {{detail.matchId}}</view>
     </view>
 
-    <!-- BP 阵容：选人 + 禁用（灰色打叉） -->
+    <!-- BP 阵容：每队 5 列，上排选用、下排禁用（禁用变灰并划一道斜线） -->
     <view wx:if="{{draftRadiant.length || draftDire.length}}" class="a-card">
-      <view class="a-card-title" style="margin-bottom:12rpx;">BP 阵容</view>
-      <view class="draft-row">
-        <text class="draft-side win-text">天辉</text>
-        <view class="draft-heroes">
+      <view class="card-head"><text class="card-title">BP 阵容</text><text class="card-aside">上排选用 · 下排禁用</text></view>
+      <view wx:if="{{draftRadiant.length}}" class="draft-team">
+        <text class="draft-side rad">天辉</text>
+        <view class="draft-grid">
           <view wx:for="{{draftRadiant}}" wx:key="order" class="draft-hero {{item.isPick ? '' : 'ban'}}">
-            <view class="hero-tile" style="background:{{item.heroBg}}">{{item.heroShort}}</view>
+            <text class="dh-txt">{{item.heroShort}}</text>
+            <image wx:if="{{item.heroIconUrl}}" class="dh-img" src="{{item.heroIconUrl}}" mode="aspectFill" lazy-load />
           </view>
         </view>
       </view>
-      <view class="draft-row">
-        <text class="draft-side loss-text">夜魇</text>
-        <view class="draft-heroes">
+      <view wx:if="{{draftDire.length}}" class="draft-team">
+        <text class="draft-side dire">夜魇</text>
+        <view class="draft-grid">
           <view wx:for="{{draftDire}}" wx:key="order" class="draft-hero {{item.isPick ? '' : 'ban'}}">
-            <view class="hero-tile" style="background:{{item.heroBg}}">{{item.heroShort}}</view>
+            <text class="dh-txt">{{item.heroShort}}</text>
+            <image wx:if="{{item.heroIconUrl}}" class="dh-img" src="{{item.heroIconUrl}}" mode="aspectFill" lazy-load />
           </view>
         </view>
       </view>
     </view>
 
-    <!-- 数据维度切换 -->
-    <view class="a-card seg-card">
+    <!-- 数据页签：滚动时吸顶 -->
+    <view class="sticky-seg">
       <view class="a-segmented">
         <view class="a-seg-item {{viewTab === 'overview' ? 'active' : ''}}" data-tab="overview" bindtap="onViewTabTap">出装</view>
         <view class="a-seg-item {{viewTab === 'combat' ? 'active' : ''}}" data-tab="combat" bindtap="onViewTabTap">输出</view>
@@ -134,22 +162,22 @@
       </view>
     </view>
 
-    <!-- Radiant -->
-    <view class="a-card">
+    <!-- 天辉 -->
+    <view class="a-card team-card">
       <view class="team-bar rad">
-        <text>天辉方 Radiant</text>
-        <text>{{detail.radiantWin ? '胜利' : '失败'}}</text>
+        <view class="tb-name"><view class="tb-dot"></view><text>天辉</text></view>
+        <text class="tb-result">{{detail.radiantWin ? '胜利' : '失败'}}</text>
       </view>
       <block wx:for="{{detail.radiant}}" wx:for-index="pi" wx:key="slot">
         <template is="player-row" data="{{...item, pi, team: 'radiant', tab: viewTab}}" />
       </block>
     </view>
 
-    <!-- Dire -->
-    <view class="a-card">
+    <!-- 夜魇 -->
+    <view class="a-card team-card">
       <view class="team-bar dire">
-        <text>夜魇方 Dire</text>
-        <text>{{!detail.radiantWin ? '胜利' : '失败'}}</text>
+        <view class="tb-name"><view class="tb-dot"></view><text>夜魇</text></view>
+        <text class="tb-result">{{!detail.radiantWin ? '胜利' : '失败'}}</text>
       </view>
       <block wx:for="{{detail.dire}}" wx:for-index="pi" wx:key="slot">
         <template is="player-row" data="{{...item, pi, team: 'dire', tab: viewTab}}" />

@@ -1,8 +1,13 @@
 const api = require('../../utils/api');
+const icons = require('../../utils/icons');
+const pros = require('../../utils/pros');
+
+const initialsOf = (name) => String(name || 'D2').slice(0, 2);
 
 Page({
   data: {
     theme: 'light',
+    icons: icons.light,
     loading: false,
     searchQuery: '',
     searchResults: [],
@@ -12,21 +17,19 @@ Page({
     activeFilter: 'all',
     accounts: [],
     filteredAccounts: [],
-    summary: { win: 0, lose: 0, total: 0, winRate: 0 },
     friends: [],
     blacklist: [],
-    proSamples: [
-      { id: '898754153', name: 'Ame', short: 'Am', desc: '一号位' },
-      { id: '321580662', name: 'Yatoro', short: 'Ya', desc: 'TI冠军' },
-      { id: '106863163', name: 'Somnus', short: 'So', desc: '中单' },
-      { id: '94054712', name: 'Topson', short: 'To', desc: '中单' },
-      { id: '105248644', name: 'Miracle-', short: 'Mi', desc: '传奇核心' }
-    ]
+    // 新用户引导卡里的输入框
+    bindInput: '',
+    // 职业选手榜：由服务端每天同步，首页只摆前一排
+    proStrip: [],
+    proTotal: 0
   },
 
   onShow() {
     const app = getApp();
-    this.setData({ theme: app.globalData.theme || 'light' });
+    const theme = app.globalData.theme || 'light';
+    this.setData({ theme, icons: icons[theme] || icons.light });
     this._shown = true;
     this.loadData();
   },
@@ -49,15 +52,31 @@ Page({
     const isLatest = () => token === this._loadReq;
     const applyAccounts = (d) => {
       if (!isLatest()) return;
-      const accounts = (d.accounts || []).map(a => {
+      const accounts = (d.accounts || []).map((a) => {
         const t = (a.weekWin || 0) + (a.weekLose || 0);
-        return { ...a, weekPct: t > 0 ? Math.round((a.weekWin / t) * 100) : 50 };
+        const pct = t > 0 ? Math.round((a.weekWin / t) * 100) : 0;
+        return {
+          ...a,
+          initial: initialsOf(a.personaName),
+          weekPct: t > 0 ? pct : 50,
+          weekText: t > 0 ? `${pct}%` : '--',
+          weekCls: t === 0 ? 't-dim' : (pct >= 50 ? 't-win' : 't-loss'),
+          recentMatches: (a.recentMatches || []).slice(0, 8)
+        };
       });
       this.setData({ accounts, loading: false });
       this.recomputeFilter();
     };
-    const applyFriends = (d) => { if (isLatest()) this.setData({ friends: d.list || [] }); };
+    const applyFriends = (d) => {
+      if (!isLatest()) return;
+      this.setData({ friends: (d.list || []).map((f) => ({ ...f, initial: initialsOf(f.personaName) })) });
+    };
     const applyBlacklist = (d) => { if (isLatest()) this.setData({ blacklist: d.list || [] }); };
+    // 职业选手榜：本地缓存或内置快照先摆出来，再向服务端校验
+    const applyPros = (scene) => {
+      if (!isLatest()) return;
+      this.setData({ proStrip: pros.strip(scene, 10), proTotal: scene.total || 0 });
+    };
     const jobs = [
       ['/api/accounts', applyAccounts],
       ['/api/relations?type=FRIEND', applyFriends],
@@ -70,6 +89,7 @@ Page({
       if (cached) apply(cached);
     });
     this.setData({ loading: !accountsCached, staleAt: 0, staleText: '' });
+    pros.loadProScene(applyPros);
     const errors = await Promise.all(jobs.map(([path, apply]) =>
       api.revalidate(path, apply).catch(e => e)
     ));
@@ -99,14 +119,7 @@ Page({
     const filtered = activeFilter === 'all'
       ? accounts
       : accounts.filter(a => a.accountId === activeFilter);
-    const win = filtered.reduce((s, a) => s + (a.weekWin || 0), 0);
-    const lose = filtered.reduce((s, a) => s + (a.weekLose || 0), 0);
-    const total = win + lose;
-    const winRate = total > 0 ? Math.round((win / total) * 100) : 0;
-    this.setData({
-      filteredAccounts: filtered,
-      summary: { win, lose, total, winRate }
-    });
+    this.setData({ filteredAccounts: filtered });
   },
 
   onSelectFilter(e) {
@@ -135,14 +148,40 @@ Page({
     wx.showLoading({ title: '搜索中...' });
     try {
       const res = await api.get(`/api/search?q=${encodeURIComponent(q)}`);
-      this.setData({ searchResults: res.players || [] });
-      if (!res.players || !res.players.length) {
+      const list = (res.players || []).map((p) => ({ ...p, initial: initialsOf(p.personaName) }));
+      this.setData({ searchResults: list });
+      if (!list.length) {
         wx.showToast({ title: '未找到玩家，可直接输数字ID', icon: 'none' });
       }
     } catch (e) {
       wx.showToast({ title: e.message, icon: 'none' });
     } finally {
       wx.hideLoading();
+    }
+  },
+
+  // 引导卡里的绑定：绑定成功后直接进入这个号的档案
+  onBindInput(e) {
+    this.setData({ bindInput: e.detail.value });
+  },
+
+  async onBindConfirm() {
+    const accountId = (this.data.bindInput || '').trim();
+    if (!accountId) {
+      wx.showToast({ title: '请先输入 Dota 2 ID', icon: 'none' });
+      return;
+    }
+    wx.showLoading({ title: '绑定中...' });
+    try {
+      const data = await api.post('/api/accounts', { accountId, alias: '主号', isPrimary: true });
+      wx.hideLoading();
+      wx.showToast({ title: `已绑定 ${data.personaName || ''}`, icon: 'success' });
+      this.setData({ bindInput: '' });
+      this.loadData();
+      wx.navigateTo({ url: `/pages/player/index?id=${data.accountId || accountId}` });
+    } catch (e) {
+      wx.hideLoading();
+      wx.showToast({ title: e.message, icon: 'none' });
     }
   },
 
@@ -167,11 +206,23 @@ Page({
     });
   },
 
+  // 图片加载失败：清掉地址，格子里留缩写文字
+  onImgError(e) {
+    const path = e.currentTarget.dataset.path;
+    if (path) this.setData({ [path]: '' });
+  },
+
   goPlayer(e) {
     const id = e.currentTarget.dataset.id;
     wx.navigateTo({ url: `/pages/player/index?id=${id}` });
   },
+
+  goMatchDetail(e) {
+    wx.navigateTo({ url: `/pages/match-detail/index?id=${e.currentTarget.dataset.id}` });
+  },
+
   goExplore() { wx.switchTab({ url: '/pages/explore/index' }); },
   goFriends() { wx.navigateTo({ url: '/pages/friends/index' }); },
-  goBlacklist() { wx.navigateTo({ url: '/pages/blacklist/index' }); }
+  goBlacklist() { wx.navigateTo({ url: '/pages/blacklist/index' }); },
+  goPros() { wx.navigateTo({ url: '/pages/pros/index' }); }
 });

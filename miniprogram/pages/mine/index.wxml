@@ -4,86 +4,93 @@
     <text class="stale-retry" bindtap="onRetry">重试</text>
   </view>
 
-  <view class="a-card">
-    <view class="row-between" style="margin-bottom:20rpx;">
-      <view class="row-center">
-        <view class="a-avatar circle">我</view>
-        <view>
-          <view style="font-size:30rpx;font-weight:700;">D2Pulse 玩家</view>
-          <view class="text-sub">Arco 纯净无广告自用版</view>
-        </view>
-      </view>
-      <view class="a-btn a-btn-secondary" bindtap="onToggleTheme">
-        {{theme === 'light' ? '☾ 暗黑' : '☀ 浅色'}}
-      </view>
-    </view>
-
-    <view class="stat-grid-4" style="grid-template-columns:repeat(3,1fr);">
-      <view>
-        <view class="stat-lbl">已绑账号</view>
-        <view class="stat-val">{{accounts.length}}</view>
-      </view>
-      <view bindtap="goFriends">
-        <view class="stat-lbl">我的好友</view>
-        <view class="stat-val">{{friendsCount}}</view>
-      </view>
-      <view bindtap="goBlacklist">
-        <view class="stat-lbl">避坑名单</view>
-        <view class="stat-val">{{blacklistCount}}</view>
-      </view>
-    </view>
+  <!-- 数据概览 -->
+  <view class="a-card mine-stats">
+    <view class="ms-item"><text class="sv">{{accounts.length}}</text><text class="sl">账号</text></view>
+    <view class="ms-item" bindtap="goFriends"><text class="sv">{{friendsCount}}</text><text class="sl">好友</text></view>
+    <view class="ms-item" bindtap="goBlacklist"><text class="sv">{{blacklistCount}}</text><text class="sl">避坑名单</text></view>
   </view>
 
-  <view class="a-card">
-    <view class="a-card-head">
-      <text class="a-card-title">已绑定 Dota 2 账号</text>
-      <text class="a-link" bindtap="onBindTap">＋ 绑定新号</text>
-    </view>
-    <block wx:if="{{accounts.length > 0}}">
-      <view class="acct-row" wx:for="{{accounts}}" wx:key="accountId">
-        <view class="row-center" style="flex:1;" data-id="{{item.accountId}}" bindtap="goPlayer">
-          <view class="a-avatar">
-            <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
-            <text wx:else>ID</text>
-          </view>
-          <view>
-            <view class="row-center" style="gap:10rpx;">
-              <text style="font-weight:600;">{{item.personaName}}</text>
-              <text class="a-tag {{item.isPrimary ? 'a-tag-blue' : 'a-tag-gray'}}">{{item.alias}}</text>
-            </view>
-            <view class="text-sub">ID {{item.accountId}} · {{item.rankShort}}</view>
-          </view>
+  <!-- 账号：点一下进档案；"管理"里设主号、解绑 -->
+  <view class="sec">
+    <text class="sec-title">账号</text>
+    <text wx:if="{{accounts.length}}" class="a-link" bindtap="onToggleManage">{{manage ? '完成' : '管理'}}</text>
+  </view>
+  <view class="a-card list">
+    <block wx:if="{{accounts.length}}">
+      <view class="list-row" wx:for="{{accounts}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="{{manage ? '' : 'goPlayer'}}">
+        <view class="a-avatar" style="width:80rpx;height:80rpx;border-radius:24rpx;font-size:26rpx;">
+          <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
+          <text wx:else>{{item.initial}}</text>
         </view>
-        <view class="row-center" style="gap:10rpx;">
-          <view wx:if="{{!item.isPrimary}}" class="a-btn a-btn-secondary" style="padding:8rpx 14rpx;" data-id="{{item.accountId}}" bindtap="onSetPrimary">设主号</view>
-          <view class="a-btn a-btn-danger-soft" style="padding:8rpx 14rpx;" data-id="{{item.accountId}}" bindtap="onUnbind">解绑</view>
+        <view class="row-main">
+          <view class="row-title">
+            <text class="rt-name">{{item.personaName}}</text>
+            <text class="a-tag {{item.isPrimary ? 'a-tag-blue' : 'a-tag-gray'}}">{{item.alias}}</text>
+          </view>
+          <view class="row-sub">ID {{item.accountId}} · {{item.rankShort}}</view>
         </view>
+        <view wx:if="{{manage}}" class="row-end">
+          <view wx:if="{{!item.isPrimary}}" class="a-btn a-btn-secondary a-btn-sm" data-id="{{item.accountId}}" catchtap="onSetPrimary">设为主号</view>
+          <view class="a-btn a-btn-danger-soft a-btn-sm" data-id="{{item.accountId}}" catchtap="onUnbind">解绑</view>
+        </view>
+        <view wx:else class="chev"></view>
       </view>
     </block>
-    <view wx:else class="empty-box">暂无绑定账号</view>
-  </view>
-
-  <view class="a-card">
-    <view class="menu-row" bindtap="goFriends">
-      <text>好友通讯录管理</text>
-      <text class="text-sub">{{friendsCount}} 人 ›</text>
-    </view>
-    <view class="menu-row" bindtap="goBlacklist">
-      <text>避坑黑名单管理</text>
-      <text class="text-sub">{{blacklistCount}} 人 ›</text>
+    <view class="list-row" bindtap="onBindTap">
+      <view class="row-ico accent"><image src="{{icons.plus}}" /></view>
+      <view class="row-main">
+        <view class="row-title"><text class="rt-name">绑定新账号</text></view>
+        <view class="row-sub">Dota 2 数字 ID 或 Steam64 ID</view>
+      </view>
+      <view class="chev"></view>
     </view>
   </view>
 
-  <view class="a-card">
-    <view class="a-card-head">
-      <text class="a-card-title">数据备份与恢复</text>
+  <!-- 好友与名单 -->
+  <view class="sec"><text class="sec-title">好友与名单</text></view>
+  <view class="a-card list">
+    <view class="list-row" bindtap="goFriends">
+      <view class="row-ico green"><image src="{{icons.users}}" /></view>
+      <view class="row-main"><view class="row-title"><text class="rt-name">好友</text></view><view class="row-sub">{{friendsCount}} 人</view></view>
+      <view class="chev"></view>
     </view>
-    <view class="text-sub" style="line-height:1.7;margin-bottom:20rpx;">
-      把已绑定账号、好友 / 关注 / 黑名单备份出来，换设备后导入即可恢复（与现有数据合并，不会覆盖）。备份不含 AI 的 API Key，Android / iOS / 网页版之间可以互相导入。
-    </view>
-    <view class="row-center" style="gap:14rpx;">
-      <view class="a-btn a-btn-secondary" style="flex:1;" bindtap="onExportBackup">导出备份</view>
-      <view class="a-btn a-btn-outline" style="flex:1;" bindtap="onImportBackup">导入备份</view>
+    <view class="list-row" bindtap="goBlacklist">
+      <view class="row-ico" style="background:var(--red-1);"><image src="{{icons.shield}}" /></view>
+      <view class="row-main"><view class="row-title"><text class="rt-name">避坑名单</text></view><view class="row-sub">{{blacklistCount}} 条记录</view></view>
+      <view class="chev"></view>
     </view>
   </view>
+
+  <!-- 通用 -->
+  <view class="sec"><text class="sec-title">通用</text></view>
+  <view class="a-card list">
+    <view class="list-row" bindtap="onToggleTheme">
+      <view class="row-ico orange"><image src="{{icons.moon}}" /></view>
+      <view class="row-main"><view class="row-title"><text class="rt-name">深色模式</text></view></view>
+      <view class="row-end"><view class="a-switch {{theme === 'dark' ? 'on' : ''}}"></view></view>
+    </view>
+  </view>
+
+  <!-- 数据备份与恢复 -->
+  <view class="sec"><text class="sec-title">数据备份与恢复</text><text class="sec-aside">各端通用</text></view>
+  <view class="a-card list">
+    <view class="list-row" bindtap="onExportBackup">
+      <view class="row-ico green"><image src="{{icons.download}}" /></view>
+      <view class="row-main">
+        <view class="row-title"><text class="rt-name">导出备份</text></view>
+        <view class="row-sub">账号、好友、避坑名单复制到剪贴板，并存成文件</view>
+      </view>
+      <view class="chev"></view>
+    </view>
+    <view class="list-row" bindtap="onImportBackup">
+      <view class="row-ico green"><image src="{{icons.upload}}" /></view>
+      <view class="row-main">
+        <view class="row-title"><text class="rt-name">导入备份</text></view>
+        <view class="row-sub">从聊天里选文件，或粘贴剪贴板里的备份；与现有数据合并</view>
+      </view>
+      <view class="chev"></view>
+    </view>
+  </view>
+  <view class="mine-foot">D2Pulse · 无广告 · 数据只保存在本机</view>
 </view>

@@ -59,8 +59,16 @@ export const PRO_SCENE_SNAPSHOT = ${JSON.stringify(scene, null, 2)};
 `;
 fs.writeFileSync(outFile, body);
 
+// 小程序离线 / 连到旧版服务端时的兜底：同一份数据换成 CommonJS 导出
+const mpFile = path.resolve(here, '../../miniprogram/utils/proSceneSnapshot.js');
+fs.writeFileSync(mpFile, `// 职业选手榜的内置快照（小程序离线、或服务端版本太旧没有 /api/meta/pros 时兜底）。
+// 由 tools/pro-scene/generate.mjs 生成，请勿手工修改；发版前重新生成一次即可。
+module.exports = ${JSON.stringify(scene, null, 2)};
+`);
+
 const kb = Math.round(Buffer.byteLength(body) / 1024);
 console.log(`已写入 ${path.relative(process.cwd(), outFile)}（${kb} KB）：${scene.teams.length} 支队 / ${scene.total} 人`);
+console.log(`已写入 ${path.relative(process.cwd(), mpFile)}`);
 for (const t of scene.teams) {
   console.log(`${String(t.rank).padStart(2)}. ${t.name.padEnd(20)} 评分 ${String(t.rating).padStart(4)}  最近一场 ${daysSince(t.lastMatchTime)} 天前  ${t.players.map((p) => p.name).join(' / ')}`);
 }
