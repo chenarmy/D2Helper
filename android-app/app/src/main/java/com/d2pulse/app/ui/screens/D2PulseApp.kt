@@ -2312,7 +2312,7 @@ private fun ExploreScreen(
                                 HeroBoardTile(
                                     rank = idx + 1,
                                     name = h.name,
-                                    rateText = DotaMeta.fmtPct(h.winRate) + "%",
+                                    rateText = DotaMeta.fmtPct(h.winRate),
                                     up = h.winRate >= 50.0,
                                     role = h.role,
                                     picksText = picksText(h.picks),
