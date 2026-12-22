@@ -6,7 +6,7 @@
 
   <view wx:if="{{list.length}}" class="a-card list">
     <view class="list-row" wx:for="{{list}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
-      <view class="a-avatar circle" style="width:88rpx;height:88rpx;font-size:28rpx;">
+      <view class="a-avatar circle" style="width:80rpx;height:80rpx;font-size:26rpx;">
         <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
         <text wx:else>{{item.initial}}</text>
       </view>

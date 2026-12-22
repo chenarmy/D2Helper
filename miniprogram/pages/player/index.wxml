@@ -18,7 +18,7 @@
 
   <view wx:elif="{{error && !overview}}" class="a-card">
     <view class="empty-box" style="line-height:1.7;text-align:left;">{{error}}</view>
-    <view class="a-btn a-btn-primary a-btn-block" style="margin-top:24rpx;" bindtap="onRetry">重试</view>
+    <view class="a-btn a-btn-primary a-btn-block" style="margin-top:16rpx;" bindtap="onRetry">重试</view>
   </view>
 
   <block wx:elif="{{overview}}">
@@ -28,7 +28,7 @@
         <text class="empty-t">未找到该账号</text>
         <view class="empty-s">ID：{{overview.accountId}}。可能是 ID 不对（支持 32 位游戏 ID 或 17 位 Steam64 ID），也可能是数据源还没收录。点「尝试刷新」让它去 Steam 查一次，稍后再看。</view>
       </view>
-      <view class="row-center" style="gap:16rpx;margin-top:8rpx;">
+      <view class="row-center" style="gap:12rpx;margin-top:4rpx;">
         <view class="a-btn a-btn-primary" style="flex:1;" bindtap="onRefreshTap">尝试刷新</view>
         <navigator class="a-btn a-btn-secondary" style="flex:1;" url="/pages/home/index" open-type="switchTab">返回首页</navigator>
       </view>
@@ -38,7 +38,7 @@
     <view wx:elif="{{!overview.isPublic}}" class="a-card">
       <view class="row-between">
         <view class="row-center">
-          <view class="a-avatar" style="width:96rpx;height:96rpx;">
+          <view class="a-avatar" style="width:80rpx;height:80rpx;">
             <image wx:if="{{overview.profile.avatarUrl}}" src="{{overview.profile.avatarUrl}}" mode="aspectFill" />
             <text wx:else>D2</text>
           </view>
@@ -49,8 +49,8 @@
         </view>
         <text class="a-tag a-tag-orange">暂无对局</text>
       </view>
-      <view class="empty-s" style="margin-top:16rpx;">两种可能：对方没有在 Dota 2「设置 → 社交」里开启「公开比赛数据」；或者数据源还没去 Steam 同步过这个账号。点下方刷新会立即同步一次，通常几十秒后就有数据。</view>
-      <view class="row-center" style="gap:16rpx;margin-top:24rpx;">
+      <view class="empty-s" style="margin-top:10rpx;">两种可能：对方没有在 Dota 2「设置 → 社交」里开启「公开比赛数据」；或者数据源还没去 Steam 同步过这个账号。点下方刷新会立即同步一次，通常几十秒后就有数据。</view>
+      <view class="row-center" style="gap:12rpx;margin-top:16rpx;">
         <view class="a-btn a-btn-primary" style="flex:1;" bindtap="onRefreshTap">尝试刷新</view>
         <view class="a-btn a-btn-secondary" style="flex:1;" bindtap="onToggleFriend">{{overview.relation.friend ? '移出好友' : '加为好友'}}</view>
       </view>
@@ -63,7 +63,7 @@
         <image wx:if="{{heroBg}}" class="hero-bg" src="{{heroBg}}" mode="aspectFill" />
         <view class="hero-shade"></view>
         <view class="hero-top">
-          <view class="a-avatar" style="width:128rpx;height:128rpx;border-radius:36rpx;font-size:40rpx;box-shadow:0 0 0 6rpx var(--bg-card),0 12rpx 36rpx rgba(0,0,0,0.3);">
+          <view class="a-avatar" style="width:104rpx;height:104rpx;border-radius:30rpx;font-size:34rpx;box-shadow:0 0 0 6rpx var(--bg-card),0 12rpx 36rpx rgba(0,0,0,0.3);">
             <image wx:if="{{overview.profile.avatarUrl}}" src="{{overview.profile.avatarUrl}}" mode="aspectFill" />
             <text wx:else>D2</text>
           </view>
@@ -100,7 +100,7 @@
             <view><text class="sv">{{overview.evaluation.kda}}</text><text class="sl">近 20 场 KDA</text></view>
           </view>
 
-          <view class="a-segmented" style="margin-top:32rpx;">
+          <view class="a-segmented" style="margin-top:20rpx;">
             <view class="a-seg-item {{mode === 'ranked' ? 'active' : ''}}" data-mode="ranked" bindtap="onModeTap">天梯</view>
             <view class="a-seg-item {{mode === 'normal' ? 'active' : ''}}" data-mode="normal" bindtap="onModeTap">匹配</view>
             <view class="a-seg-item {{mode === 'turbo' ? 'active' : ''}}" data-mode="turbo" bindtap="onModeTap">加速</view>
@@ -113,7 +113,7 @@
           </view>
 
           <!-- 已绑定的账号没有额外操作；天梯分是自动估算的 -->
-          <view wx:if="{{!overview.relation.isBound}}" class="row-center" style="margin-top:24rpx;gap:16rpx;">
+          <view wx:if="{{!overview.relation.isBound}}" class="row-center" style="margin-top:16rpx;gap:12rpx;">
             <view class="a-btn {{overview.relation.blacklist ? 'a-btn-danger-soft' : 'a-btn-outline'}}" style="flex:1;" bindtap="onToggleBlacklist">{{overview.relation.blacklist ? '已在避坑名单' : '加入避坑名单'}}</view>
             <view class="a-btn a-btn-secondary" style="flex:1;" bindtap="onBindCurrent">绑定为我的号</view>
           </view>
@@ -228,7 +228,7 @@
       <!-- 能力模型 -->
       <block wx:elif="{{subTab === 'radar'}}">
         <view class="a-card">
-          <view class="a-segmented" style="margin-bottom:24rpx;">
+          <view class="a-segmented" style="margin-bottom:16rpx;">
             <view class="a-seg-item {{radarRange === '20' ? 'active' : ''}}" data-range="20" bindtap="onRadarRangeTap">近 20 场</view>
             <view class="a-seg-item {{radarRange === '100' ? 'active' : ''}}" data-range="100" bindtap="onRadarRangeTap">近 100 场</view>
             <view class="a-seg-item {{radarRange === 'all' ? 'active' : ''}}" data-range="all" bindtap="onRadarRangeTap">生涯</view>
@@ -279,7 +279,7 @@
             <text class="empty-s" style="text-align:left;">暂无可用的段位走势数据。数据源只为部分玩家保留段位历史，近期也没有足够的天梯对局用来估算。</text>
           </view>
           <block wx:else>
-            <view class="row-between" style="margin-bottom:12rpx;">
+            <view class="row-between" style="margin-bottom:8rpx;">
               <text class="text-sub">{{trend.source === 'history' ? '段位升降记录' : '按对局平均段位估算'}}</text>
               <text class="a-tag a-tag-gray">{{trend.source === 'history' ? (trend.changes || trend.points.length) + ' 次变化' : trend.points.length + ' 个记录点'}}</text>
             </view>
@@ -291,7 +291,7 @@
               <view><text class="sl" style="margin-top:0;margin-bottom:8rpx;">天梯分</text><text class="sv">{{overview.profile.displayMmr != null ? '≈' + overview.profile.displayMmr : '--'}}</text></view>
               <view><text class="sl" style="margin-top:0;margin-bottom:8rpx;">期间最高</text><text class="sv t-win">{{trend.best.rankShort}}</text></view>
             </view>
-            <view class="text-sub" style="margin-top:16rpx;line-height:1.6;">
+            <view class="text-sub" style="margin-top:10rpx;line-height:1.6;">
               走势按段位估算，不是天梯分数{{trend.source === 'matches' ? '；每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）' : (trend.points.length > (trend.changes || trend.points.length) ? '；每次升星 / 掉星记一个点，之后段位没变，所以是平线' : '；每次升星 / 掉星记一个点')}}。
             </view>
           </block>
@@ -305,7 +305,7 @@
           <view wx:elif="{{!peers.length}}" class="empty"><text class="empty-t">还没有同队记录</text><text class="empty-s">多打几局后，这里会列出一起玩过的人</text></view>
           <block wx:else>
             <view class="list-row" wx:for="{{peers}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goOtherPlayer">
-              <view class="a-avatar circle" style="width:88rpx;height:88rpx;font-size:28rpx;">
+              <view class="a-avatar circle" style="width:80rpx;height:80rpx;font-size:26rpx;">
                 <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
                 <text wx:else>友</text>
               </view>

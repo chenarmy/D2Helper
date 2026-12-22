@@ -1,18 +1,18 @@
 /* 资料卡：最近一场的英雄原图当封面横幅，头像压在封面下沿，文字都落在卡片底色上 */
 .hero-card { position: relative; padding: 0; overflow: hidden; }
-.hero-bg { position: absolute; left: 0; top: 0; width: 100%; height: 256rpx; display: block; }
+.hero-bg { position: absolute; left: 0; top: 0; width: 100%; height: 192rpx; display: block; }
 .hero-shade {
   position: absolute;
   left: 0;
   top: 0;
   width: 100%;
-  height: 256rpx;
+  height: 192rpx;
   background: linear-gradient(to bottom, rgba(0, 0, 0, 0) 52%, var(--hero-mid) 86%, var(--bg-card) 100%);
 }
-.hero-top { position: relative; display: flex; align-items: center; gap: 24rpx; margin-top: 204rpx; padding: 0 32rpx; }
+.hero-top { position: relative; display: flex; align-items: center; gap: 20rpx; margin-top: 152rpx; padding: 0 24rpx; }
 .hero-id { flex: 1; min-width: 0; }
 .hero-name {
-  font-size: 40rpx;
+  font-size: 36rpx;
   font-weight: 800;
   line-height: 1.2;
   color: var(--text-1);
@@ -20,14 +20,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.hero-sub { display: flex; align-items: center; gap: 10rpx; font-size: 24rpx; color: var(--text-3); margin-top: 6rpx; }
+.hero-sub { display: flex; align-items: center; gap: 10rpx; font-size: 24rpx; color: var(--text-3); margin-top: 2rpx; }
 .hero-sub .t-gold { font-weight: 600; }
 .dot { color: var(--text-4); margin: 0 4rpx; }
-.hero-body { position: relative; padding: 32rpx; }
+.hero-body { position: relative; padding: 24rpx; }
 
 /* 段位徽章（星星条叠在徽章下沿）+ 天梯分大字 */
-.hero-rank { display: flex; align-items: center; gap: 32rpx; }
-.medal { position: relative; width: 144rpx; height: 158rpx; flex-shrink: 0; }
+.hero-rank { display: flex; align-items: center; gap: 24rpx; }
+.medal { position: relative; width: 112rpx; height: 124rpx; flex-shrink: 0; }
 .medal-tier {
   position: absolute;
   left: 0;
@@ -38,17 +38,17 @@
   filter: drop-shadow(0 8rpx 16rpx rgba(0, 0, 0, 0.35));
 }
 .medal-star { position: absolute; left: 0; top: 56%; width: 100%; height: 60%; display: block; }
-.hero-mmr { font-size: 56rpx; font-weight: 800; line-height: 1.05; color: var(--gold-text); letter-spacing: -1rpx; }
-.hero-mmr-lbl { font-size: 24rpx; color: var(--text-3); margin-top: 10rpx; }
+.hero-mmr { font-size: 48rpx; font-weight: 800; line-height: 1.05; color: var(--gold-text); letter-spacing: -1rpx; }
+.hero-mmr-lbl { font-size: 24rpx; color: var(--text-3); margin-top: 4rpx; }
 
 .a-alert {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16rpx;
-  margin-top: 24rpx;
-  padding: 20rpx 24rpx;
-  border-radius: 24rpx;
+  margin-top: 16rpx;
+  padding: 14rpx 20rpx;
+  border-radius: 20rpx;
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-size: 24rpx;
@@ -56,15 +56,15 @@
 .a-alert-strong { font-weight: 700; white-space: nowrap; }
 
 /* 能力模型 / 擅长英雄 */
-.radar-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 20rpx 32rpx; margin-top: 24rpx; }
-.bar-track { height: 12rpx; background: var(--fill-2); border-radius: 999rpx; overflow: hidden; margin-top: 12rpx; }
+.radar-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 14rpx 24rpx; margin-top: 16rpx; }
+.bar-track { height: 10rpx; background: var(--fill-2); border-radius: 999rpx; overflow: hidden; margin-top: 8rpx; }
 .bar-fill { height: 100%; background: var(--accent); border-radius: 999rpx; }
 .hero-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20rpx;
-  padding: 20rpx 0;
+  padding: 12rpx 0;
   border-bottom: 1rpx solid var(--border-2);
 }
 .hero-row:last-child { border-bottom: none; }
@@ -73,11 +73,11 @@
 .hero-picker {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 16rpx;
-  max-height: 640rpx;
+  gap: 12rpx;
+  max-height: 560rpx;
   overflow-y: auto;
-  padding: 20rpx;
-  margin-bottom: 24rpx;
+  padding: 16rpx;
+  margin-bottom: 16rpx;
   background: var(--fill-1);
   border-radius: 24rpx;
 }
@@ -85,14 +85,14 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10rpx;
-  padding: 12rpx 4rpx;
+  gap: 6rpx;
+  padding: 8rpx 4rpx;
   border: 2rpx solid var(--border-2);
   border-radius: 20rpx;
   background: var(--bg-card);
 }
 .hero-pick.active { border-color: var(--accent); background: var(--accent-soft); }
-.picker-tile { width: 100%; height: 72rpx; }
+.picker-tile { width: 100%; height: 64rpx; }
 .hero-pick text {
   font-size: 24rpx;
   color: var(--text-2);

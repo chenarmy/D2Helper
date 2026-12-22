@@ -19,7 +19,7 @@
   <view class="a-card list">
     <block wx:if="{{accounts.length}}">
       <view class="list-row" wx:for="{{accounts}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="{{manage ? '' : 'goPlayer'}}">
-        <view class="a-avatar" style="width:80rpx;height:80rpx;border-radius:24rpx;font-size:26rpx;">
+        <view class="a-avatar" style="width:72rpx;height:72rpx;border-radius:20rpx;font-size:24rpx;">
           <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
           <text wx:else>{{item.initial}}</text>
         </view>

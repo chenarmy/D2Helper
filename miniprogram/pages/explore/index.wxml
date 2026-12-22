@@ -8,7 +8,7 @@
     <scroll-view wx:if="{{proStrip.length}}" scroll-x class="strip-scroll">
       <view class="astrip">
         <view class="achip" wx:for="{{proStrip}}" wx:key="id" data-id="{{item.id}}" bindtap="goPlayer">
-          <view class="a-avatar circle" style="width:104rpx;height:104rpx;font-size:30rpx;background:var(--fill-3);color:var(--text-1);">
+          <view class="a-avatar circle" style="width:92rpx;height:92rpx;font-size:26rpx;background:var(--fill-3);color:var(--text-1);">
             <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" lazy-load data-path="proStrip[{{index}}].avatarUrl" binderror="onImgError" />
             <text wx:else>{{item.initial}}</text>
           </view>
@@ -18,7 +18,7 @@
       </view>
     </scroll-view>
     <view wx:else class="astrip">
-      <view class="achip" wx:for="{{[1, 2, 3, 4]}}" wx:key="*this"><view class="sk sk-chip"></view><view class="sk sk-line" style="width:96rpx;margin:0;"></view></view>
+      <view class="achip" wx:for="{{[1, 2, 3, 4]}}" wx:key="*this"><view class="sk sk-chip"></view><view class="sk sk-line" style="width:84rpx;margin:0;"></view></view>
     </view>
   </view>
 
@@ -27,7 +27,7 @@
     <text class="sec-title">版本英雄胜率榜</text>
     <text class="a-tag a-tag-blue">超凡段位</text>
   </view>
-  <view class="a-segmented" style="margin-bottom:24rpx;">
+  <view class="a-segmented" style="margin-bottom:16rpx;">
     <view class="a-seg-item {{role === 'all' ? 'active' : ''}}" data-role="all" bindtap="onRoleTap">全部</view>
     <view class="a-seg-item {{role === 'core' ? 'active' : ''}}" data-role="core" bindtap="onRoleTap">核心</view>
     <view class="a-seg-item {{role === 'support' ? 'active' : ''}}" data-role="support" bindtap="onRoleTap">辅助</view>
@@ -49,7 +49,7 @@
         </view>
       </view>
     </view>
-    <view wx:if="{{heroes.length > 12}}" class="a-btn a-btn-secondary a-btn-block" style="margin-top:24rpx;" bindtap="onToggleExpanded">
+    <view wx:if="{{heroes.length > 12}}" class="a-btn a-btn-secondary a-btn-block" style="margin-top:16rpx;" bindtap="onToggleExpanded">
       {{expanded ? '只看前 12 名' : '展开全部 ' + heroes.length + ' 个英雄'}}
     </view>
   </block>

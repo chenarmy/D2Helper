@@ -1,5 +1,5 @@
 /* 版本英雄胜率榜：一格一个英雄（头像铺满，名字和胜率压在下沿；前三金框） */
-.hgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16rpx; }
+.hgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12rpx; }
 .htile {
   position: relative;
   width: 100%;
@@ -21,11 +21,11 @@
 }
 .ht-rank {
   position: absolute;
-  top: 12rpx;
-  left: 12rpx;
-  min-width: 40rpx;
-  height: 40rpx;
-  padding: 0 10rpx;
+  top: 8rpx;
+  left: 8rpx;
+  min-width: 36rpx;
+  height: 36rpx;
+  padding: 0 8rpx;
   border-radius: 999rpx;
   display: flex;
   align-items: center;
@@ -39,10 +39,10 @@
 .htile.top .ht-rank { background: var(--gold); color: #1A1408; }
 .ht-picks {
   position: absolute;
-  top: 12rpx;
-  right: 12rpx;
-  height: 40rpx;
-  padding: 0 12rpx;
+  top: 8rpx;
+  right: 8rpx;
+  height: 36rpx;
+  padding: 0 10rpx;
   border-radius: 999rpx;
   display: flex;
   align-items: center;
@@ -52,7 +52,7 @@
   background: rgba(0, 0, 0, 0.5);
   box-sizing: border-box;
 }
-.ht-body { position: absolute; left: 0; right: 0; bottom: 0; padding: 16rpx; }
+.ht-body { position: absolute; left: 0; right: 0; bottom: 0; padding: 12rpx; }
 .ht-name {
   display: block;
   font-size: 28rpx;
@@ -63,7 +63,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ht-rate { display: flex; align-items: baseline; gap: 10rpx; margin-top: 4rpx; }
-.ht-rate .up { font-size: 30rpx; font-weight: 800; color: var(--on-art-green); }
-.ht-rate .down { font-size: 30rpx; font-weight: 800; color: var(--on-art-red); }
+.ht-rate { display: flex; align-items: baseline; gap: 8rpx; margin-top: 2rpx; }
+.ht-rate .up { font-size: 28rpx; font-weight: 800; color: var(--on-art-green); }
+.ht-rate .down { font-size: 28rpx; font-weight: 800; color: var(--on-art-red); }
 .ht-rate .role { font-size: 24rpx; color: rgba(255, 255, 255, 0.82); }

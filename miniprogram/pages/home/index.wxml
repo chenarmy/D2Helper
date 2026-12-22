@@ -18,12 +18,12 @@
   </view>
 
   <view class="a-card list" wx:if="{{searchResults.length > 0}}">
-    <view class="a-card-head" style="padding:24rpx 0 8rpx;">
+    <view class="a-card-head" style="padding:16rpx 0 4rpx;">
       <text class="a-card-title">搜索结果</text>
       <text class="a-link" bindtap="clearSearch">收起</text>
     </view>
     <view class="list-row" wx:for="{{searchResults}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
-      <view class="a-avatar circle" style="width:80rpx;height:80rpx;font-size:26rpx;">
+      <view class="a-avatar circle" style="width:72rpx;height:72rpx;font-size:24rpx;">
         <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" data-path="searchResults[{{index}}].avatarUrl" binderror="onImgError" />
         <text wx:else>{{item.initial}}</text>
       </view>
@@ -38,8 +38,8 @@
   <!-- 首次加载：先摆出本周战绩卡的形状 -->
   <view wx:if="{{loading && accounts.length === 0}}" class="a-card sk-card">
     <view class="sk-row"><view class="sk sk-avatar"></view><view class="sk-col"><view class="sk sk-line" style="width:40%;"></view><view class="sk sk-line" style="width:26%;"></view></view></view>
-    <view class="sk sk-line big" style="width:28%;margin-top:32rpx;"></view>
-    <view class="sk sk-line" style="width:100%;height:16rpx;margin-top:24rpx;"></view>
+    <view class="sk sk-line big" style="width:28%;margin-top:20rpx;"></view>
+    <view class="sk sk-line" style="width:100%;height:12rpx;margin-top:16rpx;"></view>
   </view>
 
   <!-- 新用户：一张带输入框的引导卡 -->
@@ -54,8 +54,8 @@
   </view>
 
   <!-- 只有两个以上账号才需要切换；绑定更多账号的入口在"我的"里 -->
-  <scroll-view wx:if="{{accounts.length > 1}}" scroll-x class="strip-scroll" style="margin-bottom:20rpx;">
-    <view class="astrip" style="gap:12rpx;">
+  <scroll-view wx:if="{{accounts.length > 1}}" scroll-x class="strip-scroll" style="margin-bottom:16rpx;">
+    <view class="astrip" style="gap:8rpx;">
       <view class="acct-chip {{activeFilter === 'all' ? 'active' : ''}}" data-id="all" bindtap="onSelectFilter">全部账号 ({{accounts.length}})</view>
       <view class="acct-chip {{activeFilter === item.accountId ? 'active' : ''}}" wx:for="{{accounts}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="onSelectFilter">{{item.personaName}}</view>
     </view>
@@ -64,7 +64,7 @@
   <!-- 本周战绩：胜率大字 + 最近 8 场的英雄格子（点格子直接进战报） -->
   <view class="a-card week-card" wx:for="{{filteredAccounts}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
     <view class="week-head">
-      <view class="a-avatar" style="width:96rpx;height:96rpx;border-radius:28rpx;font-size:32rpx;">
+      <view class="a-avatar" style="width:80rpx;height:80rpx;border-radius:24rpx;font-size:28rpx;">
         <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
         <text wx:else>{{item.initial}}</text>
       </view>
@@ -121,7 +121,7 @@
     <scroll-view wx:if="{{proStrip.length}}" scroll-x class="strip-scroll">
       <view class="astrip">
         <view class="achip" wx:for="{{proStrip}}" wx:key="id" data-id="{{item.id}}" bindtap="goPlayer">
-          <view class="a-avatar circle" style="width:104rpx;height:104rpx;font-size:30rpx;background:var(--fill-3);color:var(--text-1);">
+          <view class="a-avatar circle" style="width:92rpx;height:92rpx;font-size:26rpx;background:var(--fill-3);color:var(--text-1);">
             <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" lazy-load data-path="proStrip[{{index}}].avatarUrl" binderror="onImgError" />
             <text wx:else>{{item.initial}}</text>
           </view>
@@ -131,7 +131,7 @@
       </view>
     </scroll-view>
     <view wx:else class="astrip">
-      <view class="achip" wx:for="{{[1, 2, 3, 4]}}" wx:key="*this"><view class="sk sk-chip"></view><view class="sk sk-line" style="width:96rpx;margin:0;"></view></view>
+      <view class="achip" wx:for="{{[1, 2, 3, 4]}}" wx:key="*this"><view class="sk sk-chip"></view><view class="sk sk-line" style="width:84rpx;margin:0;"></view></view>
     </view>
   </view>
 
@@ -142,7 +142,7 @@
       <scroll-view scroll-x class="strip-scroll">
         <view class="astrip">
           <view class="achip" wx:for="{{friends}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
-            <view class="a-avatar circle" style="width:104rpx;height:104rpx;font-size:30rpx;">
+            <view class="a-avatar circle" style="width:92rpx;height:92rpx;font-size:26rpx;">
               <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" data-path="friends[{{index}}].avatarUrl" binderror="onImgError" />
               <text wx:else>{{item.initial}}</text>
             </view>

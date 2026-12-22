@@ -2,7 +2,7 @@
   <view class="a-search">
     <image class="search-ico" src="{{icons.search}}" />
     <input placeholder="搜索选手或队伍" value="{{query}}" confirm-type="search" bindinput="onSearchInput" />
-    <view wx:if="{{query}}" class="icon-btn" style="width:72rpx;height:72rpx;background:transparent;" bindtap="onClearSearch">
+    <view wx:if="{{query}}" class="icon-btn" style="width:64rpx;height:64rpx;background:transparent;" bindtap="onClearSearch">
       <image src="{{icons.x}}" />
     </view>
   </view>
@@ -15,8 +15,8 @@
   <!-- 加载中 -->
   <block wx:elif="{{!scene}}">
     <view class="a-card" wx:for="{{[1, 2, 3]}}" wx:key="*this">
-      <view class="sk-row"><view class="sk" style="width:64rpx;height:64rpx;border-radius:16rpx;"></view><view class="sk-col"><view class="sk sk-line" style="width:44%;"></view><view class="sk sk-line" style="width:70%;"></view></view></view>
-      <view class="sk-row" style="margin-top:8rpx;"><view class="sk" style="width:80rpx;height:80rpx;border-radius:50%;"></view><view class="sk-col"><view class="sk sk-line" style="width:36%;"></view></view></view>
+      <view class="sk-row"><view class="sk" style="width:56rpx;height:56rpx;border-radius:14rpx;"></view><view class="sk-col"><view class="sk sk-line" style="width:44%;"></view><view class="sk sk-line" style="width:70%;"></view></view></view>
+      <view class="sk-row" style="margin-top:8rpx;"><view class="sk" style="width:72rpx;height:72rpx;border-radius:50%;"></view><view class="sk-col"><view class="sk sk-line" style="width:36%;"></view></view></view>
     </view>
     <view class="sk-note">正在加载职业选手…</view>
   </block>
@@ -38,7 +38,7 @@
         </view>
       </view>
       <view class="list-row" wx:for="{{t.players}}" wx:for-index="pi" wx:for-item="p" wx:key="id" data-id="{{p.id}}" bindtap="goPlayer">
-        <view class="a-avatar circle" style="width:80rpx;height:80rpx;font-size:26rpx;background:var(--fill-3);color:var(--text-1);">
+        <view class="a-avatar circle" style="width:72rpx;height:72rpx;font-size:24rpx;background:var(--fill-3);color:var(--text-1);">
           <image wx:if="{{p.avatarUrl}}" src="{{p.avatarUrl}}" mode="aspectFill" lazy-load data-path="cards[{{ti}}].players[{{pi}}].avatarUrl" binderror="onImgError" />
           <text wx:else>{{p.initial}}</text>
         </view>
