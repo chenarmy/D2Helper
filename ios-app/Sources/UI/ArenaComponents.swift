@@ -114,8 +114,8 @@ struct SectionHeader: View {
         Text(actionLabel)
             .font(.system(size: 12, weight: .semibold))
             .foregroundColor(theme.blue)
-            .padding(.horizontal, 8)
-            .frame(minHeight: 36)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 32)
     }
 }
 
@@ -197,7 +197,7 @@ struct HeroBoardTile: View {
                         .lineLimit(1)
                 }
             }
-            .padding(8)
+            .padding(6)
         }
         .overlay(alignment: .topLeading) {
             Text("\(rank)")
@@ -207,7 +207,7 @@ struct HeroBoardTile: View {
                 .padding(.vertical, 1)
                 .background(top ? theme.gold : Color.black.opacity(0.5))
                 .clipShape(Capsule())
-                .padding(6)
+                .padding(4)
         }
         .overlay(alignment: .topTrailing) {
             if !picksText.isEmpty {
@@ -219,7 +219,7 @@ struct HeroBoardTile: View {
                     .padding(.vertical, 1)
                     .background(Color.black.opacity(0.5))
                     .clipShape(Capsule())
-                    .padding(6)
+                    .padding(4)
             }
         }
     }
@@ -252,11 +252,11 @@ struct RowIcon: View {
     var body: some View {
         let pair = theme.tagColors(tone)
         Image(systemName: icon)
-            .font(.system(size: 16, weight: .semibold))
+            .font(.system(size: 14, weight: .semibold))
             .foregroundColor(pair.1)
-            .frame(width: 36, height: 36)
+            .frame(width: 32, height: 32)
             .background(pair.0)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -271,9 +271,9 @@ struct MenuRow: View {
     let theme: ArcoTheme
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             RowIcon(icon: icon, tone: tone, theme: theme)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
                 if !sub.isEmpty {
                     Text(sub).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
@@ -285,7 +285,7 @@ struct MenuRow: View {
             }
             if showChevron { Chevron(theme: theme) }
         }
-        .frame(minHeight: 56)
+        .frame(minHeight: 48)
     }
 }
 
@@ -296,13 +296,13 @@ struct EmptyStateView: View {
     let theme: ArcoTheme
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 2) {
             Text(title).font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text2)
             Text(text).font(.system(size: 12)).foregroundColor(theme.text3).multilineTextAlignment(.center).lineSpacing(3)
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 32)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 22)
     }
 }
 
@@ -327,9 +327,9 @@ struct SkeletonLine: View {
 struct SkeletonPlayerHeader: View {
     let theme: ArcoTheme
     var body: some View {
-        HStack(spacing: 12) {
-            Skeleton(theme: theme, radius: 12).frame(width: 44, height: 44)
-            VStack(alignment: .leading, spacing: 6) {
+        HStack(spacing: 10) {
+            Skeleton(theme: theme, radius: 12).frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 4) {
                 SkeletonLine(theme: theme, width: 120)
                 SkeletonLine(theme: theme, width: 180)
             }
@@ -347,9 +347,9 @@ struct StatStrip: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(items.indices, id: \.self) { i in
-                VStack(spacing: 4) {
+                VStack(spacing: 2) {
                     Text(items[i].1)
-                        .font(.system(size: 20, weight: .heavy))
+                        .font(.system(size: 18, weight: .heavy))
                         .foregroundColor(colors.indices.contains(i) ? colors[i] : theme.text1)
                         .lineLimit(1)
                     Text(items[i].0)
@@ -370,7 +370,7 @@ struct StatStrip: View {
 struct RankMedal: View {
     let rankTier: Int?
     let leaderboardRank: Int?
-    var size: CGFloat = 72
+    var size: CGFloat = 56
     let theme: ArcoTheme
     private let base = "https://www.opendota.com/assets/images/dota2/rank_icons/"
 
@@ -405,9 +405,9 @@ struct MatchRow: View {
     let theme: ArcoTheme
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             HeroTileView(short: m.heroShort, colorHex: m.heroColorHex, iconUrl: m.heroIconUrl)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(m.heroName).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
                     Text(m.win ? "胜" : "负")
@@ -424,7 +424,7 @@ struct MatchRow: View {
                 }
                 Text(meta).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(m.kills) / \(m.deaths) / \(m.assists)")
                     .font(.system(size: 15, weight: .bold))
@@ -437,9 +437,9 @@ struct MatchRow: View {
             }
             Chevron(theme: theme)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(minHeight: 64)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .frame(minHeight: 52)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(m.win ? theme.rowWin : theme.rowLoss)
         .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -472,8 +472,8 @@ struct BenchSentence: View {
     var body: some View {
         sentence
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
             .background(theme.fill1)
             .clipShape(RoundedRectangle(cornerRadius: 10))
     }
@@ -487,7 +487,7 @@ struct ArcoSegmented: View {
     let onSelect: (String) -> Void
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
             ForEach(options, id: \.0) { key, label in
                 Button {
                     onSelect(key)
@@ -498,14 +498,14 @@ struct ArcoSegmented: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
-                        .frame(minHeight: 38)
+                        .frame(minHeight: 32)
                         .background(key == selected ? theme.card : Color.clear)
-                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(4)
+        .padding(3)
         .background(theme.fill2)
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
@@ -524,8 +524,8 @@ struct FilterChipButton: View {
                 .font(.system(size: 12, weight: active ? .semibold : .regular))
                 .foregroundColor(active ? theme.blue : theme.text2)
                 .lineLimit(1)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
                 .background(active ? theme.blueBg : theme.card)
                 .clipShape(Capsule())
                 .overlay(Capsule().stroke(active ? theme.blue : theme.border, lineWidth: 1))
@@ -549,15 +549,15 @@ struct ResultSwitch: View {
                     Text(label)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(key == selected ? theme.text1 : theme.text2)
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 32)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 28)
                         .background(key == selected ? theme.card : Color.clear)
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(3)
+        .padding(2)
         .background(theme.fill2)
         .clipShape(Capsule())
     }
@@ -572,19 +572,19 @@ struct QuickActionLabel: View {
 
     var body: some View {
         let pair = theme.tagColors(tone)
-        VStack(spacing: 8) {
+        VStack(spacing: 4) {
             Image(systemName: icon)
-                .font(.system(size: 21, weight: .semibold))
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(pair.1)
-                .frame(width: 52, height: 52)
+                .frame(width: 44, height: 44)
                 .background(pair.0)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
             Text(label)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(theme.text2)
                 .lineLimit(1)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
         .frame(maxWidth: .infinity)
     }
 }
@@ -601,7 +601,7 @@ struct WeekCard: View {
             NavigationLink(value: AppNavDest.player(card.account.accountId)) {
                 HStack(spacing: 12) {
                     AvatarImage(url: card.avatarUrl, name: card.personaName, size: 48, circle: false, theme: theme)
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
                             Text(card.personaName)
                                 .font(.system(size: 16, weight: .bold))
@@ -635,19 +635,19 @@ struct WeekCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Spacer().frame(height: 16)
+            Spacer().frame(height: 10)
             HStack(alignment: .bottom, spacing: 8) {
                 Text(total > 0 ? "\(pct)%" : "--")
-                    .font(.system(size: 28, weight: .heavy))
+                    .font(.system(size: 24, weight: .heavy))
                     .foregroundColor(total == 0 ? theme.text3 : (pct >= 50 ? theme.textGreen : theme.textRed))
                 Text("本周胜率").font(.system(size: 12)).foregroundColor(theme.text3).padding(.bottom, 4)
                 Spacer(minLength: 0)
             }
-            Spacer().frame(height: 10)
+            Spacer().frame(height: 6)
             SplitWinBarView(win: card.weekWin, lose: card.weekLose, theme: theme)
             if !card.recentMatches.isEmpty {
-                Spacer().frame(height: 14)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 8), spacing: 5) {
+                Spacer().frame(height: 10)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 8), spacing: 4) {
                     ForEach(Array(card.recentMatches.prefix(8))) { m in
                         NavigationLink(value: AppNavDest.match(m.matchId)) {
                             HeroFormTile(m: m, theme: theme)
@@ -657,7 +657,7 @@ struct WeekCard: View {
                 }
             }
         }
-        .padding(16)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -669,9 +669,9 @@ struct WeekCardSkeleton: View {
     var body: some View {
         ArcoCard(theme: theme, spacing: 0) {
             SkeletonPlayerHeader(theme: theme)
-            Spacer().frame(height: 20)
-            SkeletonLine(theme: theme, width: 96, height: 28)
-            Spacer().frame(height: 16)
+            Spacer().frame(height: 14)
+            SkeletonLine(theme: theme, width: 96, height: 24)
+            Spacer().frame(height: 10)
             Skeleton(theme: theme, radius: 999).frame(height: 8)
         }
     }
@@ -686,10 +686,10 @@ struct ProStripCard: View {
         let pros: [ProPlayer] = Array((scene?.players ?? []).prefix(10))
         ArcoCard(theme: theme, spacing: 0) {
             if pros.isEmpty {
-                HStack(spacing: 16) {
+                HStack(spacing: 12) {
                     ForEach(0..<4, id: \.self) { _ in
-                        VStack(spacing: 6) {
-                            Skeleton(theme: theme, radius: 26).frame(width: 52, height: 52)
+                        VStack(spacing: 4) {
+                            Skeleton(theme: theme, radius: 23).frame(width: 46, height: 46)
                             SkeletonLine(theme: theme, width: 52, height: 12)
                         }
                     }
@@ -697,11 +697,11 @@ struct ProStripCard: View {
                 }
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 16) {
+                    HStack(spacing: 12) {
                         ForEach(pros) { p in
                             NavigationLink(value: AppNavDest.player(p.accountId)) {
-                                VStack(spacing: 6) {
-                                    AvatarImage(url: p.avatarUrl, name: p.name, size: 52, circle: true, theme: theme)
+                                VStack(spacing: 4) {
+                                    AvatarImage(url: p.avatarUrl, name: p.name, size: 46, circle: true, theme: theme)
                                     Text(p.name)
                                         .font(.system(size: 12, weight: .semibold))
                                         .foregroundColor(theme.text1)

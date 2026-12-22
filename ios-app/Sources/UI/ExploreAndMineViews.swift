@@ -35,7 +35,7 @@ struct ExploreView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 12) {
+                VStack(spacing: 8) {
                     if let n = notices.overall {
                         StaleBannerView(notice: n, theme: theme, onRetry: { Task { await loadMeta() } })
                     }
@@ -72,9 +72,9 @@ struct ExploreView: View {
 
                     if heroes.isEmpty {
                         if loading {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 6) {
                                 ForEach(0..<2, id: \.self) { _ in
-                                    HStack(spacing: 8) {
+                                    HStack(spacing: 6) {
                                         ForEach(0..<3, id: \.self) { _ in
                                             Skeleton(theme: theme, radius: 12)
                                                 .aspectRatio(1, contentMode: .fit)
@@ -90,8 +90,8 @@ struct ExploreView: View {
                         }
                     } else {
                         let shown = expanded ? heroes : Array(heroes.prefix(ExploreView.metaDefaultShown))
-                        VStack(spacing: 12) {
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                        VStack(spacing: 8) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                                 ForEach(Array(shown.enumerated()), id: \.element.id) { idx, h in
                                     HeroBoardTile(
                                         rank: idx + 1,
@@ -116,7 +116,7 @@ struct ExploreView: View {
                                         .font(.system(size: 14, weight: .semibold))
                                         .foregroundColor(theme.blue)
                                         .frame(maxWidth: .infinity)
-                                        .frame(minHeight: 44)
+                                        .frame(minHeight: 40)
                                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border, lineWidth: 1))
                                 }
                                 .buttonStyle(.plain)
@@ -151,7 +151,7 @@ struct ExploreView: View {
                         )
                     }
                 }
-                .padding(16)
+                .padding(12)
             }
             .background(theme.canvas)
             .navigationTitle("版本与发现")
@@ -244,7 +244,7 @@ struct MineView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 12) {
+                VStack(spacing: 8) {
                     // 数据概览
                     ArcoCard(theme: theme, spacing: 0) {
                         HStack(spacing: 0) {
@@ -322,7 +322,7 @@ struct MineView: View {
                                 .labelsHidden()
                                 .tint(theme.accentFill)
                             }
-                            .frame(minHeight: 56)
+                            .frame(minHeight: 48)
                             RowDivider(theme: theme)
                             Button {
                                 showRank = true
@@ -410,9 +410,9 @@ struct MineView: View {
                         .font(.system(size: 12))
                         .foregroundColor(theme.text3)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 2)
                 }
-                .padding(16)
+                .padding(12)
             }
             .background(theme.canvas)
             .navigationTitle("账号与设置")
@@ -469,8 +469,8 @@ struct MineView: View {
     private func accountRow(_ acc: BoundAccount) -> some View {
         let card = cards.first { $0.account.accountId == acc.accountId }
         let name = card?.personaName ?? "玩家 \(acc.accountId)"
-        let content = HStack(spacing: 12) {
-            AvatarImage(url: card?.avatarUrl ?? "", name: name, size: 40, circle: false, theme: theme)
+        let content = HStack(spacing: 10) {
+            AvatarImage(url: card?.avatarUrl ?? "", name: name, size: 36, circle: false, theme: theme)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(name).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
@@ -485,7 +485,7 @@ struct MineView: View {
                     Button("设为主号") { store.setPrimary(accountId: acc.accountId) }
                         .font(.system(size: 13))
                         .foregroundColor(theme.text1)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.border, lineWidth: 1))
                         .buttonStyle(.plain)
                 }
@@ -495,7 +495,7 @@ struct MineView: View {
                 }
                 .font(.system(size: 13))
                 .foregroundColor(theme.textRed)
-                .padding(.horizontal, 12).padding(.vertical, 6)
+                .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(theme.redBg)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .buttonStyle(.plain)
@@ -503,7 +503,7 @@ struct MineView: View {
                 Chevron(theme: theme)
             }
         }
-        .frame(minHeight: 60)
+        .frame(minHeight: 52)
         .contentShape(Rectangle())
         if manage {
             content
@@ -550,11 +550,11 @@ struct OverviewCell: View {
     var action: (() -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: 4) {
-            Text(value).font(.system(size: 20, weight: .heavy)).foregroundColor(theme.text1).lineLimit(1)
+        VStack(spacing: 2) {
+            Text(value).font(.system(size: 18, weight: .heavy)).foregroundColor(theme.text1).lineLimit(1)
             Text(label).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
     }
@@ -576,7 +576,7 @@ struct RelationListView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
                 ArcoCard(theme: theme, spacing: 6) {
                     HStack {
                         Text("\(type == "FRIEND" ? "好友列表" : "避坑黑名单") (\(list.count))")
@@ -591,7 +591,7 @@ struct RelationListView: View {
                         ForEach(list) { r in
                             NavigationLink(value: AppNavDest.player(r.item.accountId)) {
                                 HStack(spacing: 10) {
-                                    AvatarBadgeView(text: r.personaName, size: 40, circle: true, theme: theme)
+                                    AvatarBadgeView(text: r.personaName, size: 36, circle: true, theme: theme)
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack(spacing: 6) {
                                             Text(r.personaName).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1)
@@ -602,7 +602,7 @@ struct RelationListView: View {
                                     }
                                     Spacer(minLength: 4)
                                 }
-                                .frame(minHeight: 56)
+                                .frame(minHeight: 48)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -616,7 +616,7 @@ struct RelationListView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(12)
         }
         .background(theme.canvas)
         .navigationTitle(type == "FRIEND" ? "好友通讯录" : "避坑黑名单")
@@ -764,7 +764,7 @@ struct AiSettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
                 if !statusMsg.isEmpty {
                     Text(statusMsg)
                         .font(.system(size: 12, weight: .medium))
@@ -842,7 +842,7 @@ struct AiSettingsView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(16)
+            .padding(12)
         }
         .background(theme.canvas)
         .navigationTitle("AI 模型与数据源设置")
@@ -932,7 +932,7 @@ struct SocialCenterView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
                 ArcoSegmented(
                     options: [("FRIEND", "好友 (\(friends.count))"), ("FOLLOW", "关注 (\(follows.count))"), ("PEERS", "队友 (\(peers.count))")],
                     selected: tab,
@@ -983,7 +983,7 @@ struct SocialCenterView: View {
                                 HStack(spacing: 8) {
                                     NavigationLink(value: AppNavDest.player(pr.accountId)) {
                                         HStack(spacing: 10) {
-                                            AvatarBadgeView(text: pr.personaName, size: 40, circle: true, theme: theme)
+                                            AvatarBadgeView(text: pr.personaName, size: 36, circle: true, theme: theme)
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(pr.personaName).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
                                                 let ag = pr.againstGames > 0 ? " · 对手 \(pr.againstGames)局(\(DotaMeta.fmtPct(pr.againstWinRate)))" : ""
@@ -1016,7 +1016,7 @@ struct SocialCenterView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(12)
         }
         .background(theme.canvas)
         .navigationTitle("社交关系")
@@ -1038,7 +1038,7 @@ struct SocialCenterView: View {
             HStack(spacing: 8) {
                 NavigationLink(value: AppNavDest.player(r.item.accountId)) {
                     HStack(spacing: 10) {
-                        AvatarBadgeView(text: r.personaName, size: 40, circle: true, theme: theme)
+                        AvatarBadgeView(text: r.personaName, size: 36, circle: true, theme: theme)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(r.personaName).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
@@ -1049,7 +1049,7 @@ struct SocialCenterView: View {
                         }
                         Spacer(minLength: 4)
                     }
-                    .frame(minHeight: 56)
+                    .frame(minHeight: 48)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1155,7 +1155,7 @@ struct UpdateReleaseSheet: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(16)
+                .padding(12)
             }
             .background(theme.canvas)
             .navigationTitle("应用更新")

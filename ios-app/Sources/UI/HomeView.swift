@@ -51,14 +51,14 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 12) {
+                VStack(spacing: 8) {
                     // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
                     if let n = notices.overall {
                         StaleBannerView(notice: n, theme: theme, onRetry: { Task { await pullToRefresh() } })
                     }
 
                     // 搜索框
-                    ArcoCard(theme: theme, padding: 8, spacing: 0) {
+                    ArcoCard(theme: theme, padding: 6, spacing: 0) {
                         HStack(spacing: 8) {
                             Image(systemName: "magnifyingglass").foregroundColor(theme.text3)
                             TextField("输入 32位ID / Steam64 / 昵称", text: $query)
@@ -68,8 +68,8 @@ struct HomeView: View {
                             Button(searching ? "..." : "查询") { runSearch() }
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundColor(theme.onAccent)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
                                 .background(theme.accentFill)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                                 .buttonStyle(.plain)
@@ -98,7 +98,7 @@ struct HomeView: View {
                                         Spacer()
                                         ArcoTagView(text: "查看 ›", tone: "blue", theme: theme)
                                     }
-                                    .frame(minHeight: 40)
+                                    .frame(minHeight: 36)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
@@ -109,7 +109,7 @@ struct HomeView: View {
                     // 只有两个以上账号才需要切换；绑定更多账号的入口在"我的"里
                     if accountCards.count > 1 {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
+                            HStack(spacing: 6) {
                                 FilterChipButton(label: "全部账号 (\(accountCards.count))", active: activeFilter == "all", theme: theme) {
                                     activeFilter = "all"
                                 }
@@ -208,7 +208,7 @@ struct HomeView: View {
                     }
 
                     // 好友 / 关注 / 队友
-                    ArcoCard(theme: theme, spacing: 10) {
+                    ArcoCard(theme: theme, spacing: 8) {
                         HStack {
                             Text("好友 / 关注 / 队友").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
                             Spacer()
@@ -264,7 +264,7 @@ struct HomeView: View {
                                             Spacer()
                                             ArcoTagView(text: DotaMeta.fmtPct(pr.winRate), tone: pr.winRate >= 50 ? "green" : "red", theme: theme)
                                         }
-                                        .padding(.vertical, 6)
+                                        .padding(.vertical, 4)
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
@@ -287,11 +287,11 @@ struct HomeView: View {
                         SectionHeader(title: "最近查看", theme: theme)
                         ArcoCard(theme: theme, spacing: 0) {
                             ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 16) {
+                                HStack(spacing: 12) {
                                     ForEach(store.data.viewHistory.prefix(10)) { h in
                                         NavigationLink(value: AppNavDest.player(h.accountId)) {
-                                            VStack(spacing: 6) {
-                                                AvatarImage(url: "", name: h.personaName, size: 52, circle: true, theme: theme)
+                                            VStack(spacing: 4) {
+                                                AvatarImage(url: "", name: h.personaName, size: 46, circle: true, theme: theme)
                                                 Text(h.personaName).font(.system(size: 12, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
                                                 Text(h.rankShort.isEmpty ? h.accountId : h.rankShort).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
                                             }
@@ -304,7 +304,7 @@ struct HomeView: View {
                         }
                     }
                 }
-                .padding(16)
+                .padding(12)
             }
             .background(theme.canvas)
             .navigationTitle("D2Pulse · 战绩")
@@ -393,7 +393,7 @@ struct HomeView: View {
                 Spacer()
                 Text("查看 ›").font(.system(size: 12)).foregroundColor(theme.blue)
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

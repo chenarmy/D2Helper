@@ -48,7 +48,7 @@ struct MatchDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
                 // 只在刷新失败、页面还在显示旧数据时提示
                 if let n = notices.overall {
                     StaleBannerView(notice: n, theme: theme, onRetry: { Task { await refreshAll() } })
@@ -121,7 +121,7 @@ struct MatchDetailView: View {
                     teamCard(title: "夜魇", winner: !d.radiantWin, isRad: false, players: d.dire, scale: scale)
                 }
             }
-            .padding(16)
+            .padding(12)
         }
         .background(theme.canvas)
         .overlay(alignment: .bottom) {
@@ -151,14 +151,14 @@ struct MatchDetailView: View {
     }
 
     private var loadingSkeleton: some View {
-        VStack(spacing: 12) {
-            ArcoCard(theme: theme, spacing: 12) {
+        VStack(spacing: 8) {
+            ArcoCard(theme: theme, spacing: 8) {
                 SkeletonLine(theme: theme, width: 96)
                 Spacer().frame(height: 4)
                 HStack {
-                    SkeletonLine(theme: theme, width: 72, height: 40)
+                    SkeletonLine(theme: theme, width: 72, height: 30)
                     Spacer()
-                    SkeletonLine(theme: theme, width: 72, height: 40)
+                    SkeletonLine(theme: theme, width: 72, height: 30)
                 }
                 Skeleton(theme: theme, radius: 5).frame(height: 10)
                 Skeleton(theme: theme, radius: 5).frame(height: 10)
@@ -191,12 +191,12 @@ struct MatchDetailView: View {
                 }
                 .frame(maxWidth: .infinity)
 
-                Spacer().frame(height: 14)
+                Spacer().frame(height: 8)
                 HStack(spacing: 4) {
                     scoreSide(name: "天辉", won: d.radiantWin, tagOnRight: false)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text("\(d.radiantScore)")
-                        .font(.system(size: 40, weight: .heavy))
+                        .font(.system(size: 30, weight: .heavy))
                         .foregroundColor(theme.textGreen)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -210,7 +210,7 @@ struct MatchDetailView: View {
                         .clipShape(Capsule())
                         .lineLimit(1)
                     Text("\(d.direScore)")
-                        .font(.system(size: 40, weight: .heavy))
+                        .font(.system(size: 30, weight: .heavy))
                         .foregroundColor(theme.textRed)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -219,13 +219,13 @@ struct MatchDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
 
-                Spacer().frame(height: 16)
+                Spacer().frame(height: 10)
                 RowDivider(theme: theme)
-                Spacer().frame(height: 8)
+                Spacer().frame(height: 6)
                 teamCompareStrip("经济", d.radiantNetWorth, d.direNetWorth)
-                Spacer().frame(height: 6)
+                Spacer().frame(height: 4)
                 teamCompareStrip("英雄伤害", d.radiantHeroDamage, d.direHeroDamage)
-                Spacer().frame(height: 6)
+                Spacer().frame(height: 4)
                 teamCompareStrip("建筑伤害", d.radiantTowerDamage, d.direTowerDamage)
 
                 Button(action: {
@@ -235,7 +235,7 @@ struct MatchDetailView: View {
                     Text(copied ? "已复制对局编号" : "对局编号 \(d.matchId)")
                         .font(.system(size: 12))
                         .foregroundColor(theme.text3)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, 6)
                 }
                 .buttonStyle(.plain)
             }
@@ -273,9 +273,9 @@ struct MatchDetailView: View {
                 Spacer()
                 Text("上排选用 · 下排禁用").font(.system(size: 12)).foregroundColor(theme.text3)
             }
-            Spacer().frame(height: 10)
+            Spacer().frame(height: 6)
             draftRow(side: "天辉", entries: d.draft.filter { $0.radiant }, color: theme.textGreen)
-            Spacer().frame(height: 8)
+            Spacer().frame(height: 6)
             draftRow(side: "夜魇", entries: d.draft.filter { !$0.radiant }, color: theme.textRed)
         }
     }
@@ -375,7 +375,7 @@ struct MatchDetailView: View {
                 Spacer()
                 Text(winner ? "胜利" : "失败").font(.system(size: 12, weight: .semibold)).foregroundColor(theme.text3)
             }
-            Spacer().frame(height: 8)
+            Spacer().frame(height: 4)
             ForEach(Array(players.enumerated()), id: \.element.id) { idx, p in
                 playerBlock(p, isRad: isRad, scale: scale)
                 if idx < players.count - 1 {
@@ -408,7 +408,7 @@ struct MatchDetailView: View {
 
     /// 两列的数据条
     private func statGrid(_ stats: [(String, String, CGFloat, Color)]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
             ForEach(Array(stats.enumerated()), id: \.offset) { _, s in
                 StatBarView(label: s.0, value: s.1, fraction: s.2, color: s.3, theme: theme)
             }
@@ -444,7 +444,7 @@ struct MatchDetailView: View {
         let teamColor = isRad ? theme.green : theme.red
         let tags = relationTags(p)
         let bench = benchmarkParts(p.benchmarks)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 6) {
             // 点名字那一行进入玩家主页
             if p.isPublic, let accId = p.accountId {
                 NavigationLink(value: AppNavDest.player(accId)) {
@@ -460,7 +460,7 @@ struct MatchDetailView: View {
                     items: p.items, theme: theme, backpack: p.backpack, neutral: p.neutralItem,
                     onTap: { showItemHint($0.name) }
                 )
-                HStack(spacing: 10) {
+                HStack(spacing: 6) {
                     StatBarView(label: "输出", value: fmtK(p.heroDamage), fraction: ratio(p.heroDamage, scale.damage), color: teamColor, theme: theme)
                         .frame(maxWidth: .infinity)
                     StatBarView(label: "经济", value: fmtK(p.netWorth), fraction: ratio(p.netWorth, scale.net), color: teamColor, theme: theme)
@@ -477,13 +477,13 @@ struct MatchDetailView: View {
                 statGrid(economyStats(p, scale: scale, teamColor: teamColor))
             }
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, 8)
     }
 
     private func playerHeader(_ p: MatchPlayerDetail, tags: [(String, String)]) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             HeroTileView(short: p.heroShort, colorHex: p.heroColorHex, iconUrl: p.heroIconUrl)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(p.name)
                         .font(.system(size: 15, weight: .semibold))

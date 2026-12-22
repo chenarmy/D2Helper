@@ -30,7 +30,7 @@ struct ProsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
                 // 搜索框
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundColor(theme.text3)
@@ -48,7 +48,7 @@ struct ProsView: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.vertical, 8)
                 .background(theme.card)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
 
@@ -61,9 +61,9 @@ struct ProsView: View {
                 }
 
                 if scene == nil || (scene?.teams.isEmpty ?? true) {
-                    VStack(spacing: 12) {
+                    VStack(spacing: 8) {
                         ForEach(0..<3, id: \.self) { _ in
-                            ArcoCard(theme: theme, spacing: 12) {
+                            ArcoCard(theme: theme, spacing: 8) {
                                 HStack(spacing: 10) {
                                     Skeleton(theme: theme, radius: 8).frame(width: 32, height: 32)
                                     VStack(alignment: .leading, spacing: 6) {
@@ -89,14 +89,14 @@ struct ProsView: View {
                         EmptyStateView(title: "没有匹配的选手或队伍", text: "换个名字或队伍试试", theme: theme)
                     }
                 } else {
-                    VStack(spacing: 12) {
+                    VStack(spacing: 8) {
                         ForEach(cards) { team in
                             teamCard(team)
                         }
                     }
                 }
             }
-            .padding(16)
+            .padding(12)
         }
         .background(theme.canvas)
         .navigationTitle("职业选手")
@@ -131,15 +131,15 @@ struct ProsView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
             RowDivider(theme: theme)
             VStack(spacing: 0) {
                 ForEach(team.players) { p in
                     NavigationLink(value: AppNavDest.player(p.accountId)) {
                         HStack(spacing: 12) {
-                            AvatarImage(url: p.avatarUrl, name: p.name, size: 40, circle: true, theme: theme)
+                            AvatarImage(url: p.avatarUrl, name: p.name, size: 36, circle: true, theme: theme)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(p.name).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
                                 if p.games > 0 {
@@ -152,13 +152,13 @@ struct ProsView: View {
                             Spacer(minLength: 8)
                             Chevron(theme: theme)
                         }
-                        .frame(minHeight: 56)
+                        .frame(minHeight: 48)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.card)

@@ -71,7 +71,7 @@ struct PlayerView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
                 // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
                 if let n = notices.overall {
                     StaleBannerView(notice: n, theme: theme, onRetry: { Task { await refreshAll() } })
@@ -124,7 +124,7 @@ struct PlayerView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(12)
         }
         .background(theme.canvas)
         .navigationTitle(boundAccount != nil ? "我的档案" : (overview?.personaName ?? "玩家档案"))
@@ -189,24 +189,24 @@ struct PlayerView: View {
     // MARK: - 加载中 / 异常状态
 
     private var loadingSkeleton: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             ArcoCard(theme: theme, padding: 0, spacing: 0) {
-                theme.fill2.frame(height: 88)
+                theme.fill2.frame(height: 72)
                 VStack(alignment: .leading, spacing: 0) {
                     SkeletonPlayerHeader(theme: theme)
-                    Spacer().frame(height: 20)
-                    HStack(spacing: 16) {
-                        Skeleton(theme: theme, radius: 32).frame(width: 64, height: 64)
-                        SkeletonLine(theme: theme, width: 120, height: 28)
+                    Spacer().frame(height: 14)
+                    HStack(spacing: 12) {
+                        Skeleton(theme: theme, radius: 28).frame(width: 56, height: 56)
+                        SkeletonLine(theme: theme, width: 120, height: 24)
                     }
-                    Spacer().frame(height: 20)
+                    Spacer().frame(height: 14)
                     Skeleton(theme: theme, radius: 7).frame(height: 14)
                 }
-                .padding(16)
+                .padding(12)
             }
-            ArcoCard(theme: theme, spacing: 12) {
+            ArcoCard(theme: theme, spacing: 8) {
                 SkeletonLine(theme: theme, width: 96)
-                Skeleton(theme: theme, radius: 10).frame(height: 120)
+                Skeleton(theme: theme, radius: 10).frame(height: 100)
             }
         }
     }
@@ -280,15 +280,15 @@ struct PlayerView: View {
                     .init(color: theme.card, location: 1.0)
                 ], startPoint: .top, endPoint: .bottom)
             }
-            .frame(height: 88)
+            .frame(height: 72)
             .clipped()
 
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 12) {
-                    AvatarImage(url: ov.avatarUrl, name: ov.personaName, size: 56, circle: false, theme: theme)
-                        .overlay(RoundedRectangle(cornerRadius: 17).stroke(theme.card, lineWidth: 3))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(ov.personaName).font(.system(size: 20, weight: .heavy)).foregroundColor(theme.text1).lineLimit(1)
+                HStack(spacing: 10) {
+                    AvatarImage(url: ov.avatarUrl, name: ov.personaName, size: 48, circle: false, theme: theme)
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.card, lineWidth: 3))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ov.personaName).font(.system(size: 18, weight: .heavy)).foregroundColor(theme.text1).lineLimit(1)
                         HStack(spacing: 6) {
                             Text(ov.rankName.isEmpty ? ov.rankShort : ov.rankName)
                                 .font(.system(size: 12, weight: .semibold))
@@ -325,7 +325,7 @@ struct PlayerView: View {
                     }
                 }
                 if boundAccount == nil {
-                    Spacer().frame(height: 12)
+                    Spacer().frame(height: 8)
                     HStack(spacing: 8) {
                         Button {
                             Task { await refreshAll() }
@@ -363,27 +363,27 @@ struct PlayerView: View {
                     }
                 }
 
-                Spacer().frame(height: 16)
-                HStack(spacing: 16) {
-                    RankMedal(rankTier: ov.rankTier, leaderboardRank: ov.leaderboardRank, size: 72, theme: theme)
-                    VStack(alignment: .leading, spacing: 4) {
+                Spacer().frame(height: 10)
+                HStack(spacing: 12) {
+                    RankMedal(rankTier: ov.rankTier, leaderboardRank: ov.leaderboardRank, size: 56, theme: theme)
+                    VStack(alignment: .leading, spacing: 2) {
                         // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
                         Text(ov.displayMmr.map { "≈\($0)" } ?? "--")
-                            .font(.system(size: 28, weight: .heavy))
+                            .font(.system(size: 24, weight: .heavy))
                             .foregroundColor(theme.goldText)
                         Text("天梯分 · 估算").font(.system(size: 12)).foregroundColor(theme.text3)
                     }
                     Spacer(minLength: 0)
                 }
 
-                Spacer().frame(height: 16)
+                Spacer().frame(height: 10)
                 StatStrip(
                     items: [("场次", "\(ov.totalMatches)"), ("胜率", DotaMeta.fmtPct(ov.winRate)), ("近 20 场 KDA", ov.evaluation.kdaText)],
                     colors: [theme.text1, ov.winRate >= 50 ? theme.textGreen : theme.textRed, theme.text1],
                     theme: theme
                 )
 
-                Spacer().frame(height: 16)
+                Spacer().frame(height: 10)
                 ArcoSegmented(
                     options: GameModeFilter.allCases.map { ($0.rawValue, $0.label) },
                     selected: mode.rawValue,
@@ -393,7 +393,7 @@ struct PlayerView: View {
                 }
 
                 if let peer = ov.peerWithMe {
-                    Spacer().frame(height: 12)
+                    Spacer().frame(height: 8)
                     HStack(spacing: 6) {
                         Text("与我的主号同队开黑 \(peer.total) 场").font(.system(size: 12)).foregroundColor(theme.blue)
                         Spacer(minLength: 4)
@@ -408,7 +408,7 @@ struct PlayerView: View {
 
                 // 已绑定的账号没有额外操作（天梯分是自动估算的，不再手动记录）
                 if boundAccount == nil {
-                    Spacer().frame(height: 12)
+                    Spacer().frame(height: 8)
                     HStack(spacing: 8) {
                         Button(isBlocked ? "已在避坑名单" : "加入避坑名单") {
                             if isBlocked { store.removeRelation(accountId: accountId, type: "BLACKLIST") }
@@ -431,10 +431,10 @@ struct PlayerView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Spacer().frame(height: 16)
+                Spacer().frame(height: 10)
             }
-            .padding(.horizontal, 16)
-            .offset(y: -24)
+            .padding(.horizontal, 12)
+            .offset(y: -18)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.card)
@@ -455,8 +455,8 @@ struct PlayerView: View {
                 Text("KDA \(ov.evaluation.kdaText)").font(.system(size: 13)).foregroundColor(theme.text2).lineLimit(1)
             }
             if !ov.matches.isEmpty {
-                Spacer().frame(height: 12)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 10), spacing: 5) {
+                Spacer().frame(height: 8)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 10), spacing: 4) {
                     ForEach(ov.matches) { m in
                         NavigationLink(value: AppNavDest.match(m.matchId)) {
                             HeroFormTile(m: m, theme: theme)
@@ -465,7 +465,7 @@ struct PlayerView: View {
                     }
                 }
             }
-            Spacer().frame(height: 12)
+            Spacer().frame(height: 8)
             Text("评分 \(DotaMeta.fmt1(ov.evaluation.rating)) / 5 · \(ov.evaluation.comment)")
                 .font(.system(size: 12)).foregroundColor(theme.text3)
         }
@@ -474,7 +474,7 @@ struct PlayerView: View {
     // MARK: - 子页签
 
     private func subTabCard(_ ov: PlayerOverview) -> some View {
-        ArcoCard(theme: theme, spacing: 12) {
+        ArcoCard(theme: theme, spacing: 8) {
             ArcoSegmented(
                 options: [("matches", "对局"), ("radar", "能力"), ("heroes", "英雄"), ("trend", "段位走势"), ("peers", "战友")],
                 selected: subTab,
@@ -559,7 +559,7 @@ struct PlayerView: View {
                     theme: theme
                 )
             } else {
-                VStack(spacing: 6) {
+                VStack(spacing: 4) {
                     ForEach(list) { m in
                         NavigationLink(value: AppNavDest.match(m.matchId)) {
                             MatchRow(m: m, meta: matchMetaText(m), theme: theme)
@@ -579,7 +579,7 @@ struct PlayerView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(theme.blue)
                         .frame(maxWidth: .infinity)
-                        .frame(minHeight: 44)
+                        .frame(minHeight: 40)
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
@@ -631,7 +631,7 @@ struct PlayerView: View {
     }
 
     private var radarSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             ArcoSegmented(
                 options: [("20", "近20场"), ("100", "近100场"), ("all", "生涯")],
                 selected: radarRange,
@@ -696,7 +696,7 @@ struct PlayerView: View {
                             .foregroundColor(h.winRate >= 50 ? theme.textGreen : theme.textRed)
                             .frame(width: 54, alignment: .trailing)
                     }
-                    .padding(.vertical, 7)
+                    .padding(.vertical, 6)
                 }
             }
         }
@@ -721,7 +721,7 @@ struct PlayerView: View {
                             Spacer(minLength: 4)
                             ArcoTagView(text: DotaMeta.fmtPct(pr.winRate), tone: pr.winRate >= 50 ? "green" : "red", theme: theme)
                         }
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 4)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

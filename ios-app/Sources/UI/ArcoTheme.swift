@@ -73,7 +73,7 @@ struct ArcoCard<Content: View>: View {
     var spacing: CGFloat = 10
     let content: Content
 
-    init(theme: ArcoTheme, padding: CGFloat = 16, spacing: CGFloat = 10, @ViewBuilder content: () -> Content) {
+    init(theme: ArcoTheme, padding: CGFloat = 12, spacing: CGFloat = 8, @ViewBuilder content: () -> Content) {
         self.theme = theme
         self.padding = padding
         self.spacing = spacing
@@ -101,8 +101,8 @@ struct ArcoTagView: View {
         Text(text)
             .font(.system(size: 12, weight: .semibold))
             .foregroundColor(pair.1)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
             .background(pair.0)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .lineLimit(1)
@@ -152,7 +152,7 @@ struct HeroTileView: View {
                 }
             }
         }
-        .frame(width: 64, height: 36)
+        .frame(width: 56, height: 32)
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
@@ -235,7 +235,7 @@ struct StatBarView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
                 Text(label).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
                 Spacer(minLength: 2)
@@ -275,7 +275,7 @@ struct SplitWinBarView: View {
                 }
             }
         }
-        .frame(height: 8)
+        .frame(height: 6)
     }
 }
 
@@ -336,7 +336,7 @@ struct RadarChartView: View {
                 ctx.draw(val, at: CGPoint(x: lx, y: ly + 8))
             }
         }
-        .frame(height: 230)
+        .frame(height: 212)
     }
 }
 
@@ -373,8 +373,8 @@ struct AiAnalysisCardView: View {
                         .disabled(loading)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(loading ? theme.text3 : theme.blue)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
                         .background(loading ? theme.fill2 : theme.blueBg)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
@@ -506,8 +506,8 @@ struct ErrorStateView: View {
                 .cornerRadius(10)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
-        .padding(.horizontal, 24)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 20)
     }
 }
 
@@ -591,7 +591,7 @@ struct RankTrendChartView: View {
             let lastX = min(max(x(last), padL + 30), w - padR - 30)
             ctx.draw(lastValue, at: CGPoint(x: lastX, y: y(values[last]) - 10))
         }
-        .frame(height: 200)
+        .frame(height: 184)
     }
 }
 
@@ -604,7 +604,7 @@ struct HeroPickerSheet: View {
     let onSelect: (Int?) -> Void
     let onClose: () -> Void
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 4)
 
     var body: some View {
         NavigationStack {
@@ -615,7 +615,7 @@ struct HeroPickerSheet: View {
                         cell(id: h.id, name: h.name, short: h.short, colorHex: h.colorHex, iconUrl: DotaMeta.heroIconUrl(h.id))
                     }
                 }
-                .padding(16)
+                .padding(12)
             }
             .background(theme.canvas)
             .navigationTitle("按英雄筛选")
@@ -633,7 +633,7 @@ struct HeroPickerSheet: View {
         return Button {
             onSelect(id)
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 ZStack {
                     Color(hex: colorHex)
                     Text(short).font(.system(size: 12, weight: .bold)).foregroundColor(.white)
@@ -647,11 +647,11 @@ struct HeroPickerSheet: View {
                         }
                     }
                 }
-                .frame(height: 44)
+                .frame(height: 38)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 Text(name).font(.system(size: 12)).foregroundColor(theme.text2).lineLimit(1)
             }
-            .padding(6)
+            .padding(4)
             .frame(maxWidth: .infinity)
             .background(active ? theme.blueBg : theme.card)
             .clipShape(RoundedRectangle(cornerRadius: 10))
