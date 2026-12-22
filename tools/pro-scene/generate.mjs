@@ -82,9 +82,9 @@ internal object ProSceneSnapshot {
 const iosFile = path.resolve(here, '../../ios-app/Sources/Domain/ProSceneSnapshot.swift');
 fs.writeFileSync(iosFile, `// 职业选手榜的内置快照（发版时生成）：App 第一次打开、还没同步完，或断网时先显示这份。
 // 由 tools/pro-scene/generate.mjs 生成，请勿手工修改。
-let proSceneSnapshotJSON = #"""
-${compact}
-"""#
+let proSceneSnapshotJSON = """
+${compact.replace(/\\/g, "\\\\")}
+"""
 `);
 
 const kb = Math.round(Buffer.byteLength(body) / 1024);

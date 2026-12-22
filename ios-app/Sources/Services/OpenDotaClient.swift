@@ -145,6 +145,8 @@ actor OpenDotaClient {
 
     private var cache: [String: CacheEntry] = [:]
     private let session: URLSession
+    // /proPlayers 约 5 MB，慢网络下 20 秒读不完：只有这一个接口用超时更长的会话
+    private let slowSession: URLSession
     // 接口响应落盘：杀进程后再次打开页面直接读缓存，不用重新等网络
     private let disk: DiskCache
 
@@ -153,6 +155,10 @@ actor OpenDotaClient {
         cfg.timeoutIntervalForRequest = 15
         cfg.timeoutIntervalForResource = 20
         self.session = URLSession(configuration: cfg)
+        let slowCfg = URLSessionConfiguration.default
+        slowCfg.timeoutIntervalForRequest = 60
+        slowCfg.timeoutIntervalForResource = 120
+        self.slowSession = URLSession(configuration: slowCfg)
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         self.disk = DiskCache(
@@ -184,13 +190,13 @@ actor OpenDotaClient {
     }
 
     /// 真正发网络请求并写入缓存
-    private func loadAndStore(url: URL, key: String, ttl: TimeInterval) async throws -> Data {
+    private func loadAndStore(url: URL, key: String, ttl: TimeInterval, storeIt: Bool = true) async throws -> Data {
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("D2Pulse-iOS/1.0", forHTTPHeaderField: "User-Agent")
 
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await (url.path.contains("/proPlayers") ? slowSession : session).data(for: req)
         if let http = resp as? HTTPURLResponse {
             if http.statusCode == 429 {
                 throw NSError(domain: "D2Pulse", code: 429, userInfo: [NSLocalizedDescriptionKey: "OpenDota 请求频率受限，请稍后再试"])
@@ -204,7 +210,9 @@ actor OpenDotaClient {
                 throw NSError(domain: "D2Pulse", code: 404, userInfo: [NSLocalizedDescriptionKey: "未找到该场对局记录"])
             }
         }
-        store(url: url, key: key, data: data, ttl: ttl)
+        if storeIt {
+            store(url: url, key: key, data: data, ttl: ttl)
+        }
         return data
     }
 
@@ -212,7 +220,7 @@ actor OpenDotaClient {
      读接口：新鲜缓存 → 过期缓存（允许时）→ 网络；网络失败再退回过期缓存。
      force=true 时跳过缓存直接请求（例如下拉刷新）。
      */
-    private func fetchJSON(base: String, apiKey: String, path: String, query: [String: String] = [:], ttl: TimeInterval = 240, scope: LoadScope? = nil, force: Bool = false) async throws -> Any {
+    private func fetchJSON(base: String, apiKey: String, path: String, query: [String: String] = [:], ttl: TimeInterval = 240, scope: LoadScope? = nil, force: Bool = false, noCache: Bool = false) async throws -> Any {
         let url = try buildUrl(base: base, apiKey: apiKey, path: path, query: query)
         let key = url.absoluteString
         let now = Date()
@@ -235,7 +243,7 @@ actor OpenDotaClient {
             }
         }
         do {
-            let data = try await loadAndStore(url: url, key: key, ttl: ttl)
+            let data = try await loadAndStore(url: url, key: key, ttl: ttl, storeIt: !noCache)
             scope?.record(key, digest: data.hashValue)
             return try JSONSerialization.jsonObject(with: data)
         } catch {
@@ -296,6 +304,132 @@ actor OpenDotaClient {
             }
         }
     }
+
+    // MARK: - 职业选手榜
+
+    private var proSceneValue: ProScene? = nil
+    private var proSyncStarted = false
+    private var proSyncWaiters: [(ProScene) -> Void] = []
+
+    /**
+     * 职业选手榜：最近还在打职业比赛的强队 + 现役阵容（约 100 人）。
+     * 先返回上次同步的结果或内置快照，同时在后台向 OpenDota 同步（几十个请求，逐个发），同步完成后通过 onSynced 交给页面。
+     * 之后各接口走本地缓存（队伍榜 1 天、阵容 7 天），过期才会再同步。
+     */
+    func loadProScene(base: String, apiKey: String, onSynced: ((ProScene) -> Void)? = nil) async -> ProScene {
+        if let scene = proSceneValue { return scene }
+        if let onSynced = onSynced { proSyncWaiters.append(onSynced) }
+        if !proSyncStarted {
+            proSyncStarted = true
+            Task {
+                let scene = await self.syncProScene(base: base, apiKey: apiKey)
+                self.finishProSync(scene)
+            }
+        }
+        return ProScene.snapshot
+    }
+
+    private func finishProSync(_ scene: ProScene?) {
+        if let scene = scene { proSceneValue = scene }
+        proSyncStarted = false
+        let waiters = proSyncWaiters
+        proSyncWaiters.removeAll()
+        guard let scene = scene, !waiters.isEmpty else { return }
+        Task { @MainActor in waiters.forEach { $0(scene) } }
+    }
+
+    /// 请求一个一个发并留出间隔，避开 OpenDota 每分钟 60 次的限制（命中本地缓存的不算）
+    private func pacedJSON(base: String, apiKey: String, path: String, query: [String: String] = [:], ttl: TimeInterval) async throws -> Any {
+        let url = try buildUrl(base: base, apiKey: apiKey, path: path, query: query)
+        let key = url.absoluteString
+        if let hit = cache[key], Date() < hit.expiresAt {
+            return try JSONSerialization.jsonObject(with: hit.data)
+        }
+        if let hit = disk.get(key), Date() < hit.freshUntil {
+            return try JSONSerialization.jsonObject(with: hit.data)
+        }
+        let result = try await fetchJSON(base: base, apiKey: apiKey, path: path, query: query, ttl: ttl)
+        try await Task.sleep(nanoseconds: 1_100_000_000)
+        return result
+    }
+
+    private func syncProScene(base: String, apiKey: String) async -> ProScene? {
+        let nowSec = Int64(Date().timeIntervalSince1970)
+        var rosters: [Int64: [ProRosterMember]] = [:]
+        var unreachable: Set<Int64> = []
+
+        // /teams 每页 1000 支、按评分从高到低。平时第一页就够；休赛期阵容完整的活跃队少，凑不够人时再翻一页
+        var pages: [[ProTeamRow]] = []
+        var picked: [(team: ProTeamRow, members: [ProRosterMember])] = []
+        var total = 0
+        while pages.count < ProSceneBuilder.maxPages {
+            // 页码放在 query 里（不能拼在 path 上：填了 API Key 时 buildUrl 会重写 query，把页码丢掉）
+            let query = pages.isEmpty ? [:] : ["page": String(pages.count + 1)]
+            let page: Any
+            do {
+                page = try await pacedJSON(base: base, apiKey: apiKey, path: "/teams", query: query, ttl: 86_400)
+            } catch {
+                break
+            }
+            let rows = ProSceneBuilder.parseTeamsPage(page, nowSec: nowSec)
+            if rows.isEmpty { break }
+            pages.append(rows)
+            // 阵容取过一次就记住了，翻页后重算不会再发请求。
+            // 现役阵容一般是 5 人；不到 4 人的多半已经散了。每一页先只要 4 人以上的，凑不够再放宽到 3 人
+            picked = []
+            var chosen: Set<Int64> = []
+            total = 0
+            for minMembers in [4, 3] {
+                for team in pages.joined() {
+                    if picked.count >= ProSceneBuilder.maxTeams || total >= ProSceneBuilder.targetPlayers { break }
+                    if chosen.contains(team.teamId) { continue }
+                    if !rosters.keys.contains(team.teamId) && !unreachable.contains(team.teamId) {
+                        var roster: [ProRosterMember]? = nil
+                        do {
+                            let raw = try await pacedJSON(base: base, apiKey: apiKey, path: "/teams/\(team.teamId)/players", ttl: 7 * 86_400)
+                            roster = ProSceneBuilder.parseRoster(raw)
+                        } catch {}
+                        if let roster = roster { rosters[team.teamId] = roster } else { unreachable.insert(team.teamId) }
+                    }
+                    guard let members = rosters[team.teamId], members.count >= minMembers else { continue }
+                    chosen.insert(team.teamId)
+                    picked.append((team: team, members: members))
+                    total += members.count
+                }
+                if total >= ProSceneBuilder.targetPlayers { break }
+            }
+            if total >= ProSceneBuilder.targetPlayers { break }
+        }
+        if picked.isEmpty { return nil }
+        let avatars = await loadProAvatars(base: base, apiKey: apiKey)
+        return ProSceneBuilder.compose(picked: picked, avatars: avatars, nowSec: nowSec)
+    }
+
+    /// /proPlayers 只用来补头像（它的分队和位置字段 OpenDota 已不再维护）。只缓存抽出来的头像表，不缓存那 5 MB 原文
+    private func loadProAvatars(base: String, apiKey: String) async -> [String: String] {
+        let key = "d2pulse://pro-avatars"
+        let ttl = 7.0 * 86_400
+        if let hit = cache[key], Date() < hit.expiresAt {
+            return ProSceneBuilder.avatarsFromJSON(hit.data)
+        }
+        if let hit = disk.get(key), Date() < hit.freshUntil {
+            let avatars = ProSceneBuilder.avatarsFromJSON(hit.data)
+            cache[key] = CacheEntry(data: hit.data, expiresAt: hit.freshUntil)
+            return avatars
+        }
+        do {
+            let pros = try await fetchJSON(base: base, apiKey: apiKey, path: "/proPlayers", ttl: 0, noCache: true)
+            let avatars = ProSceneBuilder.parseAvatars(pros)
+            if !avatars.isEmpty, let data = ProSceneBuilder.avatarsJSON(avatars) {
+                cache[key] = CacheEntry(data: data, expiresAt: Date().addingTimeInterval(ttl))
+                disk.put(key, data: data, freshFor: ttl)
+                return avatars
+            }
+        } catch {}
+        // 没取到：有过期的头像表也先用着，只是新选手暂时没有头像
+        return ProSceneBuilder.avatarsFromJSON(disk.get(key)?.data)
+    }
+
 
     func refreshPlayer(base: String, apiKey: String, accountId: String) async {
         if let url = try? buildUrl(base: base, apiKey: apiKey, path: "/players/\(accountId)/refresh") {
@@ -483,7 +617,9 @@ actor OpenDotaClient {
                 displayMmr: mmr.mmr,
                 weekWin: intVal(wl?["win"]) ?? 0,
                 weekLose: intVal(wl?["lose"]) ?? 0,
-                recentOutcomes: outcomes
+                recentOutcomes: outcomes,
+                avatarUrl: (profileObj?["avatarfull"] as? String) ?? "",
+                recentMatches: matches.prefix(8).compactMap { parseMatchSummary($0) }
             ))
         }
         return result
@@ -614,7 +750,10 @@ actor OpenDotaClient {
             winRate: modeWr,
             evaluation: eval,
             matches: matches,
-            peerWithMe: peerWithMe
+            peerWithMe: peerWithMe,
+            avatarUrl: (profileObj?["avatarfull"] as? String) ?? "",
+            rankTier: rankTier,
+            leaderboardRank: leaderboardRank
         )
     }
 

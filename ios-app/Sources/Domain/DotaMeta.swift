@@ -24,14 +24,6 @@ struct RankReference: Identifiable {
 enum DotaMeta {
     static let steam64Base: UInt64 = 76561197960265728
 
-    static let proSamples: [ProSample] = [
-        ProSample(id: "898754153", name: "Ame", desc: "一号位"),
-        ProSample(id: "321580662", name: "Yatoro", desc: "TI冠军"),
-        ProSample(id: "106863163", name: "Somnus", desc: "中单名宿"),
-        ProSample(id: "94054712", name: "Topson", desc: "绝活中单"),
-        ProSample(id: "105248644", name: "Miracle-", desc: "传奇核心")
-    ]
-
     static let rankTable: [RankReference] = [
         RankReference(name: "先锋 Herald", mmr: "0 ~ 770", tag: "gray"),
         RankReference(name: "卫士 Guardian", mmr: "770 ~ 1540", tag: "green"),

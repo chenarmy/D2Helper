@@ -6,6 +6,7 @@ enum AppNavDest: Hashable {
     case social(String) // "FRIEND" | "FOLLOW" | "PEERS"
     case blacklist
     case aiSettings
+    case pros
 }
 
 @main
@@ -38,7 +39,7 @@ struct D2PulseApp: App {
                     }
                     .tag(2)
             }
-            .tint(store.data.settings.darkMode ? Color(hex: 0x3C7EFF) : Color(hex: 0x165DFF))
+            .tint(ArcoTheme(dark: store.data.settings.darkMode).blue)
             .preferredColorScheme(store.data.settings.darkMode ? .dark : .light)
             .environmentObject(store)
             .task {

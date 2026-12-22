@@ -146,6 +146,9 @@ struct BoundAccountCard: Identifiable {
     let weekWin: Int
     let weekLose: Int
     let recentOutcomes: [Bool]
+    // 头像和最近 8 场天梯对局：首页的本周战绩卡直接摆出来，不用点进档案
+    var avatarUrl: String = ""
+    var recentMatches: [MatchSummary] = []
 }
 
 struct EnrichedRelation: Identifiable {
@@ -219,6 +222,139 @@ struct PlayerOverview {
     let evaluation: RecentEvaluation
     let matches: [MatchSummary]
     let peerWithMe: PeerWithMe?
+    // 头像和段位阶数（rankTier = 阶数 × 10 + 星数）：资料卡显示段位徽章
+    var avatarUrl: String = ""
+    var rankTier: Int? = nil
+    var leaderboardRank: Int? = nil
+}
+
+/// 职业选手榜里的一名选手
+struct ProPlayer: Codable, Identifiable, Equatable {
+    var id: String { accountId }
+    let accountId: String
+    let name: String
+    var avatarUrl: String = ""
+    var games: Int = 0
+    var wins: Int = 0
+    var winRate: Double = 0
+
+    init(accountId: String, name: String, avatarUrl: String = "", games: Int = 0, wins: Int = 0, winRate: Double = 0) {
+        self.accountId = accountId
+        self.name = name
+        self.avatarUrl = avatarUrl
+        self.games = games
+        self.wins = wins
+        self.winRate = winRate
+    }
+
+    // 服务端 / 内置快照可能少带可选字段：缺的按默认值处理
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        accountId = (try? c.decode(String.self, forKey: .accountId)) ?? ""
+        name = (try? c.decode(String.self, forKey: .name)) ?? ""
+        avatarUrl = (try? c.decode(String.self, forKey: .avatarUrl)) ?? ""
+        games = (try? c.decode(Int.self, forKey: .games)) ?? 0
+        wins = (try? c.decode(Int.self, forKey: .wins)) ?? 0
+        winRate = (try? c.decode(Double.self, forKey: .winRate)) ?? 0
+    }
+}
+
+/// 职业选手榜里的一支队伍（现役阵容）
+struct ProTeam: Codable, Identifiable, Equatable {
+    var id: String { teamId }
+    var rank: Int = 0
+    let teamId: String
+    let name: String
+    var tag: String = ""
+    var logoUrl: String = ""
+    var rating: Int = 0
+    var wins: Int = 0
+    var losses: Int = 0
+    var lastMatchTime: Int64 = 0
+    var players: [ProPlayer] = []
+    /// 不在 JSON 里：由解码的一方标注
+    var fromSnapshot: Bool = false
+
+    init(rank: Int = 0, teamId: String, name: String, tag: String = "", logoUrl: String = "", rating: Int = 0, wins: Int = 0, losses: Int = 0, lastMatchTime: Int64 = 0, players: [ProPlayer] = [], fromSnapshot: Bool = false) {
+        self.rank = rank
+        self.teamId = teamId
+        self.name = name
+        self.tag = tag
+        self.logoUrl = logoUrl
+        self.rating = rating
+        self.wins = wins
+        self.losses = losses
+        self.lastMatchTime = lastMatchTime
+        self.players = players
+        self.fromSnapshot = fromSnapshot
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        rank = (try? c.decode(Int.self, forKey: .rank)) ?? 0
+        if let idText = try? c.decode(String.self, forKey: .teamId) {
+            teamId = idText
+        } else if let idNum = try? c.decode(Int64.self, forKey: .teamId) {
+            teamId = String(idNum)
+        } else {
+            teamId = ""
+        }
+        name = (try? c.decode(String.self, forKey: .name)) ?? ""
+        tag = (try? c.decode(String.self, forKey: .tag)) ?? ""
+        logoUrl = (try? c.decode(String.self, forKey: .logoUrl)) ?? ""
+        rating = (try? c.decode(Int.self, forKey: .rating)) ?? 0
+        wins = (try? c.decode(Int.self, forKey: .wins)) ?? 0
+        losses = (try? c.decode(Int.self, forKey: .losses)) ?? 0
+        lastMatchTime = (try? c.decode(Int64.self, forKey: .lastMatchTime)) ?? 0
+        players = (try? c.decode([ProPlayer].self, forKey: .players)) ?? []
+        fromSnapshot = (try? c.decode(Bool.self, forKey: .fromSnapshot)) ?? false
+    }
+}
+
+/// 职业选手榜：最近还在打职业比赛的强队及其现役阵容（约 100 人），每天同步一次。
+/// JSON 形状和服务端的 /api/meta/pros、内置快照一致。
+struct ProScene: Codable, Equatable {
+    var generatedAt: Int64
+    var activeDays: Int
+    var teams: [ProTeam]
+    /// true = 来自内置快照（还没同步成功，或网络不可用）
+    var fromSnapshot: Bool = false
+
+    init(generatedAt: Int64, activeDays: Int, teams: [ProTeam], fromSnapshot: Bool = false) {
+        self.generatedAt = generatedAt
+        self.activeDays = activeDays
+        self.teams = teams
+        self.fromSnapshot = fromSnapshot
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        generatedAt = (try? c.decode(Int64.self, forKey: .generatedAt)) ?? 0
+        activeDays = (try? c.decode(Int.self, forKey: .activeDays)) ?? 120
+        teams = (try? c.decode([ProTeam].self, forKey: .teams)) ?? []
+        fromSnapshot = (try? c.decode(Bool.self, forKey: .fromSnapshot)) ?? false
+    }
+
+    var total: Int { teams.reduce(0) { $0 + $1.players.count } }
+
+    /// 展开成一维的选手列表（按队伍排名、队内出场数）
+    var players: [ProPlayer] { teams.flatMap(\.players) }
+
+    /// 一名选手所在的队伍名（榜单是按队伍分组的）
+    func teamName(of accountId: String) -> String {
+        teams.first { $0.players.contains { $0.accountId == accountId } }?.name ?? ""
+    }
+
+    /// 内置快照（发版时生成，见 tools/pro-scene/generate.mjs）：第一次打开、还没同步完，或断网时先显示这份
+    static let snapshot: ProScene = {
+        guard let data = proSceneSnapshotJSON.data(using: .utf8),
+              var scene = try? JSONDecoder().decode(ProScene.self, from: data) else {
+            return ProScene(generatedAt: 0, activeDays: 120, teams: [], fromSnapshot: true)
+        }
+        scene.fromSnapshot = true
+        for i in scene.teams.indices { scene.teams[i].fromSnapshot = true }
+        return scene
+    }()
 }
 
 struct RadarMetrics {
@@ -371,10 +507,4 @@ struct AppReleaseInfo: Identifiable {
     let releaseUrl: String
     let altStoreSourceUrl: String
     let hasUpdate: Bool
-}
-
-struct ProSample: Identifiable {
-    let id: String
-    let name: String
-    let desc: String
 }

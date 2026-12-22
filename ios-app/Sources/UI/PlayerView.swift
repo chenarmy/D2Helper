@@ -62,6 +62,7 @@ struct PlayerView: View {
     private var aiProfile: LlmProfile { store.data.settings.currentAiProfile }
     private var aiKey: String { "player:\(accountId):\(mode.rawValue)" }
     private var savedAnalysis: AiResultEntry? { store.data.aiResults[aiKey] }
+    private var hasAiKey: Bool { !aiProfile.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var boundAccount: BoundAccount? { store.data.boundAccounts.first { $0.accountId == accountId } }
     private var primaryId: String? { store.data.boundAccounts.first { $0.isPrimary }?.accountId ?? store.data.boundAccounts.first?.accountId }
     private var isFriend: Bool { store.data.relations.contains { $0.accountId == accountId && $0.type == "FRIEND" } }
@@ -70,23 +71,14 @@ struct PlayerView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
                 if let n = notices.overall {
                     StaleBannerView(notice: n, theme: theme, onRetry: { Task { await refreshAll() } })
                 }
 
                 if loading && overview == nil {
-                    ArcoCard(theme: theme) {
-                        HStack {
-                            Spacer()
-                            VStack(spacing: 10) {
-                                ProgressView()
-                                Text("正在从 OpenDota 拉取实时战绩...").font(.system(size: 12)).foregroundColor(theme.text3)
-                            }.padding(.vertical, 28)
-                            Spacer()
-                        }
-                    }
+                    loadingSkeleton
                 } else if let err = errorMsg, overview == nil {
                     ArcoCard(theme: theme) {
                         ErrorStateView(message: err, theme: theme) { Task { await loadOverview() } }
@@ -100,36 +92,39 @@ struct PlayerView: View {
                     } else {
                         headerCard(ov)
                         recent20Card(ov)
-                        AiAnalysisCardView(
-                            title: "AI 教练综合点评",
-                            buttonText: "深度分析",
-                            modelBadge: aiProfile.model,
-                            result: aiResult,
-                            loading: aiLoading,
-                            error: aiError,
-                            hasApiKey: !aiProfile.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                            theme: theme,
-                            onAnalyze: {
-                                aiLoading = true; aiError = nil
-                                Task {
-                                    let s = store.data.settings
-                                    let r = radar != nil ? radar : await client.loadRadar(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: accountId, mode: mode, range: "20")
-                                    let hs = !heroes.isEmpty ? heroes : ((try? await client.loadHeroes(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: accountId, mode: mode)) ?? [])
-                                    do {
-                                        let text = try await aiClient.analyzePlayer(profile: aiProfile, ov: ov, modeLabel: mode.label, radar: r, heroes: hs)
-                                        aiResult = text
-                                        store.saveAiResult(key: aiKey, text: text, model: aiProfile.model)
-                                    } catch { aiError = error.localizedDescription }
-                                    aiLoading = false
-                                }
-                            },
-                            onOpenSettings: { showAiSettings = true }
-                        )
+                        // AI 教练：没配置密钥时不显示空卡（入口在"我的"里）
+                        if hasAiKey {
+                            AiAnalysisCardView(
+                                title: "AI 教练综合点评",
+                                buttonText: "深度分析",
+                                modelBadge: aiProfile.model,
+                                result: aiResult,
+                                loading: aiLoading,
+                                error: aiError,
+                                hasApiKey: true,
+                                theme: theme,
+                                onAnalyze: {
+                                    aiLoading = true; aiError = nil
+                                    Task {
+                                        let s = store.data.settings
+                                        let r = radar != nil ? radar : await client.loadRadar(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: accountId, mode: mode, range: "20")
+                                        let hs = !heroes.isEmpty ? heroes : ((try? await client.loadHeroes(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, accountId: accountId, mode: mode)) ?? [])
+                                        do {
+                                            let text = try await aiClient.analyzePlayer(profile: aiProfile, ov: ov, modeLabel: mode.label, radar: r, heroes: hs)
+                                            aiResult = text
+                                            store.saveAiResult(key: aiKey, text: text, model: aiProfile.model)
+                                        } catch { aiError = error.localizedDescription }
+                                        aiLoading = false
+                                    }
+                                },
+                                onOpenSettings: { showAiSettings = true }
+                            )
+                        }
                         subTabCard(ov)
                     }
                 }
             }
-            .padding(12)
+            .padding(16)
         }
         .background(theme.canvas)
         .navigationTitle(boundAccount != nil ? "我的档案" : (overview?.personaName ?? "玩家档案"))
@@ -191,9 +186,34 @@ struct PlayerView: View {
         }
     }
 
+    // MARK: - 加载中 / 异常状态
+
+    private var loadingSkeleton: some View {
+        VStack(spacing: 12) {
+            ArcoCard(theme: theme, padding: 0, spacing: 0) {
+                theme.fill2.frame(height: 88)
+                VStack(alignment: .leading, spacing: 0) {
+                    SkeletonPlayerHeader(theme: theme)
+                    Spacer().frame(height: 20)
+                    HStack(spacing: 16) {
+                        Skeleton(theme: theme, radius: 32).frame(width: 64, height: 64)
+                        SkeletonLine(theme: theme, width: 120, height: 28)
+                    }
+                    Spacer().frame(height: 20)
+                    Skeleton(theme: theme, radius: 7).frame(height: 14)
+                }
+                .padding(16)
+            }
+            ArcoCard(theme: theme, spacing: 12) {
+                SkeletonLine(theme: theme, width: 96)
+                Skeleton(theme: theme, radius: 10).frame(height: 120)
+            }
+        }
+    }
+
     private func notFoundCard(_ ov: PlayerOverview) -> some View {
-        ArcoCard(theme: theme) {
-            HStack {
+        ArcoCard(theme: theme, spacing: 14) {
+            HStack(spacing: 10) {
                 AvatarBadgeView(text: "未找到", size: 44, theme: theme)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("未找到该账号").font(.system(size: 16, weight: .bold)).foregroundColor(theme.text1)
@@ -202,21 +222,22 @@ struct PlayerView: View {
                 Spacer()
             }
             Text("OpenDota 没有这个账号的资料。可能是 ID 不对（支持 32 位游戏 ID，如 898754153；或 17 位 Steam64 ID），也可能是 OpenDota 还没收录——点「尝试刷新」让它去 Steam 查一次，稍后再看。")
-                .font(.system(size: 12)).foregroundColor(theme.text2).padding(.vertical, 6)
+                .font(.system(size: 13)).foregroundColor(theme.text2).lineSpacing(3)
             HStack(spacing: 8) {
-                Button(refreshing ? "刷新中..." : "↻ 尝试刷新") { Task { await refreshAll() } }
-                    .frame(maxWidth: .infinity).padding(.vertical, 8)
-                    .background(theme.blue).foregroundColor(.white).cornerRadius(6).font(.system(size: 12, weight: .semibold))
+                Button(refreshing ? "刷新中..." : "尝试刷新") { Task { await refreshAll() } }
+                    .frame(maxWidth: .infinity).frame(minHeight: 42)
+                    .background(theme.accentFill).foregroundColor(theme.onAccent).clipShape(RoundedRectangle(cornerRadius: 10)).font(.system(size: 13, weight: .semibold))
                 Button("返回") { dismiss() }
-                    .frame(maxWidth: .infinity).padding(.vertical, 8)
-                    .background(theme.fill2).foregroundColor(theme.text1).cornerRadius(6).font(.system(size: 12, weight: .medium))
+                    .frame(maxWidth: .infinity).frame(minHeight: 42)
+                    .background(theme.fill2).foregroundColor(theme.text1).clipShape(RoundedRectangle(cornerRadius: 10)).font(.system(size: 13, weight: .medium))
             }
+            .buttonStyle(.plain)
         }
     }
 
     private func privateStateCard(_ ov: PlayerOverview) -> some View {
-        ArcoCard(theme: theme) {
-            HStack {
+        ArcoCard(theme: theme, spacing: 14) {
+            HStack(spacing: 10) {
                 AvatarBadgeView(text: ov.personaName, size: 44, theme: theme)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ov.personaName).font(.system(size: 16, weight: .bold)).foregroundColor(theme.text1)
@@ -226,176 +247,241 @@ struct PlayerView: View {
                 ArcoTagView(text: "暂无对局数据", tone: "orange", theme: theme)
             }
             Text("OpenDota 还没有这个玩家的对局记录。两种可能：对方没有在 Dota 2「设置 → 社交」里开启「公开比赛数据」；或者 OpenDota 还没去 Steam 同步过这个账号。点下方刷新会让 OpenDota 立即同步一次，通常几十秒后就有数据。")
-                .font(.system(size: 12)).foregroundColor(theme.text2).padding(.vertical, 6)
+                .font(.system(size: 13)).foregroundColor(theme.text2).lineSpacing(3)
             HStack(spacing: 8) {
-                Button(refreshing ? "刷新中..." : "↻ 尝试刷新") { Task { await refreshAll() } }
-                    .frame(maxWidth: .infinity).padding(.vertical, 8)
-                    .background(theme.blue).foregroundColor(.white).cornerRadius(6).font(.system(size: 12, weight: .semibold))
-
+                Button(refreshing ? "刷新中..." : "尝试刷新") { Task { await refreshAll() } }
+                    .frame(maxWidth: .infinity).frame(minHeight: 42)
+                    .background(theme.accentFill).foregroundColor(theme.onAccent).clipShape(RoundedRectangle(cornerRadius: 10)).font(.system(size: 13, weight: .semibold))
                 Button(isFriend ? "移出好友" : "加为好友") {
                     if isFriend { store.removeRelation(accountId: accountId, type: "FRIEND") }
                     else { relationSheetType = "FRIEND" }
                 }
-                .frame(maxWidth: .infinity).padding(.vertical, 8)
-                .background(theme.fill2).foregroundColor(theme.text1).cornerRadius(6).font(.system(size: 12, weight: .medium))
+                .frame(maxWidth: .infinity).frame(minHeight: 42)
+                .background(theme.fill2).foregroundColor(theme.text1).clipShape(RoundedRectangle(cornerRadius: 10)).font(.system(size: 13, weight: .medium))
             }
+            .buttonStyle(.plain)
         }
     }
 
+    // MARK: - 资料卡
+
     private func headerCard(_ ov: PlayerOverview) -> some View {
-        ArcoCard(theme: theme) {
-            HStack {
-                AvatarBadgeView(text: ov.personaName, size: 44, theme: theme)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(ov.personaName).font(.system(size: 16, weight: .bold)).foregroundColor(theme.text1).lineLimit(1)
-                        ArcoTagView(text: ov.rankShort, tone: ov.rankTag, theme: theme)
+        let cover = ov.matches.first?.heroIconUrl ?? ""
+        return VStack(alignment: .leading, spacing: 0) {
+            // 最近一场的英雄原图当封面
+            ZStack {
+                theme.fill2
+                if !cover.isEmpty {
+                    FillImage(url: cover, alignment: .top)
+                }
+                LinearGradient(stops: [
+                    .init(color: theme.card.opacity(0), location: 0.0),
+                    .init(color: theme.card.opacity(0), location: 0.55),
+                    .init(color: theme.card, location: 1.0)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .frame(height: 88)
+            .clipped()
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 12) {
+                    AvatarImage(url: ov.avatarUrl, name: ov.personaName, size: 56, circle: false, theme: theme)
+                        .overlay(RoundedRectangle(cornerRadius: 17).stroke(theme.card, lineWidth: 3))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(ov.personaName).font(.system(size: 20, weight: .heavy)).foregroundColor(theme.text1).lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text(ov.rankName.isEmpty ? ov.rankShort : ov.rankName)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(theme.goldText)
+                                .lineLimit(1)
+                            Button(action: {
+                                UIPasteboard.general.string = ov.accountId
+                                copiedHint = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedHint = false }
+                            }) {
+                                Text(copiedHint ? "已复制 ID: \(ov.accountId)" : "· ID \(ov.accountId)")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(theme.text3)
+                                    .lineLimit(1)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    Button(action: {
-                        UIPasteboard.general.string = ov.accountId
-                        copiedHint = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedHint = false }
-                    }) {
-                        Text(copiedHint ? "已复制 ID: \(ov.accountId)" : "ID: \(ov.accountId) · 点击复制")
-                            .font(.system(size: 11)).foregroundColor(theme.text3)
+                    Spacer(minLength: 4)
+                    // 已绑定的账号只有一个刷新按钮；别人的档案可以关注 / 加好友
+                    if boundAccount != nil {
+                        Button {
+                            Task { await refreshAll() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(theme.blue)
+                                .frame(width: 40, height: 40)
+                                .background(theme.blueBg)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(refreshing)
                     }
                 }
-                Spacer()
-                if boundAccount != nil {
-                    Button(refreshing ? "刷新中..." : "↻ 刷新") { Task { await refreshAll() } }
-                        .font(.system(size: 12, weight: .medium))
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(theme.fill2).foregroundColor(theme.text1).cornerRadius(6)
-                } else {
-                    HStack(spacing: 6) {
-                        Button("↻") { Task { await refreshAll() } }
-                            .font(.system(size: 12, weight: .semibold))
-                            .padding(.horizontal, 9).padding(.vertical, 6)
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border, lineWidth: 1))
-                            .foregroundColor(theme.text2)
-
-                        Button(isFollowed ? "已关注" : "＋关注") {
+                if boundAccount == nil {
+                    Spacer().frame(height: 12)
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await refreshAll() }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .semibold))
+                                Text(refreshing ? "刷新中..." : "刷新").font(.system(size: 13))
+                            }
+                            .foregroundColor(theme.text1)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.border, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        Button(isFollowed ? "已关注" : "关注") {
                             if isFollowed { store.removeRelation(accountId: accountId, type: "FOLLOW") }
                             else { relationSheetType = "FOLLOW" }
                         }
-                        .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 8).padding(.vertical, 6)
-                        .background(isFollowed ? theme.purpleBg : theme.fill2)
+                        .font(.system(size: 13))
                         .foregroundColor(isFollowed ? theme.purple : theme.text1)
-                        .cornerRadius(6)
-
-                        Button(isFriend ? "✓ 好友" : "＋好友") {
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(isFollowed ? theme.purpleBg : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.border, lineWidth: 1))
+                        .buttonStyle(.plain)
+                        Button(isFriend ? "好友" : "加好友") {
                             if isFriend { store.removeRelation(accountId: accountId, type: "FRIEND") }
                             else { relationSheetType = "FRIEND" }
                         }
-                        .font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 8).padding(.vertical, 6)
-                        .background(isFriend ? theme.blueBg : theme.blue)
-                        .foregroundColor(isFriend ? theme.blue : .white)
-                        .cornerRadius(6)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(isFriend ? theme.blue : theme.onAccent)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(isFriend ? theme.blueBg : theme.accentFill)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .buttonStyle(.plain)
                     }
                 }
-            }
 
-            Picker("模式", selection: $mode) {
-                ForEach(GameModeFilter.allCases) { m in
-                    Text(m.label).tag(m)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            HStack {
-                // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
-                kpiCell(title: "天梯分", value: MmrEstimator.text(ov.displayMmr), color: theme.blue)
-                kpiCell(title: "场次", value: "\(ov.totalMatches)", color: theme.text1)
-                kpiCell(title: "胜率", value: DotaMeta.fmtPct(ov.winRate), color: ov.winRate >= 50 ? theme.green : theme.red)
-                kpiCell(title: "近20 KDA", value: ov.evaluation.kdaText, color: theme.text1)
-            }
-            .padding(.vertical, 10)
-            .background(theme.fill1)
-            .cornerRadius(8)
-
-            if let peer = ov.peerWithMe {
-                HStack {
-                    Text("与我的主号同队开黑 \(peer.total) 场").font(.system(size: 12)).foregroundColor(theme.blue)
-                    Spacer()
-                    Text("\(peer.wins)胜 \(peer.losses)负 (\(DotaMeta.fmtPct(peer.winRate)))").font(.system(size: 12, weight: .bold)).foregroundColor(theme.blue)
-                }
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(theme.blueBg).cornerRadius(6)
-            }
-
-            // 已绑定的账号没有额外操作（天梯分是自动估算的，不再手动记录）
-            if boundAccount == nil {
-                HStack(spacing: 8) {
-                    Button(isBlocked ? "已在黑名单" : "加入黑名单") {
-                        if isBlocked { store.removeRelation(accountId: accountId, type: "BLACKLIST") }
-                        else { relationSheetType = "BLACKLIST" }
+                Spacer().frame(height: 16)
+                HStack(spacing: 16) {
+                    RankMedal(rankTier: ov.rankTier, leaderboardRank: ov.leaderboardRank, size: 72, theme: theme)
+                    VStack(alignment: .leading, spacing: 4) {
+                        // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
+                        Text(ov.displayMmr.map { "≈\($0)" } ?? "--")
+                            .font(.system(size: 28, weight: .heavy))
+                            .foregroundColor(theme.goldText)
+                        Text("天梯分 · 估算").font(.system(size: 12)).foregroundColor(theme.text3)
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 7)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(isBlocked ? theme.red : theme.text2)
-                    .background(isBlocked ? theme.redBg : Color.clear)
-                    .cornerRadius(6)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(isBlocked ? theme.red.opacity(0.3) : theme.border, lineWidth: 1))
-
-                    Button("绑定为我的号") {
-                        store.bindAccount(accountId: accountId, alias: "我的账号")
-                        Task { await loadOverview() }
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 7)
-                    .font(.system(size: 12, weight: .medium)).foregroundColor(theme.text2)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border, lineWidth: 1))
+                    Spacer(minLength: 0)
                 }
+
+                Spacer().frame(height: 16)
+                StatStrip(
+                    items: [("场次", "\(ov.totalMatches)"), ("胜率", DotaMeta.fmtPct(ov.winRate)), ("近 20 场 KDA", ov.evaluation.kdaText)],
+                    colors: [theme.text1, ov.winRate >= 50 ? theme.textGreen : theme.textRed, theme.text1],
+                    theme: theme
+                )
+
+                Spacer().frame(height: 16)
+                ArcoSegmented(
+                    options: GameModeFilter.allCases.map { ($0.rawValue, $0.label) },
+                    selected: mode.rawValue,
+                    theme: theme
+                ) { next in
+                    if let m = GameModeFilter(rawValue: next) { mode = m }
+                }
+
+                if let peer = ov.peerWithMe {
+                    Spacer().frame(height: 12)
+                    HStack(spacing: 6) {
+                        Text("与我的主号同队开黑 \(peer.total) 场").font(.system(size: 12)).foregroundColor(theme.blue)
+                        Spacer(minLength: 4)
+                        Text("\(peer.wins) 胜 \(peer.losses) 负（\(DotaMeta.fmtPct(peer.winRate))）")
+                            .font(.system(size: 12, weight: .bold)).foregroundColor(theme.blue).lineLimit(1)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(theme.blueBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+
+                // 已绑定的账号没有额外操作（天梯分是自动估算的，不再手动记录）
+                if boundAccount == nil {
+                    Spacer().frame(height: 12)
+                    HStack(spacing: 8) {
+                        Button(isBlocked ? "已在避坑名单" : "加入避坑名单") {
+                            if isBlocked { store.removeRelation(accountId: accountId, type: "BLACKLIST") }
+                            else { relationSheetType = "BLACKLIST" }
+                        }
+                        .frame(maxWidth: .infinity).frame(minHeight: 40)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(isBlocked ? theme.textRed : theme.text1)
+                        .background(isBlocked ? theme.redBg : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(isBlocked ? theme.red.opacity(0.3) : theme.border, lineWidth: 1))
+
+                        Button("绑定为我的号") {
+                            store.bindAccount(accountId: accountId, alias: "我的账号")
+                            Task { await loadOverview() }
+                        }
+                        .frame(maxWidth: .infinity).frame(minHeight: 40)
+                        .font(.system(size: 13, weight: .medium)).foregroundColor(theme.text1)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer().frame(height: 16)
             }
+            .padding(.horizontal, 16)
+            .offset(y: -24)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
-    private func recent20Card(_ ov: PlayerOverview) -> some View {
-        ArcoCard(theme: theme) {
-            HStack {
-                Text("近 20 场走势").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
-                ArcoTagView(text: "\(ov.evaluation.wins)胜", tone: "green", theme: theme)
-                ArcoTagView(text: "\(ov.evaluation.losses)负", tone: "red", theme: theme)
-                Spacer()
-                ArcoTagView(text: "评分 \(DotaMeta.fmt1(ov.evaluation.rating)) / 5", tone: "orange", theme: theme)
-            }
-            Text(ov.evaluation.comment).font(.system(size: 12)).foregroundColor(theme.text3)
+    // MARK: - 近 20 场
 
-            let cols = Array(repeating: GridItem(.flexible(), spacing: 5), count: 10)
-            LazyVGrid(columns: cols, spacing: 5) {
-                ForEach(ov.matches) { m in
-                    NavigationLink(value: AppNavDest.match(m.matchId)) {
-                        Text(m.mvp ? "★" : (m.win ? "W" : "L"))
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(m.win ? theme.green : theme.red)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 24)
-                            .background(m.win ? theme.greenBg : theme.redBg)
-                            .cornerRadius(5)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 5)
-                                    .stroke(m.mvp ? theme.orange : Color.clear, lineWidth: 1.5)
-                            )
+    private func recent20Card(_ ov: PlayerOverview) -> some View {
+        ArcoCard(theme: theme, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("近 20 场").font(.system(size: 16, weight: .bold)).foregroundColor(theme.text1)
+                Spacer(minLength: 8)
+                Text("\(ov.evaluation.wins) 胜").font(.system(size: 13, weight: .bold)).foregroundColor(theme.textGreen)
+                Text(" · ").font(.system(size: 13)).foregroundColor(theme.text4)
+                Text("\(ov.evaluation.losses) 负").font(.system(size: 13, weight: .bold)).foregroundColor(theme.textRed)
+                Text(" · ").font(.system(size: 13)).foregroundColor(theme.text4)
+                Text("KDA \(ov.evaluation.kdaText)").font(.system(size: 13)).foregroundColor(theme.text2).lineLimit(1)
+            }
+            if !ov.matches.isEmpty {
+                Spacer().frame(height: 12)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 10), spacing: 5) {
+                    ForEach(ov.matches) { m in
+                        NavigationLink(value: AppNavDest.match(m.matchId)) {
+                            HeroFormTile(m: m, theme: theme)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
+            Spacer().frame(height: 12)
+            Text("评分 \(DotaMeta.fmt1(ov.evaluation.rating)) / 5 · \(ov.evaluation.comment)")
+                .font(.system(size: 12)).foregroundColor(theme.text3)
         }
     }
 
     // MARK: - 子页签
 
     private func subTabCard(_ ov: PlayerOverview) -> some View {
-        ArcoCard(theme: theme) {
-            Picker("分类", selection: $subTab) {
-                Text("对局").tag("matches")
-                Text("能力").tag("radar")
-                Text("英雄").tag("heroes")
-                Text("走势").tag("trend")
-                Text("战友").tag("peers")
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: subTab) { next in
+        ArcoCard(theme: theme, spacing: 12) {
+            ArcoSegmented(
+                options: [("matches", "对局"), ("radar", "能力"), ("heroes", "英雄"), ("trend", "段位走势"), ("peers", "战友")],
+                selected: subTab,
+                theme: theme
+            ) { next in
+                guard next != subTab else { return }
+                subTab = next
                 if next == "radar" && radar == nil { Task { await loadRadar() } }
                 if next == "heroes" && heroes.isEmpty { Task { await loadHeroes() } }
                 if next == "trend" && trend == nil { Task { await loadTrend() } }
@@ -426,96 +512,80 @@ struct PlayerView: View {
 
     private var canLoadMore: Bool { hasMore && (filters.active || baseMatches.count >= 20) }
 
-    private func filterChip(_ label: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label)
-                .font(.system(size: 12, weight: active ? .semibold : .regular))
-                .foregroundColor(active ? theme.blue : theme.text2)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(active ? theme.blueBg : theme.fill2)
-                .cornerRadius(999)
-                .overlay(RoundedRectangle(cornerRadius: 999).stroke(active ? theme.blue : theme.border, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
+    private func matchMetaText(_ m: MatchSummary) -> String {
+        // "xx前"按当前时间现算，数据来自缓存时也不会显示过期的文字
+        let rankPart = (m.avgRankShort.isEmpty || m.avgRankShort == "-") ? "" : " · \(m.avgRankShort)"
+        return "\(DotaMeta.whenText(m.startTime, fallback: m.ago)) · \(m.party)\(rankPart)"
     }
 
     private func matchesSection(_ ov: PlayerOverview) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            // 筛选条：英雄 / 时间范围 / 开黑人数
+            // 筛选：英雄 / 时间 / 开黑人数；右边是 全部 / 胜 / 负
             HStack(spacing: 6) {
-                filterChip(
-                    filters.hero.map { "英雄：\(DotaMeta.getHero($0).name)" } ?? "按英雄筛选",
-                    active: filters.hero != nil
-                ) { showHeroPicker = true }
-                filterChip(filters.days.map { "近 \($0) 天" } ?? "时间范围", active: filters.days != nil) { showDaysDialog = true }
-                filterChip(filters.party > 0 ? "\(filters.party) 人开黑" : "开黑人数", active: filters.party > 0) { showPartyDialog = true }
-            }
-
-            HStack {
-                Text("点击对局查看 10 人详情").font(.system(size: 11)).foregroundColor(theme.text3)
-                Spacer()
-                ForEach([("all", "全部"), ("win", "胜场"), ("loss", "败场")], id: \.0) { k, l in
-                    Button(l) { resultFilter = k }
-                        .font(.system(size: 11, weight: resultFilter == k ? .bold : .regular))
-                        .foregroundColor(resultFilter == k ? theme.blue : theme.text3)
-                        .padding(.leading, 6)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        FilterChipButton(
+                            label: filters.hero.map { "英雄：\(DotaMeta.getHero($0).name)" } ?? "英雄",
+                            active: filters.hero != nil,
+                            theme: theme
+                        ) { showHeroPicker = true }
+                        FilterChipButton(label: filters.days.map { "近 \($0) 天" } ?? "时间", active: filters.days != nil, theme: theme) {
+                            showDaysDialog = true
+                        }
+                        FilterChipButton(label: filters.party > 0 ? "\(filters.party) 人开黑" : "开黑", active: filters.party > 0, theme: theme) {
+                            showPartyDialog = true
+                        }
+                    }
                 }
+                ResultSwitch(selected: resultFilter, theme: theme) { resultFilter = $0 }
             }
             if filters.active {
                 Button("清除筛选") {
                     applyFilters(MatchFilters())
                 }
-                .font(.system(size: 11)).foregroundColor(theme.blue)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(theme.blue)
+                .buttonStyle(.plain)
             }
 
             let list = visibleMatches
             if let err = listError {
-                Text(err).font(.system(size: 12)).foregroundColor(theme.red)
+                Text(err).font(.system(size: 12)).foregroundColor(theme.textRed)
             }
             if list.isEmpty && !listLoading {
-                Text(filters.active ? "该筛选条件下没有对局" : "该模式下暂无公开对局")
-                    .font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 14)
+                EmptyStateView(
+                    title: filters.active ? "该筛选条件下没有对局" : "该模式下暂无公开对局",
+                    text: filters.active ? "换一个筛选条件，或者清除筛选" : "这个模式下最近没有公开的对局",
+                    theme: theme
+                )
             } else {
-                ForEach(list) { m in
-                    NavigationLink(value: AppNavDest.match(m.matchId)) {
-                        HStack(spacing: 9) {
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(m.win ? theme.green : theme.red)
-                                .frame(width: 3, height: 32)
-                            HeroTileView(short: m.heroShort, colorHex: m.heroColorHex, iconUrl: m.heroIconUrl)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 5) {
-                                    Text(m.heroName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
-                                    ArcoTagView(text: m.win ? "胜" : "负", tone: m.win ? "green" : "red", theme: theme)
-                                }
-                                // "xx前"按当前时间现算，数据来自缓存时也不会显示过期的文字
-                                Text("\(DotaMeta.whenText(m.startTime, fallback: m.ago)) · \(m.party) · \(m.avgRankShort)")
-                                    .font(.system(size: 11)).foregroundColor(theme.text3)
-                            }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text("\(m.kills)/\(m.deaths)/\(m.assists)").font(.system(size: 13, weight: .bold)).foregroundColor(theme.text1)
-                                Text("KDA \(m.kdaText) · \(m.duration)").font(.system(size: 11)).foregroundColor(theme.text3)
-                            }
+                VStack(spacing: 6) {
+                    ForEach(list) { m in
+                        NavigationLink(value: AppNavDest.match(m.matchId)) {
+                            MatchRow(m: m, meta: matchMetaText(m), theme: theme)
                         }
-                        .padding(.vertical, 6)
+                        .buttonStyle(.plain)
                     }
-                    Divider()
                 }
             }
 
             if listLoading {
-                HStack { Spacer(); ProgressView().scaleEffect(0.8); Spacer() }.padding(.vertical, 10)
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
             } else if canLoadMore && !list.isEmpty {
-                Button("加载更多对局") { Task { await loadMatchList(reset: false) } }
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(theme.blue)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
+                Button {
+                    Task { await loadMatchList(reset: false) }
+                } label: {
+                    Text("加载更多对局")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.blue)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 44)
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
             } else if !hasMore && baseMatches.count + extraMatches.count > 20 {
-                Text("已经到底了").font(.system(size: 11)).foregroundColor(theme.text3)
-                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                Text("已经到底了").font(.system(size: 12)).foregroundColor(theme.text3)
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
             }
         }
     }
@@ -527,8 +597,11 @@ struct PlayerView: View {
                 let last = pts[pts.count - 1]
                 let best = pts.max { ($0.mmr ?? $0.estimatedMmr) < ($1.mmr ?? $1.estimatedMmr) } ?? last
                 // 当前段位和天梯分以资料为准（和页面顶部一致），走势的最后一个点只是当天的估算
-                let currentRank = overview?.rankShort ?? last.rankShort
-                let currentMmr = MmrEstimator.text(overview?.displayMmr)
+                let currentRank: String = {
+                    if let r = overview?.rankShort, !r.isEmpty { return r }
+                    return last.rankShort
+                }()
+                let currentMmr = overview?.displayMmr.map { "≈\($0)" } ?? "--"
                 HStack {
                     Text(t.source == RankTrend.sourceHistory ? "段位升降记录" : "按对局平均段位估算")
                         .font(.system(size: 12)).foregroundColor(theme.text2)
@@ -536,57 +609,57 @@ struct PlayerView: View {
                     ArcoTagView(text: t.source == RankTrend.sourceHistory ? "\(t.changes) 次变化" : "\(pts.count) 个记录点", tone: "gray", theme: theme)
                 }
                 RankTrendChartView(points: pts, theme: theme)
-                HStack {
+                HStack(spacing: 0) {
                     kpiCell(title: "当前段位", value: currentRank, color: theme.blue)
                     kpiCell(title: "天梯分", value: currentMmr, color: theme.text1)
                     kpiCell(title: "期间最高", value: best.rankShort, color: theme.green)
                 }
                 .padding(.vertical, 10)
                 .background(theme.fill1)
-                .cornerRadius(8)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
                 Text("走势按段位估算，不是天梯分数。" + (t.source == RankTrend.sourceMatches
                     ? "每个点是当天天梯对局的平均段位（匹配按分数排队，平均段位接近当时的段位）。"
                     : (pts.count > t.changes ? "每次升星 / 掉星记一个点；之后段位没变，所以是平线。" : "每次升星 / 掉星记一个点。")))
-                    .font(.system(size: 11)).foregroundColor(theme.text3)
+                    .font(.system(size: 12)).foregroundColor(theme.text3).lineSpacing(2)
             } else if trendLoading {
-                HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 28)
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 28)
             } else {
                 Text("暂无可用的段位走势数据。OpenDota 只为部分玩家保留段位历史，近期也没有足够的天梯对局用来估算。")
-                    .font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 14)
+                    .font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 14).lineSpacing(3)
             }
         }
     }
 
     private var radarSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Picker("周期", selection: $radarRange) {
-                Text("近20场").tag("20")
-                Text("近100场").tag("100")
-                Text("生涯").tag("all")
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: radarRange) { _ in
+        VStack(alignment: .leading, spacing: 10) {
+            ArcoSegmented(
+                options: [("20", "近20场"), ("100", "近100场"), ("all", "生涯")],
+                selected: radarRange,
+                theme: theme
+            ) { next in
+                guard next != radarRange else { return }
+                radarRange = next
                 radar = nil
                 Task { await loadRadar() }
             }
             if let rd = radar {
                 RadarChartView(radar: rd, theme: theme)
                 VStack(spacing: 6) {
-                    HStack {
+                    HStack(spacing: 0) {
                         kpiCell(title: "场均GPM", value: "\(rd.metrics.avgGpm)", color: theme.orange)
                         kpiCell(title: "场均XPM", value: "\(rd.metrics.avgXpm)", color: theme.blue)
                         kpiCell(title: "场均KDA", value: DotaMeta.fmt1(rd.metrics.avgKda), color: theme.text1)
                     }
-                    .padding(.vertical, 8).background(theme.fill1).cornerRadius(8)
-                    HStack {
+                    .padding(.vertical, 8).background(theme.fill1).clipShape(RoundedRectangle(cornerRadius: 8))
+                    HStack(spacing: 0) {
                         kpiCell(title: "场均输出", value: "\(DotaMeta.fmt1(Double(rd.metrics.avgHeroDmg) / 1000.0))k", color: theme.red)
                         kpiCell(title: "场均推塔", value: "\(DotaMeta.fmt1(Double(rd.metrics.avgTowerDmg) / 1000.0))k", color: theme.green)
                         kpiCell(title: "场均阵亡", value: DotaMeta.fmt1(rd.metrics.avgDeaths), color: theme.text2)
                     }
-                    .padding(.vertical, 8).background(theme.fill1).cornerRadius(8)
+                    .padding(.vertical, 8).background(theme.fill1).clipShape(RoundedRectangle(cornerRadius: 8))
                 }
             } else {
-                HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 28)
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 28)
             }
         }
     }
@@ -594,7 +667,9 @@ struct PlayerView: View {
     private var heroesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             if subLoading {
-                HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 24)
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
+            } else if heroes.isEmpty {
+                Text("暂无英雄统计").font(.system(size: 12)).foregroundColor(theme.text3)
             } else {
                 let maxG = max(1, heroes.map(\.games).max() ?? 1)
                 ForEach(heroes) { h in
@@ -602,19 +677,26 @@ struct PlayerView: View {
                         HeroTileView(short: h.short, colorHex: h.colorHex, iconUrl: h.heroIconUrl)
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text(h.name).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
-                                Spacer()
-                                Text("\(h.wins)胜 / \(h.games)场").font(.system(size: 11)).foregroundColor(theme.text3)
+                                Text(h.name).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text("\(h.wins)胜/\(h.games)场").font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
                             }
-                            ProgressView(value: Double(h.games), total: Double(maxG))
-                                .tint(h.winRate >= 52 ? theme.green : theme.blue)
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(theme.fill2)
+                                    Capsule()
+                                        .fill(h.winRate >= 52 ? theme.green : theme.blue)
+                                        .frame(width: max(4, geo.size.width * CGFloat(h.games) / CGFloat(maxG)))
+                                }
+                            }
+                            .frame(height: 5)
                         }
                         Text(DotaMeta.fmtPct(h.winRate))
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(h.winRate >= 50 ? theme.green : theme.red)
-                            .frame(width: 52, alignment: .trailing)
+                            .foregroundColor(h.winRate >= 50 ? theme.textGreen : theme.textRed)
+                            .frame(width: 54, alignment: .trailing)
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 7)
                 }
             }
         }
@@ -623,33 +705,35 @@ struct PlayerView: View {
     private var peersSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             if subLoading {
-                HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 24)
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
             } else if peers.isEmpty {
                 Text("暂无公开开黑战友记录").font(.system(size: 12)).foregroundColor(theme.text3)
             } else {
                 ForEach(peers) { pr in
                     NavigationLink(value: AppNavDest.player(pr.accountId)) {
-                        HStack {
+                        HStack(spacing: 10) {
                             AvatarBadgeView(text: pr.personaName, size: 34, circle: true, theme: theme)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(pr.personaName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
                                 let ag = pr.againstGames > 0 ? " · 对手 \(pr.againstGames)局(\(DotaMeta.fmtPct(pr.againstWinRate)))" : ""
-                                Text("同队 \(pr.withGames)局 (\(DotaMeta.fmtPct(pr.winRate)))\(ag)").font(.system(size: 11)).foregroundColor(theme.text3)
+                                Text("同队 \(pr.withGames)局 (\(DotaMeta.fmtPct(pr.winRate)))\(ag)").font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
                             }
-                            Spacer()
+                            Spacer(minLength: 4)
                             ArcoTagView(text: DotaMeta.fmtPct(pr.winRate), tone: pr.winRate >= 50 ? "green" : "red", theme: theme)
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
     }
 
     private func kpiCell(title: String, value: String, color: Color) -> some View {
-        VStack(spacing: 3) {
-            Text(title).font(.system(size: 11)).foregroundColor(theme.text3)
-            Text(value).font(.system(size: 15, weight: .bold)).foregroundColor(color)
+        VStack(spacing: 2) {
+            Text(title).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
+            Text(value).font(.system(size: 15, weight: .bold)).foregroundColor(color).lineLimit(1)
         }
         .frame(maxWidth: .infinity)
     }
@@ -840,4 +924,3 @@ struct PlayerView: View {
         refreshing = false
     }
 }
-

@@ -10,33 +10,56 @@ extension Color {
     }
 }
 
+/**
+ 配色规则和网页 / 小程序 / Android 一致：颜色只表达含义——金色 = 段位与天梯分（也是可点的主色），
+ 绿 / 红 = 胜 / 负（天辉 / 夜魇），紫 = AI 与特殊标记，其余都是暖灰。
+ `blue` / `blueBg` 是历史上沿用的字段名，现在存的是主色（金色）。
+ */
 struct ArcoTheme {
     let dark: Bool
-    var blue: Color { dark ? Color(hex: 0x3C7EFF) : Color(hex: 0x165DFF) }
-    var blueBg: Color { dark ? Color(hex: 0x3C7EFF, opacity: 0.18) : Color(hex: 0xE8F3FF) }
-    var green: Color { dark ? Color(hex: 0x23C343) : Color(hex: 0x00B42A) }
-    var greenBg: Color { dark ? Color(hex: 0x23C343, opacity: 0.18) : Color(hex: 0xE8FFEA) }
-    var red: Color { dark ? Color(hex: 0xF76560) : Color(hex: 0xF53F3F) }
-    var redBg: Color { dark ? Color(hex: 0xF76560, opacity: 0.18) : Color(hex: 0xFFECE8) }
-    var orange: Color { dark ? Color(hex: 0xFF9A2E) : Color(hex: 0xFF7D00) }
-    var orangeBg: Color { dark ? Color(hex: 0xFF9A2E, opacity: 0.18) : Color(hex: 0xFFF7E8) }
-    var purple: Color { dark ? Color(hex: 0xA871E3) : Color(hex: 0x722ED1) }
-    var purpleBg: Color { dark ? Color(hex: 0xA871E3, opacity: 0.18) : Color(hex: 0xF5E8FF) }
+    // 主色（金）：文字链接、选中态
+    var blue: Color { dark ? Color(hex: 0xE3B85C) : Color(hex: 0xA87F1F) }
+    var blueBg: Color { dark ? Color(hex: 0xE3B85C, opacity: 0.16) : Color(hex: 0xD9B65A, opacity: 0.22) }
+    var green: Color { dark ? Color(hex: 0x6FBF4A) : Color(hex: 0x2E9E4F) }
+    var greenBg: Color { dark ? Color(hex: 0x6FBF4A, opacity: 0.16) : Color(hex: 0xE6F4E9) }
+    var red: Color { dark ? Color(hex: 0xE0523F) : Color(hex: 0xD4453A) }
+    var redBg: Color { dark ? Color(hex: 0xE0523F, opacity: 0.16) : Color(hex: 0xFBE9E7) }
+    var orange: Color { dark ? Color(hex: 0xF0A93A) : Color(hex: 0xC9780A) }
+    var orangeBg: Color { dark ? Color(hex: 0xF0A93A, opacity: 0.16) : Color(hex: 0xFBEFD9) }
+    var purple: Color { dark ? Color(hex: 0xB9A0EE) : Color(hex: 0x7A4DD6) }
+    var purpleBg: Color { dark ? Color(hex: 0xB9A0EE, opacity: 0.16) : Color(hex: 0xF1EBFC) }
 
-    var canvas: Color { dark ? Color(hex: 0x17171A) : Color(hex: 0xF2F3F5) }
-    var card: Color { dark ? Color(hex: 0x232324) : Color(hex: 0xFFFFFF) }
-    var fill1: Color { dark ? Color(hex: 0x2A2A2C) : Color(hex: 0xF7F8FA) }
-    var fill2: Color { dark ? Color(hex: 0x313134) : Color(hex: 0xF2F3F5) }
-    var border: Color { dark ? Color(hex: 0x333336) : Color(hex: 0xE5E6EB) }
-    var text1: Color { dark ? Color.white.opacity(0.92) : Color(hex: 0x1D2129) }
-    var text2: Color { dark ? Color.white.opacity(0.70) : Color(hex: 0x4E5969) }
-    var text3: Color { dark ? Color.white.opacity(0.48) : Color(hex: 0x86909C) }
+    var canvas: Color { dark ? Color(hex: 0x120F0E) : Color(hex: 0xF6F4F1) }
+    var card: Color { dark ? Color(hex: 0x1C1816) : Color(hex: 0xFFFFFF) }
+    var fill1: Color { dark ? Color(hex: 0x221E1B) : Color(hex: 0xF6F4F1) }
+    var fill2: Color { dark ? Color(hex: 0x2A2521) : Color(hex: 0xEFECE7) }
+    var fill3: Color { dark ? Color(hex: 0x38312B) : Color(hex: 0xE2DDD6) }
+    var border: Color { dark ? Color(hex: 0x332C27) : Color(hex: 0xE9E5DF) }
+    var borderStrong: Color { dark ? Color(hex: 0x4A4038) : Color(hex: 0xD3CDC4) }
+    var text1: Color { dark ? Color(hex: 0xF4EEE6) : Color(hex: 0x1A1715) }
+    var text2: Color { dark ? Color(hex: 0xBFB3A6) : Color(hex: 0x57504A) }
+    var text3: Color { dark ? Color(hex: 0x8C8177) : Color(hex: 0x8A8178) }
+    var text4: Color { dark ? Color(hex: 0xFFF0D7, opacity: 0x38 / 255.0) : Color(hex: 0xCFC8BF) }
 
+    // 金色底（按钮、选中项）和它上面的深色字
+    var accentFill: Color { dark ? Color(hex: 0xE3B85C) : Color(hex: 0xD9B65A) }
+    var onAccent: Color { Color(hex: 0x1C1508) }
+    // 文字用的胜 / 负 / 段位色（对比度 ≥ 4.5:1）
+    var textGreen: Color { dark ? Color(hex: 0x8FD46A) : Color(hex: 0x1F7A3C) }
+    var textRed: Color { dark ? Color(hex: 0xFF8A77) : Color(hex: 0xB23328) }
+    var textOrange: Color { dark ? Color(hex: 0xFFBD63) : Color(hex: 0x95570A) }
+    var goldText: Color { dark ? Color(hex: 0xF0D08A) : Color(hex: 0x8A6A16) }
+    var gold: Color { dark ? Color(hex: 0xE3B85C) : Color(hex: 0xD9B65A) }
+    // 对局行的胜负底色
+    var rowWin: Color { dark ? Color(hex: 0x6FBF4A, opacity: 0x1A / 255.0) : Color(hex: 0x2E9E4F, opacity: 0x1A / 255.0) }
+    var rowLoss: Color { dark ? Color(hex: 0xE0523F, opacity: 0x1C / 255.0) : Color(hex: 0xD4453A, opacity: 0x17 / 255.0) }
+
+    /// 标签配色：底色淡、文字用能达到对比度的"文字色"
     func tagColors(_ tone: String) -> (Color, Color) {
         switch tone {
-        case "green": return (greenBg, green)
-        case "red": return (redBg, red)
-        case "orange": return (orangeBg, orange)
+        case "green": return (greenBg, textGreen)
+        case "red": return (redBg, textRed)
+        case "orange": return (orangeBg, textOrange)
         case "purple": return (purpleBg, purple)
         case "gray": return (fill2, text2)
         default: return (blueBg, blue)
@@ -46,22 +69,25 @@ struct ArcoTheme {
 
 struct ArcoCard<Content: View>: View {
     let theme: ArcoTheme
+    var padding: CGFloat = 16
+    var spacing: CGFloat = 10
     let content: Content
 
-    init(theme: ArcoTheme, @ViewBuilder content: () -> Content) {
+    init(theme: ArcoTheme, padding: CGFloat = 16, spacing: CGFloat = 10, @ViewBuilder content: () -> Content) {
         self.theme = theme
+        self.padding = padding
+        self.spacing = spacing
         self.content = content()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: spacing) {
             content
         }
-        .padding(14)
+        .padding(padding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.card)
-        .cornerRadius(10)
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.border, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 }
 
@@ -73,12 +99,12 @@ struct ArcoTagView: View {
     var body: some View {
         let pair = theme.tagColors(tone)
         Text(text)
-            .font(.system(size: 11, weight: .medium))
+            .font(.system(size: 12, weight: .semibold))
             .foregroundColor(pair.1)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
             .background(pair.0)
-            .cornerRadius(4)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
             .lineLimit(1)
     }
 }
@@ -90,15 +116,17 @@ struct AvatarBadgeView: View {
     let theme: ArcoTheme
 
     var body: some View {
-        Text(String(text.prefix(2)))
-            .font(.system(size: 13, weight: .bold))
-            .foregroundColor(.white)
+        Text(String(String(text.prefix(2)).isEmpty ? "D2" : String(text.prefix(2))))
+            .font(.system(size: min(20, max(12, size * 0.34)), weight: .bold))
+            .foregroundColor(theme.onAccent)
+            .lineLimit(1)
             .frame(width: size, height: size)
-            .background(theme.blue)
-            .clipShape(RoundedRectangle(cornerRadius: circle ? size / 2 : 8))
+            .background(theme.accentFill)
+            .clipShape(RoundedRectangle(cornerRadius: circle ? size / 2 : size * 0.3))
     }
 }
 
+/// 英雄图：64×36 的横条（对局列表、出装、BP 之外的地方都用它）
 struct HeroTileView: View {
     let short: String
     let colorHex: UInt32
@@ -108,19 +136,24 @@ struct HeroTileView: View {
         ZStack {
             Color(hex: colorHex)
             Text(short)
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundColor(.white)
+                .lineLimit(1)
             if !iconUrl.isEmpty, let url = URL(string: iconUrl) {
-                AsyncImage(url: url) { phase in
-                    if case .success(let img) = phase {
-                        img.resizable().scaledToFill()
+                GeometryReader { geo in
+                    AsyncImage(url: url) { phase in
+                        if case .success(let img) = phase {
+                            img.resizable()
+                                .scaledToFill()
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .clipped()
+                        }
                     }
                 }
             }
         }
-        .frame(width: 46, height: 28)
-        .clipped()
-        .cornerRadius(5)
+        .frame(width: 64, height: 36)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -146,7 +179,7 @@ struct ItemBuildRowView: View {
                 ItemIconView(item: items[index], theme: theme, size: iconSize, onTap: onTap)
             }
             if !backpack.isEmpty || neutral != nil {
-                Rectangle().fill(theme.border).frame(width: 1, height: iconSize - 8).padding(.horizontal, 2)
+                Rectangle().fill(theme.border).frame(width: 1, height: iconSize - 6).padding(.horizontal, 2)
                 ForEach(backpack.indices, id: \.self) { index in
                     ItemIconView(item: backpack[index], theme: theme, size: iconSize, onTap: onTap)
                 }
@@ -169,8 +202,9 @@ struct ItemIconView: View {
         ZStack {
             theme.fill2
             Text(String(item.name.prefix(2)))
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(theme.text3)
+                .lineLimit(1)
             if !item.iconUrl.isEmpty, let url = URL(string: item.iconUrl) {
                 AsyncImage(url: url) { phase in
                     if case .success(let img) = phase {
@@ -196,44 +230,24 @@ struct StatBarView: View {
     let color: Color
     let theme: ArcoTheme
 
+    private var fill: CGFloat {
+        fraction.isFinite ? min(1, max(0.03, fraction)) : 0.03
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(label).font(.system(size: 10)).foregroundColor(theme.text3)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                Text(label).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
                 Spacer(minLength: 2)
-                Text(value).font(.system(size: 10, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
+                Text(value).font(.system(size: 13, weight: .bold)).foregroundColor(theme.text1).lineLimit(1)
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(theme.fill2)
-                    Capsule().fill(color).frame(width: max(3, geo.size.width * min(1, max(0, fraction))))
+                    Capsule().fill(theme.fill3)
+                    Capsule().fill(color).frame(width: max(3, geo.size.width * fill))
                 }
             }
-            .frame(height: 4)
-        }
-    }
-}
-
-/// 同英雄玩家里的数据百分位（0~100）：四根小柱子，高于 80 的标蓝。只画图，不写数字。
-struct PercentileChartView: View {
-    let items: [(String, Int)]
-    let theme: ArcoTheme
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text("同英雄").font(.system(size: 9)).foregroundColor(theme.text3)
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                VStack(spacing: 2) {
-                    ZStack(alignment: .bottom) {
-                        RoundedRectangle(cornerRadius: 2).fill(theme.fill2).frame(width: 18, height: 24)
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(item.1 >= 80 ? theme.blue : theme.text3)
-                            .frame(width: 18, height: max(2, 24 * CGFloat(item.1) / 100))
-                    }
-                    Text(item.0).font(.system(size: 9)).foregroundColor(theme.text3)
-                }
-            }
-            Spacer(minLength: 0)
+            .frame(height: 5)
         }
     }
 }
@@ -247,23 +261,21 @@ struct SplitWinBarView: View {
         GeometryReader { geo in
             let total = win + lose
             if total == 0 {
-                RoundedRectangle(cornerRadius: 3).fill(theme.border)
+                Capsule().fill(theme.fill3)
             } else {
                 let wRatio = max(0.05, min(0.95, CGFloat(win) / CGFloat(total)))
-                HStack(spacing: 2) {
+                HStack(spacing: 3) {
                     if win > 0 {
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(theme.green)
-                            .frame(width: max(4, (geo.size.width - 2) * wRatio))
+                        Capsule().fill(theme.green)
+                            .frame(width: max(4, (geo.size.width - 3) * wRatio))
                     }
                     if lose > 0 {
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(theme.red)
+                        Capsule().fill(theme.red)
                     }
                 }
             }
         }
-        .frame(height: 6)
+        .frame(height: 8)
     }
 }
 
@@ -274,7 +286,7 @@ struct RadarChartView: View {
     var body: some View {
         Canvas { ctx, size in
             let cx = size.width / 2
-            let cy = size.height / 2 + 2
+            let cy = size.height / 2 + 4
             let radius = min(size.width, size.height) * 0.30
 
             for ring in 1...4 {
@@ -318,7 +330,7 @@ struct RadarChartView: View {
 
                 let lx = cx + (radius + 28) * CGFloat(cos(a))
                 let ly = cy + (radius + 22) * CGFloat(sin(a))
-                let lbl = Text(radar.labels[i]).font(.system(size: 11)).foregroundColor(theme.text3)
+                let lbl = Text(radar.labels[i]).font(.system(size: 12)).foregroundColor(theme.text3)
                 let val = Text(String(format: "%.1f", v)).font(.system(size: 12, weight: .bold)).foregroundColor(theme.text1)
                 ctx.draw(lbl, at: CGPoint(x: lx, y: ly - 7))
                 ctx.draw(val, at: CGPoint(x: lx, y: ly + 8))
@@ -348,23 +360,23 @@ struct AiAnalysisCardView: View {
         ArcoCard(theme: theme) {
             HStack {
                 HStack(spacing: 6) {
-                    Text("✦ \(title)").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                    Text(title).font(.system(size: 16, weight: .bold)).foregroundColor(theme.text1)
                     ArcoTagView(text: modelBadge, tone: hasApiKey ? "purple" : "gray", theme: theme)
                 }
                 Spacer()
                 if !hasApiKey {
-                    Button("去配置 Key ›", action: onOpenSettings)
-                        .font(.system(size: 12, weight: .medium))
+                    Button("去开启 ›", action: onOpenSettings)
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(theme.blue)
                 } else {
                     Button(loading ? "分析中..." : (result != nil ? rerunLabel : buttonText), action: onAnalyze)
                         .disabled(loading)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(loading ? theme.text3 : theme.blue)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
                         .background(loading ? theme.fill2 : theme.blueBg)
-                        .cornerRadius(6)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
             }
 
@@ -381,15 +393,15 @@ struct AiAnalysisCardView: View {
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(theme.fill1)
-                    .cornerRadius(8)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 HStack {
                     Spacer()
-                    Button(copied ? "已复制 ✓" : "复制") {
+                    Button(copied ? "已复制" : "复制") {
                         UIPasteboard.general.string = text
                         copied = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
                     }
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundColor(theme.blue)
                 }
             } else {
@@ -486,15 +498,15 @@ struct ErrorStateView: View {
                 .foregroundColor(theme.text2)
                 .multilineTextAlignment(.center)
             Button("重试", action: onRetry)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(theme.onAccent)
                 .padding(.horizontal, 18)
-                .padding(.vertical, 7)
-                .background(theme.blue)
-                .cornerRadius(6)
+                .padding(.vertical, 8)
+                .background(theme.accentFill)
+                .cornerRadius(10)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
+        .padding(.vertical, 40)
         .padding(.horizontal, 24)
     }
 }
@@ -537,7 +549,7 @@ struct RankTrendChartView: View {
                 line.move(to: CGPoint(x: padL, y: yy))
                 line.addLine(to: CGPoint(x: w - padR, y: yy))
                 ctx.stroke(line, with: .color(theme.border), lineWidth: 1)
-                let label = Text(String(Int(v.rounded()))).font(.system(size: 10)).foregroundColor(theme.text3)
+                let label = Text(String(Int(v.rounded()))).font(.system(size: 12)).foregroundColor(theme.text3)
                 // draw(_:in:) 没有对齐参数；用 draw(_:at:anchor:) 让刻度右对齐到坐标轴
                 ctx.draw(label, at: CGPoint(x: padL - 6, y: yy), anchor: .trailing)
             }
@@ -571,11 +583,11 @@ struct RankTrendChartView: View {
                 let year = crossYear ? String(Calendar.current.component(.year, from: date) % 100) + "/" : ""
                 return "\(year)\(comps.month ?? 0)/\(comps.day ?? 0)"
             }
-            let firstLabel = Text(dayText(points[0].time)).font(.system(size: 10)).foregroundColor(theme.text3)
+            let firstLabel = Text(dayText(points[0].time)).font(.system(size: 12)).foregroundColor(theme.text3)
             ctx.draw(firstLabel, at: CGPoint(x: padL - 30, y: h - padB + 10), anchor: .leading)
-            let lastLabel = Text(dayText(points[last].time)).font(.system(size: 10)).foregroundColor(theme.text3)
+            let lastLabel = Text(dayText(points[last].time)).font(.system(size: 12)).foregroundColor(theme.text3)
             ctx.draw(lastLabel, at: CGPoint(x: w - padR, y: h - padB + 10), anchor: .trailing)
-            let lastValue = Text(String(Int(values[last].rounded()))).font(.system(size: 11, weight: .bold)).foregroundColor(theme.blue)
+            let lastValue = Text(String(Int(values[last].rounded()))).font(.system(size: 12, weight: .bold)).foregroundColor(theme.blue)
             let lastX = min(max(x(last), padL + 30), w - padR - 30)
             ctx.draw(lastValue, at: CGPoint(x: lastX, y: y(values[last]) - 10))
         }
@@ -592,18 +604,18 @@ struct HeroPickerSheet: View {
     let onSelect: (Int?) -> Void
     let onClose: () -> Void
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 8) {
-                    cell(id: nil, name: "全部英雄", short: "全", colorHex: 0x4E5969, iconUrl: "")
+                    cell(id: nil, name: "全部英雄", short: "全", colorHex: 0x57504A, iconUrl: "")
                     ForEach(heroes, id: \.id) { h in
                         cell(id: h.id, name: h.name, short: h.short, colorHex: h.colorHex, iconUrl: DotaMeta.heroIconUrl(h.id))
                     }
                 }
-                .padding(12)
+                .padding(16)
             }
             .background(theme.canvas)
             .navigationTitle("按英雄筛选")
@@ -621,15 +633,29 @@ struct HeroPickerSheet: View {
         return Button {
             onSelect(id)
         } label: {
-            VStack(spacing: 3) {
-                HeroTileView(short: short, colorHex: colorHex, iconUrl: iconUrl)
-                Text(name).font(.system(size: 10)).foregroundColor(theme.text2).lineLimit(1)
+            VStack(spacing: 6) {
+                ZStack {
+                    Color(hex: colorHex)
+                    Text(short).font(.system(size: 12, weight: .bold)).foregroundColor(.white)
+                    if !iconUrl.isEmpty, let url = URL(string: iconUrl) {
+                        GeometryReader { geo in
+                            AsyncImage(url: url) { phase in
+                                if case .success(let img) = phase {
+                                    img.resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped()
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                Text(name).font(.system(size: 12)).foregroundColor(theme.text2).lineLimit(1)
             }
+            .padding(6)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
             .background(active ? theme.blueBg : theme.card)
-            .cornerRadius(8)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(active ? theme.blue : theme.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? theme.blue : theme.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
