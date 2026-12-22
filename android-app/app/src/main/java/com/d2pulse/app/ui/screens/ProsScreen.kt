@@ -73,7 +73,7 @@ fun ProsScreen(scene: ProScene?, onOpenPlayer: (String) -> Unit) {
             onValueChange = { query = it },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             singleLine = true,
             placeholder = { Text("搜索选手或队伍", fontSize = 14.sp) },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = arco.text3) },
@@ -94,12 +94,12 @@ fun ProsScreen(scene: ProScene?, onOpenPlayer: (String) -> Unit) {
                 meta,
                 fontSize = 12.sp,
                 color = arco.text3,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
             )
         }
 
         when {
-            scene == null || scene.teams.isEmpty() -> Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            scene == null || scene.teams.isEmpty() -> Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(3) {
                     ArcoCard {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -112,7 +112,7 @@ fun ProsScreen(scene: ProScene?, onOpenPlayer: (String) -> Unit) {
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Skeleton(Modifier.size(40.dp), radius = 20.dp)
+                            Skeleton(Modifier.size(36.dp), radius = 18.dp)
                             SkeletonLine(110.dp)
                         }
                     }
@@ -120,14 +120,14 @@ fun ProsScreen(scene: ProScene?, onOpenPlayer: (String) -> Unit) {
                 Text("正在加载职业选手…", fontSize = 12.sp, color = arco.text3, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
 
-            cards.isEmpty() -> ArcoCard(Modifier.padding(16.dp)) {
+            cards.isEmpty() -> ArcoCard(Modifier.padding(12.dp)) {
                 EmptyState(title = "没有匹配的选手或队伍", text = "换个名字或队伍试试")
             }
 
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 cards.forEach { team -> item { TeamCard(team, onOpenPlayer) } }
             }
@@ -142,7 +142,7 @@ private fun TeamCard(team: ProTeam, onOpenPlayer: (String) -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 队标放在"对角一半白、一半灰"的小方块里：队标有的按白底设计、有的按深色底设计，这样两种都看得见
@@ -166,7 +166,7 @@ private fun TeamCard(team: ProTeam, onOpenPlayer: (String) -> Unit) {
                     LogoText(team)
                 }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (team.rank > 0) {
@@ -201,13 +201,13 @@ private fun TeamCard(team: ProTeam, onOpenPlayer: (String) -> Unit) {
             }
         }
         RowDivider()
-        Column(Modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp)) {
             team.players.forEach { p ->
                 ListRow(
                     title = p.name,
                     sub = if (p.games > 0) "同队 ${p.games} 场 · 胜率 ${DotaMeta.fmtPct(p.winRate)}" else "",
                     onClick = { onOpenPlayer(p.accountId) },
-                    leading = { AvatarImage(p.avatarUrl, p.name, size = 40.dp) }
+                    leading = { AvatarImage(p.avatarUrl, p.name, size = 36.dp) }
                 )
             }
         }

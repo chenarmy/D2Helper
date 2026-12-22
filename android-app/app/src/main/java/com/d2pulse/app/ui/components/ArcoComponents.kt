@@ -42,7 +42,7 @@ import kotlin.math.sin
 @Composable
 fun ArcoCard(
     modifier: Modifier = Modifier,
-    padding: Dp = 16.dp,
+    padding: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val arco = LocalArco.current
@@ -66,7 +66,7 @@ fun ArcoTag(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(bg)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 7.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(text = text, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -104,16 +104,16 @@ fun ArcoSegmented(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 34.dp)
                     .clip(RoundedCornerShape(9.dp))
                     .background(if (active) arco.card else Color.Transparent)
                     .clickable { onSelect(key) }
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                    .padding(vertical = 5.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (active) arco.blue else arco.text2,
                     maxLines = 1
@@ -157,8 +157,8 @@ fun HeroTile(
     modifier: Modifier = Modifier
 ) {
     val tileMod = modifier
-        .width(64.dp)
-        .height(36.dp)
+        .width(56.dp)
+        .height(32.dp)
         .clip(RoundedCornerShape(8.dp))
         .background(Color(colorHex))
 
@@ -300,7 +300,7 @@ fun BenchSentence(columns: List<Pair<String, Int>>, modifier: Modifier = Modifie
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(arco.fill1)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Text(
             text = buildAnnotatedString {
@@ -344,7 +344,7 @@ fun SplitWinBar(win: Int, lose: Int, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(8.dp)
+            .height(6.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(arco.fill3),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -367,7 +367,7 @@ fun RadarChartCanvas(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(236.dp)
+            .height(216.dp)
     ) {
         val cx = size.width / 2f
         val cy = size.height / 2f + 4f
@@ -479,7 +479,7 @@ fun AiAnalysisCard(
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (loading) arco.fill2 else arco.blueBg)
                         .clickable(enabled = !loading) { onAnalyze() }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = if (loading) "分析中..." else if (result != null) rerunLabel else buttonText,

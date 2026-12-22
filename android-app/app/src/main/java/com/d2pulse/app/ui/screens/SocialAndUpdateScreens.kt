@@ -40,8 +40,8 @@ fun SocialCenterScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
             ArcoCard(padding = 8.dp) {
@@ -115,7 +115,7 @@ fun SocialCenterScreen(
                                 val followIds = follows.map { it.item.accountId }.toSet()
                                 peers.forEach { pr ->
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {

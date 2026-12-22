@@ -154,7 +154,7 @@ fun MatchDetailScreenV2(
         }
         if (showLoading) {
             // 加载中：先摆出比分卡和选手行的形状
-            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ArcoCard {
                     SkeletonLine(80.dp, height = 16.dp)
                     Spacer(Modifier.height(20.dp))
@@ -167,7 +167,7 @@ fun MatchDetailScreenV2(
                 }
                 repeat(3) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Skeleton(Modifier.size(width = 64.dp, height = 36.dp), radius = 8.dp)
+                        Skeleton(Modifier.size(width = 56.dp, height = 32.dp), radius = 8.dp)
                         Spacer(Modifier.width(12.dp))
                         Column {
                             SkeletonLine(110.dp)
@@ -187,8 +187,8 @@ fun MatchDetailScreenV2(
     ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
 
@@ -201,12 +201,12 @@ fun MatchDetailScreenV2(
                         // "xx前"按当前时间现算，数据来自缓存时也不会显示过期的文字
                         ArcoTag(DotaMeta.whenText(d.startTime, d.ago), "gray")
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         ScoreSide("天辉", d.radiantWin, Modifier.weight(1f), tagOnTheRight = false)
                         Text(
                             d.radiantScore.toString(),
-                            fontSize = 40.sp,
+                            fontSize = 30.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = arco.textGreen,
                             textAlign = TextAlign.Center,
@@ -225,7 +225,7 @@ fun MatchDetailScreenV2(
                         )
                         Text(
                             d.direScore.toString(),
-                            fontSize = 40.sp,
+                            fontSize = 30.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = arco.textRed,
                             textAlign = TextAlign.Center,
@@ -234,13 +234,13 @@ fun MatchDetailScreenV2(
                         )
                         ScoreSide("夜魇", !d.radiantWin, Modifier.weight(1f), tagOnTheRight = true)
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(10.dp))
                     HorizontalDivider(color = arco.border)
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     TeamCompareStrip("经济", d.radiantNetWorth, d.direNetWorth)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     TeamCompareStrip("英雄伤害", d.radiantHeroDamage, d.direHeroDamage)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     TeamCompareStrip("建筑伤害", d.radiantTowerDamage, d.direTowerDamage)
                     Text(
                         "对局编号 ${d.matchId}",
@@ -248,7 +248,7 @@ fun MatchDetailScreenV2(
                         color = arco.text3,
                         modifier = Modifier
                             .clickable { onCopyText(d.matchId) }
-                            .padding(vertical = 12.dp)
+                            .padding(vertical = 6.dp)
                     )
                 }
             }
@@ -262,9 +262,9 @@ fun MatchDetailScreenV2(
                         Text("BP 阵容", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1, modifier = Modifier.weight(1f))
                         Text("上排选用 · 下排禁用", fontSize = 12.sp, color = arco.text3)
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     DraftRow("天辉", d.draft.filter { it.radiant }, arco.textGreen)
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     DraftRow("夜魇", d.draft.filter { !it.radiant }, arco.textRed)
                 }
             }
@@ -461,9 +461,9 @@ private fun RelationTags(accountId: String?, localData: LocalStoreData, primaryP
 /** 两列的数据条 */
 @Composable
 private fun StatGrid(stats: List<Stat>) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         stats.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { s -> StatBar(s.label, s.value, s.fraction, s.color, Modifier.weight(1f)) }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -551,7 +551,7 @@ private fun TeamDetailCardV2(
             }
             Text(if (isWinner) "胜利" else "失败", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text3)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         players.forEach { p ->
             // 整块可以点：公开玩家进入主页
             Column(
@@ -561,24 +561,24 @@ private fun TeamDetailCardV2(
                         if (p.isPublic && p.accountId != null) onOpenPlayer(p.accountId)
                         else onToast("该玩家未公开比赛数据")
                     }
-                    .padding(vertical = 12.dp)
+                    .padding(vertical = 8.dp)
             ) {
                 PlayerHeader(p, localData, primaryPeers)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
 
                 // 数据都用横条 / 一句话表示，不写成行的文字
                 when (viewTab) {
                     "overview" -> {
                         ItemBuildRow(items = p.items, backpack = p.backpack, neutral = p.neutralItem, onItemTap = onToast)
-                        Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             StatBar("输出", fmtK(p.heroDamage), ratio(p.heroDamage, scale.damage), teamColor, Modifier.weight(1f))
                             StatBar("经济", fmtK(p.netWorth), ratio(p.netWorth, scale.net), teamColor, Modifier.weight(1f))
                             StatBar("参战", DotaMeta.fmtPct(p.killParticipation), (p.killParticipation / 100.0).toFloat(), teamColor, Modifier.weight(1f))
                         }
                         val bench = benchmarkParts(p.benchmarks)
                         if (bench.isNotEmpty()) {
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(6.dp))
                             BenchSentence(bench)
                         }
                     }

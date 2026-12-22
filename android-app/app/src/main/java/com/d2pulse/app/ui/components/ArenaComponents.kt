@@ -142,7 +142,7 @@ fun SectionHeader(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onAction() }
-                    .padding(horizontal = 8.dp, vertical = 12.dp)
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
             )
         }
     }
@@ -236,7 +236,7 @@ fun HeroBoardTile(
             color = if (top) Color(0xFF1A1408) else Color.White,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(6.dp)
+                .padding(4.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .background(if (top) arco.gold else Color.Black.copy(alpha = 0.5f))
                 .padding(horizontal = 6.dp, vertical = 1.dp)
@@ -249,13 +249,13 @@ fun HeroBoardTile(
                 color = Color.White.copy(alpha = 0.92f),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
+                    .padding(4.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(Color.Black.copy(alpha = 0.5f))
                     .padding(horizontal = 6.dp, vertical = 1.dp)
             )
         }
-        Column(modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+        Column(modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)) {
             Text(
                 name,
                 fontSize = 14.sp,
@@ -293,14 +293,14 @@ fun ListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 48.dp)
             .clickable { onClick() }
-            .padding(vertical = 10.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (leading != null) {
             leading()
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -326,12 +326,12 @@ fun RowIcon(icon: ImageVector, tone: String, modifier: Modifier = Modifier) {
     val (bg, fg) = tagColors(LocalArco.current, tone)
     Box(
         modifier = modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .size(32.dp)
+            .clip(RoundedCornerShape(8.dp))
             .background(bg),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -343,7 +343,7 @@ fun Chevron(modifier: Modifier = Modifier) {
         Icons.AutoMirrored.Rounded.KeyboardArrowRight,
         contentDescription = null,
         tint = arco.text4,
-        modifier = modifier.size(18.dp)
+        modifier = modifier.size(16.dp)
     )
 }
 
@@ -361,7 +361,7 @@ fun EmptyState(title: String, text: String, modifier: Modifier = Modifier, actio
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 40.dp),
+            .padding(horizontal = 16.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = arco.text2)
@@ -393,7 +393,7 @@ fun SkeletonLine(width: Dp, height: Dp = 14.dp, modifier: Modifier = Modifier) {
 @Composable
 fun SkeletonPlayerHeader(modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Skeleton(Modifier.size(44.dp), radius = 12.dp)
+        Skeleton(Modifier.size(40.dp), radius = 12.dp)
         Spacer(Modifier.width(12.dp))
         Column {
             SkeletonLine(120.dp)
@@ -410,8 +410,8 @@ fun StatStrip(values: List<Pair<String, String>>, modifier: Modifier = Modifier,
     Row(modifier.fillMaxWidth()) {
         values.forEachIndexed { i, (label, value) ->
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(value, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = colors.getOrNull(i) ?: arco.text1, maxLines = 1)
-                Spacer(Modifier.height(4.dp))
+                Text(value, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.getOrNull(i) ?: arco.text1, maxLines = 1)
+                Spacer(Modifier.height(2.dp))
                 Text(label, fontSize = 12.sp, color = arco.text3, maxLines = 1)
             }
         }
@@ -423,7 +423,7 @@ fun StatStrip(values: List<Pair<String, String>>, modifier: Modifier = Modifier,
  * [rankTier] = 阶数（1~8）× 10 + 星数；阶数不在范围内时什么都不画。
  */
 @Composable
-fun RankMedal(rankTier: Int?, leaderboardRank: Int?, size: Dp = 72.dp, modifier: Modifier = Modifier) {
+fun RankMedal(rankTier: Int?, leaderboardRank: Int?, size: Dp = 56.dp, modifier: Modifier = Modifier) {
     if (rankTier == null) return
     val tier = rankTier / 10
     val star = rankTier % 10
@@ -463,12 +463,12 @@ fun MatchRow(m: MatchSummary, whenText: String, modifier: Modifier = Modifier, o
             .clip(RoundedCornerShape(12.dp))
             .background(if (m.win) arco.rowWin else arco.rowLoss)
             .clickable { onClick() }
-            .heightIn(min = 64.dp)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         HeroTile(m.heroShort, m.heroColorHex, m.heroIconUrl)
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(m.heroName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -500,6 +500,6 @@ fun MatchRow(m: MatchSummary, whenText: String, modifier: Modifier = Modifier, o
             Spacer(Modifier.height(2.dp))
             Text("KDA ${m.kdaText} · ${m.duration}", fontSize = 12.sp, color = arco.text3, maxLines = 1)
         }
-        Chevron(Modifier.padding(start = 6.dp))
+        Chevron(Modifier.padding(start = 2.dp))
     }
 }
