@@ -57,6 +57,8 @@ struct PlayerView: View {
 
     @State private var relationSheetType: String? = nil
     @State private var copiedHint = false
+    // 点英雄榜里的英雄后滚到页签卡片（每次点都 +1 触发一次滚动）
+    @State private var tabsScrollToken = 0
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
     private var aiProfile: LlmProfile { store.data.settings.currentAiProfile }
@@ -70,6 +72,7 @@ struct PlayerView: View {
     private var isBlocked: Bool { store.data.relations.contains { $0.accountId == accountId && $0.type == "BLACKLIST" } }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(spacing: 8) {
                 // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
@@ -183,6 +186,12 @@ struct PlayerView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("OpenDota 不支持按开黑人数查询，这一项会在已加载的对局里过滤。")
+        }
+        .onChange(of: tabsScrollToken) { _ in
+            withAnimation(.easeOut(duration: 0.2)) {
+                proxy.scrollTo("playerTabs", anchor: .top)
+            }
+        }
         }
     }
 
@@ -500,6 +509,7 @@ struct PlayerView: View {
                 peersSection
             }
         }
+        .id("playerTabs")
     }
 
     private var baseMatches: [MatchSummary] { filters.active ? [] : (overview?.matches ?? []) }
@@ -673,30 +683,41 @@ struct PlayerView: View {
             } else {
                 let maxG = max(1, heroes.map(\.games).max() ?? 1)
                 ForEach(heroes) { h in
-                    HStack(spacing: 10) {
-                        HeroTileView(short: h.short, colorHex: h.colorHex, iconUrl: h.heroIconUrl)
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(h.name).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text("\(h.wins)胜/\(h.games)场").font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
-                            }
-                            GeometryReader { geo in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(theme.fill2)
-                                    Capsule()
-                                        .fill(h.winRate >= 52 ? theme.green : theme.blue)
-                                        .frame(width: max(4, geo.size.width * CGFloat(h.games) / CGFloat(maxG)))
+                    Button {
+                        // 点英雄看这个英雄的对局历史：切到"对局"并按该英雄筛选，滚到页签位置
+                        resultFilter = "all"
+                        subTab = "matches"
+                        applyFilters(MatchFilters(hero: h.heroId))
+                        tabsScrollToken += 1
+                    } label: {
+                        HStack(spacing: 10) {
+                            HeroTileView(short: h.short, colorHex: h.colorHex, iconUrl: h.heroIconUrl)
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(h.name).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    Text("\(h.wins)胜/\(h.games)场").font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
                                 }
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(theme.fill2)
+                                        Capsule()
+                                            .fill(h.winRate >= 52 ? theme.green : theme.blue)
+                                            .frame(width: max(4, geo.size.width * CGFloat(h.games) / CGFloat(maxG)))
+                                    }
+                                }
+                                .frame(height: 5)
                             }
-                            .frame(height: 5)
+                            Text(DotaMeta.fmtPct(h.winRate))
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(h.winRate >= 50 ? theme.textGreen : theme.textRed)
+                                .frame(width: 54, alignment: .trailing)
+                            Chevron(theme: theme)
                         }
-                        Text(DotaMeta.fmtPct(h.winRate))
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(h.winRate >= 50 ? theme.textGreen : theme.textRed)
-                            .frame(width: 54, alignment: .trailing)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.vertical, 6)
+                    .buttonStyle(.plain)
                 }
             }
         }
