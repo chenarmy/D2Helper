@@ -126,11 +126,13 @@ struct AvatarBadgeView: View {
     }
 }
 
-/// 英雄图：64×36 的横条（对局列表、出装、BP 之外的地方都用它）
+/// 英雄图：64×36 的横条（对局列表、出装、BP 之外的地方都用它）；一排要摆五个时传小一号的 width / height
 struct HeroTileView: View {
     let short: String
     let colorHex: UInt32
     var iconUrl: String = ""
+    var width: CGFloat = 56
+    var height: CGFloat = 32
 
     var body: some View {
         ZStack {
@@ -152,8 +154,8 @@ struct HeroTileView: View {
                 }
             }
         }
-        .frame(width: 56, height: 32)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: height >= 32 ? 8 : 4))
     }
 }
 

@@ -22,12 +22,20 @@ struct ExploreView: View {
     @StateObject private var notices = NoticeBoard()
     // 职业选手榜：先用内置快照 / 本地缓存画出来，向 OpenDota 同步完成后再更新一次
     @State private var proScene: ProScene? = nil
+    // 赛事中心入口上的"N 场职业比赛进行中"：nil = 还没取到
+    @State private var esportsLiveCount: Int? = nil
 
     private var theme: ArcoTheme { ArcoTheme(dark: store.data.settings.darkMode) }
     private var aiProfile: LlmProfile { store.data.settings.currentAiProfile }
     private var aiKey: String { "meta:\(role)" }
     private var savedAnalysis: AiResultEntry? { store.data.aiResults[aiKey] }
     private var hasAiKey: Bool { !aiProfile.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var esportsSub: String {
+        if let n = esportsLiveCount {
+            return n > 0 ? "\(n) 场职业比赛进行中 · 近期赛果" : "近期赛果 · 赛事列表"
+        }
+        return "进行中的比赛 · 近期赛果 · 赛事"
+    }
 
     /// 胜率榜默认只摆前 12 个（4 行），其余的按一下再展开
     private static let metaDefaultShown = 12
@@ -36,6 +44,30 @@ struct ExploreView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 8) {
+                    // 赛事中心：进行中的职业比赛 / 近期赛果 / 近期赛事
+                    NavigationLink(value: AppNavDest.esports) {
+                        HStack(spacing: 12) {
+                            RowIcon(icon: "dot.radiowaves.left.and.right", tone: "red", theme: theme)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("赛事中心")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(theme.text1)
+                                Text(esportsSub)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(theme.text3)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                            Chevron(theme: theme)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 64)
+                        .background(theme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
                     if let n = notices.overall {
                         StaleBannerView(notice: n, theme: theme, onRetry: { Task { await loadMeta() } })
                     }
@@ -164,12 +196,17 @@ struct ExploreView: View {
                 case .blacklist: RelationListView(type: "BLACKLIST", client: client)
                 case .aiSettings: AiSettingsView(aiClient: aiClient)
                 case .pros: ProsView(client: client)
+                case .esports: EsportsView(client: client)
+                case .league(let id): LeagueView(client: client, leagueId: id)
                 }
             }
             .navigationDestination(isPresented: $showAiSettings) {
                 AiSettingsView(aiClient: aiClient)
             }
-            .refreshable { await loadMeta() }
+            .refreshable {
+                await loadMeta()
+                await loadEsportsBadge()
+            }
             .task {
                 aiResult = savedAnalysis?.text
                 let s = store.data.settings
@@ -180,8 +217,18 @@ struct ExploreView: View {
                     }
                 )
                 await loadMeta()
+                await loadEsportsBadge()
             }
         }
+    }
+
+    /// 赛事中心入口上的进行中场次：只是个角标，取不到就保持原样，不打扰这一页
+    private func loadEsportsBadge() async {
+        let s = store.data.settings
+        do {
+            let data = try await client.loadEsportsOverview(base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey)
+            esportsLiveCount = data.live.count
+        } catch {}
     }
 
     /// 样本场次：超过一万写成"x.x万场"
@@ -425,6 +472,8 @@ struct MineView: View {
                 case .blacklist: RelationListView(type: "BLACKLIST", client: client)
                 case .aiSettings: AiSettingsView(aiClient: aiClient)
                 case .pros: ProsView(client: client)
+                case .esports: EsportsView(client: client)
+                case .league(let id): LeagueView(client: client, leagueId: id)
                 }
             }
             .sheet(isPresented: $showBind) {

@@ -508,3 +508,146 @@ struct AppReleaseInfo: Identifiable {
     let altStoreSourceUrl: String
     let hasUpdate: Bool
 }
+
+// MARK: - 赛事中心（进行中的职业比赛 / 近期赛果 / 近期赛事）
+
+/// 赛事中心里的一支队伍（进行中的比赛、系列赛共用）
+struct EsportsTeam: Equatable, Hashable {
+    /// OpenDota 的队伍编号；接口没给队伍时为 "0"
+    let teamId: String
+    let name: String
+    /// 简称：一个词的取前四个字，多个词取各词的第一个字，都转成大写
+    let short: String
+}
+
+/// 进行中一局里双方的英雄编号
+struct LiveHeroes: Equatable {
+    var radiant: [Int] = []
+    var dire: [Int] = []
+}
+
+/// 一场进行中的职业比赛（OpenDota /live 里 league_id > 0 的对局）
+struct LiveGame: Identifiable, Equatable {
+    var id: String { matchId }
+    let matchId: String
+    let leagueId: String
+    let leagueName: String
+    let leagueTier: String
+    let tierLabel: String
+    let teamRadiant: EsportsTeam
+    let teamDire: EsportsTeam
+    /// 系列赛大比分：同一系列里已经打完的各赢了几局
+    let scoreRadiant: Int
+    let scoreDire: Int
+    /// 这一局的击杀
+    let killsRadiant: Int
+    let killsDire: Int
+    let seriesId: Int
+    /// 0 = 接口没给系列赛类型（单场或未知），否则是 3 / 5
+    let bestOf: Int
+    /// 游戏内时间（秒）
+    let gameClock: Int
+    let spectators: Int
+    let avgMmr: Int
+    let startedAt: Int64
+    let heroes: LiveHeroes
+    /// 看直播的搜索关键词：对阵（没有队名时是 Dota2 + 赛事名）
+    let streamKeyword: String
+}
+
+/// 已经打完的一局（属于某个系列赛）
+struct SeriesGame: Identifiable, Equatable {
+    var id: String { matchId }
+    let matchId: String
+    let startTime: Int64
+    let duration: Int
+    /// 胜者是系列赛的 A 队还是 B 队（A / B = 最新一局的天辉 / 夜魇；系列赛里两边会换边，所以按队伍算）。认不出队伍时为空串
+    let winner: String
+}
+
+/// 一个系列赛（单场 / BO3 / BO5）：有系列赛编号的按编号归组，没有的按"同一赛事 + 同一对阵 + 同一天"
+struct Series: Identifiable, Equatable {
+    var id: String { seriesKey }
+    let seriesKey: String
+    let leagueId: String
+    let leagueName: String
+    let leagueTier: String
+    let tierLabel: String
+    /// A / B = 最新一局的天辉 / 夜魇
+    let teamA: EsportsTeam
+    let teamB: EsportsTeam
+    /// 这个系列里各自赢了几局
+    let scoreA: Int
+    let scoreB: Int
+    /// 1 / 3 / 5
+    let bestOf: Int
+    /// 新 → 旧
+    let games: [SeriesGame]
+    let lastTime: Int64
+}
+
+/// 近期赛事（"赛事"页签的一行）
+struct LeagueCard: Identifiable, Equatable {
+    var id: String { leagueId }
+    let leagueId: String
+    let name: String
+    let tier: String
+    let tierLabel: String
+    var seriesCount: Int = 0
+    var matchCount: Int = 0
+    var lastTime: Int64 = 0
+    /// 最近一场比赛是多久以前（秒），按整理数据时的时间算
+    var ageSec: Int64 = 0
+}
+
+/// 赛事中心一页的数据
+struct EsportsOverview: Equatable {
+    let generatedAt: Int64
+    let live: [LiveGame]
+    let leagues: [LeagueCard]
+    /// 最近的系列赛，新 → 旧（最多 60 个）
+    let series: [Series]
+}
+
+/// 一个赛事的头部信息（赛事页）
+struct LeagueSummary: Equatable {
+    let leagueId: String
+    let name: String
+    let tier: String
+    let tierLabel: String
+    let matchCount: Int
+    let seriesCount: Int
+    let lastTime: Int64
+}
+
+/// 赛事页的数据：赛事信息 + 它的系列赛（最多 200 个）
+struct LeagueDetail: Equatable {
+    let league: LeagueSummary
+    let series: [Series]
+    let generatedAt: Int64
+}
+
+/// 看直播：一副对阵（或一个赛事）在各平台的搜索入口
+struct StreamTarget: Identifiable, Equatable {
+    var id: String { keyword }
+    /// 弹窗副标题：对阵或赛事名
+    let title: String
+    /// 各平台共用的搜索关键词
+    let keyword: String
+}
+
+/// 一个直播平台：name 平台名，region 国内 / 国外；url 传入搜索关键词得到跳转地址
+struct StreamPlatform: Identifiable {
+    let id: String
+    let name: String
+    let region: String
+    let url: (String) -> String
+}
+
+/// 某个平台针对一个关键词的跳转地址
+struct StreamChoice: Identifiable {
+    let id: String
+    let name: String
+    let region: String
+    let url: URL
+}

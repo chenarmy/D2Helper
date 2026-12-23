@@ -83,6 +83,8 @@ actor OpenDotaClient {
         // 用到的过期缓存里最早的一份保存于何时；网络失败后退回缓存时记 usedFallback
         private var oldestSavedAt: Date? = nil
         private var usedFallback = false
+        // 有接口失败且没有任何缓存可用（一次加载多个接口的页面只拿到了一部分数据）
+        private var partialFailure = false
 
         init(allowStale: Bool) {
             self.allowStale = allowStale
@@ -110,6 +112,19 @@ actor OpenDotaClient {
             usedFallback = true
             lock.unlock()
             markStale(savedAt: savedAt)
+        }
+
+        /// 某个接口失败且没有缓存可用：页面缺了这一部分数据
+        func markPartialFailure() {
+            lock.lock()
+            partialFailure = true
+            lock.unlock()
+        }
+
+        var hasPartialFailure: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return partialFailure
         }
 
         var fallbackUsed: Bool {
@@ -145,7 +160,7 @@ actor OpenDotaClient {
 
     private var cache: [String: CacheEntry] = [:]
     private let session: URLSession
-    // /proPlayers 约 5 MB，慢网络下 20 秒读不完：只有这一个接口用超时更长的会话
+    // /proPlayers 约 5 MB、赛事名录 /leagues 约 1 MB，慢网络下 20 秒读不完：只有这两个接口用超时更长的会话
     private let slowSession: URLSession
     // 接口响应落盘：杀进程后再次打开页面直接读缓存，不用重新等网络
     private let disk: DiskCache
@@ -196,7 +211,8 @@ actor OpenDotaClient {
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("D2Pulse-iOS/1.0", forHTTPHeaderField: "User-Agent")
 
-        let (data, resp) = try await (url.path.contains("/proPlayers") ? slowSession : session).data(for: req)
+        let slow = url.path.contains("/proPlayers") || url.path.contains("/leagues")
+        let (data, resp) = try await (slow ? slowSession : session).data(for: req)
         if let http = resp as? HTTPURLResponse {
             if http.statusCode == 429 {
                 throw NSError(domain: "D2Pulse", code: 429, userInfo: [NSLocalizedDescriptionKey: "OpenDota 请求频率受限，请稍后再试"])
@@ -278,7 +294,8 @@ actor OpenDotaClient {
             return
         }
         guard scope.usedStale else {
-            report(.refreshed, to: onStatus)
+            // 有接口没拿到数据（也没有缓存兜底）：页面缺了一部分，按刷新失败提示并给出重试入口
+            report(scope.hasPartialFailure ? .refreshFailed(ageMs: scope.ageMs) : .refreshed, to: onStatus)
             return
         }
         report(.stale(ageMs: scope.ageMs), to: onStatus)
@@ -291,7 +308,7 @@ actor OpenDotaClient {
             let refreshScope = LoadScope(allowStale: false)
             do {
                 let fresh = try await loader(refreshScope)
-                if refreshScope.fallbackUsed {
+                if refreshScope.fallbackUsed || refreshScope.hasPartialFailure {
                     // 刷新阶段有接口失败：页面仍含有旧数据，但成功取回的那部分照样交给页面
                     report(.refreshFailed(ageMs: refreshScope.ageMs), to: onStatus)
                     if !refreshScope.hasSameDigests(as: scope) { onRefreshed(fresh) }
@@ -456,6 +473,137 @@ actor OpenDotaClient {
         case .normal: return ["lobby_type": "0"]
         case .turbo:  return ["game_mode": "23", "significant": "0"]
         case .league: return ["lobby_type": "1"]
+        }
+    }
+
+    // MARK: - 赛事中心
+
+    /// 赛事中心的一个接口：单个接口失败不抛错，交给调用方汇总（服务端也是按空数组处理）
+    private struct EsportsPart {
+        /// 接口返回的 JSON；没拿到时为 nil
+        let json: Any?
+        /// 接口失败时的错误
+        let error: Error?
+    }
+
+    /// 接口的缓存键（和 fetchJSON 里用的一致）
+    private func cacheKey(base: String, apiKey: String, path: String) -> String? {
+        guard let url = try? buildUrl(base: base, apiKey: apiKey, path: path) else { return nil }
+        return url.absoluteString
+    }
+
+    private func esportsPart(base: String, apiKey: String, path: String, ttl: TimeInterval, scope: LoadScope?, force: Bool) async -> EsportsPart {
+        do {
+            let json = try await fetchJSON(base: base, apiKey: apiKey, path: path, ttl: ttl, scope: scope, force: force)
+            return EsportsPart(json: json, error: nil)
+        } catch {
+            // 没取到（下拉刷新失败或断网）：先用本地缓存里的上一份——内存里的或磁盘上的（离线也能看），页面继续显示旧数据
+            if let key = cacheKey(base: base, apiKey: apiKey, path: path) {
+                if let mem = cache[key], let json = try? JSONSerialization.jsonObject(with: mem.data) {
+                    scope?.markFallback(savedAt: mem.expiresAt.addingTimeInterval(-ttl))
+                    return EsportsPart(json: json, error: error)
+                }
+                if let hit = disk.get(key), let json = try? JSONSerialization.jsonObject(with: hit.data) {
+                    scope?.markFallback(savedAt: hit.savedAt)
+                    return EsportsPart(json: json, error: error)
+                }
+            }
+            // 既没取到也没有缓存：页面缺这一部分数据
+            scope?.markPartialFailure()
+            return EsportsPart(json: nil, error: error)
+        }
+    }
+
+    /// 三个接口并行取（async let 只捕获不可变的值）。
+    /// missing = 没拿到数据（接口失败且没有缓存，或返回的不是数组）的接口个数
+    private func fetchEsportsOverview(base: String, apiKey: String, scope: LoadScope?, force: Bool) async -> (value: EsportsOverview, missing: Int, error: Error?) {
+        // /live 缓存 60 秒、/proMatches 5 分钟；赛事名录约 1 MB 且很少变（缓存 1 天），下拉刷新也不重取
+        async let livePart = esportsPart(base: base, apiKey: apiKey, path: "/live", ttl: 60, scope: scope, force: force)
+        async let proPart = esportsPart(base: base, apiKey: apiKey, path: "/proMatches", ttl: 300, scope: scope, force: force)
+        async let leaguesPart = esportsPart(base: base, apiKey: apiKey, path: "/leagues", ttl: 86_400, scope: scope, force: false)
+        let live = await livePart
+        let pro = await proPart
+        let leagues = await leaguesPart
+        let liveArr = live.json as? [[String: Any]]
+        let proArr = pro.json as? [[String: Any]]
+        let leaguesArr = leagues.json as? [[String: Any]]
+        let missing = (liveArr == nil ? 1 : 0) + (proArr == nil ? 1 : 0) + (leaguesArr == nil ? 1 : 0)
+        if missing > 0 { scope?.markPartialFailure() }
+        let overview = Esports.buildOverview(
+            live: liveArr,
+            proMatches: proArr,
+            leagues: leaguesArr,
+            nowSec: Int64(Date().timeIntervalSince1970)
+        )
+        return (value: overview, missing: missing, error: live.error ?? pro.error ?? leagues.error)
+    }
+
+    /// 赛事中心：进行中的职业比赛 + 近期赛果 + 近期赛事（整理规则见 Domain/Esports.swift）。
+    /// 本地有缓存时立即返回（过期的也算），随后后台刷新，数据有变化时在主线程通过 onRefreshed 交给页面；
+    /// 刷新失败时页面继续显示缓存里的数据，并通过 onStatus 报告 refreshFailed。
+    /// force=true（下拉刷新）时 /live、/proMatches 跳过缓存重新拉取。
+    /// 只有三个接口都没拿到（离线，而且从没缓存过）时才抛错。
+    func loadEsportsOverview(base: String, apiKey: String, force: Bool = false, onRefreshed: ((EsportsOverview) -> Void)? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async throws -> EsportsOverview {
+        let scope = LoadScope(allowStale: onRefreshed != nil && !force)
+        let fetched = await fetchEsportsOverview(base: base, apiKey: apiKey, scope: scope, force: force)
+        if fetched.missing >= 3 {
+            if let reason = fetched.error { throw reason }
+            throw NSError(domain: "D2Pulse", code: 502, userInfo: [NSLocalizedDescriptionKey: "赛事数据暂时拿不到，请稍后再试"])
+        }
+        finish(scope: scope, onRefreshed: onMain(onRefreshed), onStatus: onStatus) { scope in
+            await self.fetchEsportsOverview(base: base, apiKey: apiKey, scope: scope, force: false).value
+        }
+        return fetched.value
+    }
+
+    /// missing = 没拿到数据的接口个数；noMatches = 两个比赛列表都没拿到（这个赛事没有可显示的比赛）
+    private func fetchLeagueDetail(base: String, apiKey: String, leagueId: String, scope: LoadScope?, force: Bool) async -> (value: LeagueDetail, missing: Int, noMatches: Bool, error: Error?) {
+        async let proPart = esportsPart(base: base, apiKey: apiKey, path: "/proMatches", ttl: 300, scope: scope, force: force)
+        async let historyPart = esportsPart(base: base, apiKey: apiKey, path: "/leagues/\(leagueId)/matches", ttl: 600, scope: scope, force: force)
+        async let leaguesPart = esportsPart(base: base, apiKey: apiKey, path: "/leagues", ttl: 86_400, scope: scope, force: false)
+        let pro = await proPart
+        let history = await historyPart
+        let leagues = await leaguesPart
+        let proArr = pro.json as? [[String: Any]]
+        let historyArr = history.json as? [[String: Any]]
+        let leaguesArr = leagues.json as? [[String: Any]]
+        let missing = (proArr == nil ? 1 : 0) + (historyArr == nil ? 1 : 0) + (leaguesArr == nil ? 1 : 0)
+        if missing > 0 { scope?.markPartialFailure() }
+        let detail = Esports.buildLeagueDetail(
+            leagueId: leagueId,
+            proMatches: proArr,
+            history: historyArr,
+            leagues: leaguesArr,
+            nowSec: Int64(Date().timeIntervalSince1970)
+        )
+        return (value: detail, missing: missing, noMatches: proArr == nil && historyArr == nil, error: pro.error ?? history.error ?? leagues.error)
+    }
+
+    /// 一个赛事的全部系列赛：/proMatches 里属于它的对局 + /leagues/{id}/matches 的历史列表（缓存 10 分钟）。
+    /// 缓存、后台刷新和失败时的处理同 loadEsportsOverview；只有两个比赛列表都没拿到时才抛错。
+    func loadLeagueDetail(base: String, apiKey: String, leagueId: String, force: Bool = false, onRefreshed: ((LeagueDetail) -> Void)? = nil, onStatus: ((LoadStatus) -> Void)? = nil) async throws -> LeagueDetail {
+        // 编号只来自赛事数据，这里再限定成非负整数，防止拼出意外的接口地址
+        guard let id = Int(leagueId.trimmingCharacters(in: .whitespacesAndNewlines)), id >= 0 else {
+            throw NSError(domain: "D2Pulse", code: 400, userInfo: [NSLocalizedDescriptionKey: "无效的赛事编号"])
+        }
+        let target = String(id)
+        let scope = LoadScope(allowStale: onRefreshed != nil && !force)
+        let fetched = await fetchLeagueDetail(base: base, apiKey: apiKey, leagueId: target, scope: scope, force: force)
+        if fetched.noMatches {
+            if let reason = fetched.error { throw reason }
+            throw NSError(domain: "D2Pulse", code: 502, userInfo: [NSLocalizedDescriptionKey: "赛事数据暂时拿不到，请稍后再试"])
+        }
+        finish(scope: scope, onRefreshed: onMain(onRefreshed), onStatus: onStatus) { scope in
+            await self.fetchLeagueDetail(base: base, apiKey: apiKey, leagueId: target, scope: scope, force: false).value
+        }
+        return fetched.value
+    }
+
+    /// 把回调包一层：统一切到主线程再调用（页面在回调里直接写 @State）
+    private func onMain<T>(_ handler: ((T) -> Void)?) -> ((T) -> Void)? {
+        guard let handler = handler else { return nil }
+        return { value in
+            Task { @MainActor in handler(value) }
         }
     }
 

@@ -186,7 +186,7 @@ struct HomeView: View {
                         )
                     }
 
-                    // 快捷入口：一行四个
+                    // 快捷入口：一行五个
                     HStack(spacing: 0) {
                         Button(action: onSwitchToExplore) {
                             QuickActionLabel(label: "版本答案", icon: "chart.line.uptrend.xyaxis", tone: "blue", theme: theme)
@@ -207,6 +207,11 @@ struct HomeView: View {
                             showRankSheet = true
                         } label: {
                             QuickActionLabel(label: "段位分数", icon: "chart.bar.fill", tone: "orange", theme: theme)
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
+                        NavigationLink(value: AppNavDest.esports) {
+                            QuickActionLabel(label: "赛事直播", icon: "dot.radiowaves.left.and.right", tone: "red", theme: theme)
                         }
                         .buttonStyle(.plain)
                         .frame(maxWidth: .infinity)
@@ -330,6 +335,8 @@ struct HomeView: View {
                 case .blacklist: RelationListView(type: "BLACKLIST", client: client)
                 case .aiSettings: AiSettingsView(aiClient: aiClient)
                 case .pros: ProsView(client: client)
+                case .esports: EsportsView(client: client)
+                case .league(let id): LeagueView(client: client, leagueId: id)
                 }
             }
             .navigationDestination(isPresented: $showAiSettings) {

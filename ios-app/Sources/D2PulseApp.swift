@@ -7,6 +7,8 @@ enum AppNavDest: Hashable {
     case blacklist
     case aiSettings
     case pros
+    case esports // 赛事中心
+    case league(String) // 一个赛事（参数 = OpenDota 的 leagueid）
 }
 
 @main
