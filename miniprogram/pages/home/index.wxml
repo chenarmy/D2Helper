@@ -141,7 +141,7 @@
     <scroll-view wx:if="{{proStrip.length}}" scroll-x class="strip-scroll">
       <view class="astrip">
         <view class="achip" wx:for="{{proStrip}}" wx:key="id" data-id="{{item.id}}" bindtap="goPlayer">
-          <view class="a-avatar circle" style="width:92rpx;height:92rpx;font-size:26rpx;background:var(--fill-3);color:var(--text-1);">
+          <view class="a-avatar circle" style="width:72rpx;height:72rpx;font-size:24rpx;background:var(--fill-3);color:var(--text-1);">
             <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" lazy-load data-path="proStrip[{{index}}].avatarUrl" binderror="onImgError" />
             <text wx:else>{{item.initial}}</text>
           </view>
@@ -151,7 +151,7 @@
       </view>
     </scroll-view>
     <view wx:else class="astrip">
-      <view class="achip" wx:for="{{[1, 2, 3, 4]}}" wx:key="*this"><view class="sk sk-chip"></view><view class="sk sk-line" style="width:84rpx;margin:0;"></view></view>
+      <view class="achip" wx:for="{{[1, 2, 3, 4]}}" wx:key="*this"><view class="sk sk-chip"></view><view class="sk sk-line" style="width:72rpx;margin:0;"></view></view>
     </view>
   </view>
 
@@ -162,7 +162,7 @@
       <scroll-view scroll-x class="strip-scroll">
         <view class="astrip">
           <view class="achip" wx:for="{{friends}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
-            <view class="a-avatar circle" style="width:92rpx;height:92rpx;font-size:26rpx;">
+            <view class="a-avatar circle" style="width:72rpx;height:72rpx;font-size:24rpx;">
               <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" data-path="friends[{{index}}].avatarUrl" binderror="onImgError" />
               <text wx:else>{{item.initial}}</text>
             </view>

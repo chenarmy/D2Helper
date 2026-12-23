@@ -399,7 +399,7 @@ page {
 .sk-line { height: 28rpx; margin: 8rpx 0; }
 .sk-line.big { height: 44rpx; }
 .sk-avatar { width: 104rpx; height: 104rpx; border-radius: 30rpx; }
-.sk-chip { width: 92rpx; height: 92rpx; border-radius: 50%; }
+.sk-chip { width: 72rpx; height: 72rpx; border-radius: 50%; }
 .sk-sq { width: 100%; padding-top: 100%; border-radius: 20rpx; }
 .sk-row { display: flex; align-items: center; gap: 24rpx; }
 .sk-col { flex: 1; min-width: 0; }
@@ -479,14 +479,14 @@ page {
 .qaction text { font-size: 24rpx; font-weight: 600; color: var(--text-2); }
 
 .strip-scroll { width: 100%; white-space: nowrap; }
-.astrip { display: inline-flex; gap: 20rpx; padding: 0 8rpx 4rpx; }
-.achip { display: inline-flex; flex-direction: column; align-items: center; gap: 8rpx; width: 124rpx; }
+.astrip { display: inline-flex; gap: 16rpx; padding: 0 8rpx 4rpx; }
+.achip { display: inline-flex; flex-direction: column; align-items: center; gap: 8rpx; width: 112rpx; }
 .achip .nm {
-  font-size: 24rpx; font-weight: 600; color: var(--text-1); max-width: 124rpx;
+  font-size: 24rpx; font-weight: 600; color: var(--text-1); max-width: 112rpx;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
 }
 .achip .sb {
-  font-size: 24rpx; color: var(--text-3); max-width: 124rpx;
+  font-size: 24rpx; color: var(--text-3); max-width: 112rpx;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
 }
 
