@@ -1,0 +1,113 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view wx:if="{{staleAt}}" class="stale-banner">
+    <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+
+  <!-- 加载中：先摆出标题卡和两张对阵卡的形状 -->
+  <block wx:if="{{loading}}">
+    <view class="a-card">
+      <view class="sk sk-line" style="width:50%;"></view>
+      <view class="sk sk-line" style="width:88%;margin-top:8rpx;"></view>
+      <view class="sk" style="width:100%;height:80rpx;margin-top:24rpx;border-radius:24rpx;"></view>
+    </view>
+    <view class="a-card" wx:for="{{[1, 2]}}" wx:key="*this">
+      <view class="sk-vs">
+        <view class="sk sk-line" style="width:88%;"></view>
+        <view class="sk sk-block"></view>
+        <view class="sk sk-line" style="width:88%;"></view>
+      </view>
+      <view class="sk sk-line" style="width:32%;margin-top:16rpx;"></view>
+    </view>
+    <view class="sk-note">正在加载赛事…</view>
+  </block>
+
+  <!-- 没有缓存、接口也没答上来（或没有这个赛事） -->
+  <view wx:elif="{{error}}" class="a-card">
+    <view class="empty">
+      <text class="empty-t">赛事数据暂时拿不到</text>
+      <text class="empty-s">{{error}}</text>
+      <view class="a-btn a-btn-secondary a-btn-sm" style="margin-top:16rpx;" bindtap="onRetry">重试</view>
+    </view>
+  </view>
+
+  <block wx:elif="{{head}}">
+    <!-- 标题卡：赛事名 + 场数统计 + 找直播 -->
+    <view class="a-card">
+      <view class="lg-head">
+        <text class="lg-name">{{head.name}}</text>
+        <text wx:if="{{head.tierLabel}}" class="a-tag a-tag-blue">{{head.tierLabel}}</text>
+      </view>
+      <view class="lg-sub">{{head.sub}}</view>
+      <view class="a-btn a-btn-primary a-btn-block lg-watch" bindtap="onLeagueStream">找直播</view>
+    </view>
+
+    <!-- 这个赛事的全部系列赛（新→旧） -->
+    <block wx:if="{{series.length}}">
+      <template is="series-card" wx:for="{{series}}" wx:key="key" data="{{...item, open: expanded === item.key}}" />
+    </block>
+    <view wx:else class="a-card">
+      <view class="empty"><text class="empty-t">这个赛事还没有打完的比赛</text></view>
+    </view>
+  </block>
+
+  <!-- 看直播：底部弹层（小程序打不开外部网页，把链接复制到剪贴板） -->
+  <template is="stream-sheet" data="{{picker, icons}}" />
+</view>
+
+<!-- 系列赛卡：一行对阵 + 大比分，点标题行展开 / 收起各局，每一局可点进战报。和 pages/esports/index.wxml 里的同名模板保持一致 -->
+<template name="series-card">
+  <view class="a-card es-series">
+    <view class="es-series-head" data-key="{{key}}" bindtap="onSeriesToggle">
+      <view class="es-vs">
+        <view class="es-team">
+          <text class="es-team-name">{{teamA}}</text>
+          <text class="es-team-side">天辉</text>
+        </view>
+        <view class="es-score">
+          <view class="es-score-nums"><text class="t-win">{{scoreA}}</text><text class="es-colon">:</text><text class="t-loss">{{scoreB}}</text></view>
+          <text class="es-sub">{{sub}}</text>
+        </view>
+        <view class="es-team right">
+          <text class="es-team-name">{{teamB}}</text>
+          <text class="es-team-side">夜魇</text>
+        </view>
+      </view>
+      <view class="es-series-foot">
+        <text>{{countText}}</text>
+        <text>{{open ? '收起' : '查看各局 · 找直播'}}</text>
+      </view>
+    </view>
+    <view wx:if="{{open}}" class="es-games">
+      <view class="es-game-row" wx:for="{{games}}" wx:key="matchId" data-id="{{item.matchId}}" catchtap="goMatchDetail">
+        <text class="es-game-no">{{item.no}}</text>
+        <text class="es-game-winner">{{item.winnerName}}</text>
+        <text class="t-win">胜</text>
+        <text class="t-dim es-game-time">{{item.time}}</text>
+        <view class="chev"></view>
+      </view>
+      <view class="a-btn a-btn-secondary a-btn-block es-find" data-key="{{key}}" catchtap="onSeriesStream">找这场直播</view>
+    </view>
+  </view>
+</template>
+
+<!-- 看直播的底部弹层：对阵 / 赛事名 + 6 个平台。和 pages/esports/index.wxml 里的同名模板保持一致 -->
+<template name="stream-sheet">
+  <view wx:if="{{picker.show}}" class="sheet-mask" bindtap="onPickerClose" catchtouchmove="noop">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-head">
+        <text class="sheet-title">看直播</text>
+        <view class="icon-btn sheet-close" bindtap="onPickerClose"><image src="{{icons.x}}" /></view>
+      </view>
+      <view class="sheet-sub">{{picker.title}}</view>
+      <view class="sheet-hint">复制链接后到浏览器打开，选一个在播的直播间</view>
+      <view class="es-platforms">
+        <view class="es-platform" wx:for="{{picker.choices}}" wx:key="id" data-i="{{index}}" bindtap="onStreamPlatformTap">
+          <text class="es-platform-name">{{item.name}}</text>
+          <text class="es-platform-region">{{item.region}}</text>
+        </view>
+      </view>
+      <view class="a-btn a-btn-secondary a-btn-block sheet-kw" bindtap="onCopyKeyword">复制搜索关键词</view>
+    </view>
+  </view>
+</template>

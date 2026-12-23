@@ -1,6 +1,8 @@
 {
   "pages": [
     "pages/home/index",
+    "pages/esports/index",
+    "pages/league/index",
     "pages/explore/index",
     "pages/mine/index",
     "pages/player/index",

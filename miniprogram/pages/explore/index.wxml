@@ -1,4 +1,14 @@
 <view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <!-- 赛事中心：进行中的职业比赛 · 近期赛果 · 近期赛事 -->
+  <view class="a-card es-entry" bindtap="goEsports">
+    <view class="row-ico" style="background:var(--red-1);"><image src="{{icons.live}}" /></view>
+    <view class="row-main">
+      <view class="row-title"><text class="rt-name">赛事中心</text></view>
+      <view class="row-sub">{{esportsSub}}</view>
+    </view>
+    <view class="chev"></view>
+  </view>
+
   <!-- 职业选手：名单每天从 OpenDota 同步 -->
   <view class="sec" style="margin-top:8rpx;">
     <text class="sec-title">职业选手</text>

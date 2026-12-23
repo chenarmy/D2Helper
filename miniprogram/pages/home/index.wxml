@@ -124,12 +124,13 @@
     <view class="chev"></view>
   </view>
 
-  <!-- 快捷入口：一行四个 -->
+  <!-- 快捷入口：一行五个 -->
   <view class="qactions">
     <view class="qaction" bindtap="goExplore"><view class="qico"><image src="{{icons.trophy}}" /></view><text>版本答案</text></view>
     <view class="qaction" bindtap="goFriends"><view class="qico"><image src="{{icons.users}}" /></view><text>开黑好友</text></view>
     <view class="qaction" bindtap="goBlacklist"><view class="qico"><image src="{{icons.shield}}" /></view><text>避坑名单</text></view>
     <view class="qaction" bindtap="onBindTap"><view class="qico"><image src="{{icons.plus}}" /></view><text>添加账号</text></view>
+    <view class="qaction" bindtap="goEsports"><view class="qico"><image src="{{icons.live}}" /></view><text>赛事直播</text></view>
   </view>
 
   <!-- 职业选手：名单每天从 OpenDota 同步 -->

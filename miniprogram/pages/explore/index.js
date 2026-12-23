@@ -1,6 +1,7 @@
 const api = require('../../utils/api');
 const icons = require('../../utils/icons');
 const pros = require('../../utils/pros');
+const esports = require('../../utils/esports');
 
 // 胜率榜默认只摆前 12 个（4 行），其余的按一下再展开
 const DEFAULT_SHOWN = 12;
@@ -18,7 +19,9 @@ Page({
     expanded: false,
     // 职业选手榜：由服务端每天同步，这里只摆前一排
     proStrip: [],
-    proTotal: 0
+    proTotal: 0,
+    // 赛事中心入口卡的副标题（拿到赛事数据后换成"几场进行中"）
+    esportsSub: '进行中的比赛 · 近期赛果 · 赛事'
   },
 
   onShow() {
@@ -26,6 +29,7 @@ Page({
     this.setData({ theme, icons: icons[theme] || icons.light });
     if (!this.data.heroes.length) this.loadMeta();
     this.loadPros();
+    this.loadEsportsEntry();
   },
 
   onRoleTap(e) {
@@ -88,11 +92,27 @@ Page({
     if (path) this.setData({ [path]: '' });
   },
 
+  // 赛事中心入口卡的副标题：本地缓存先给出来，再后台校验。拿不到就保持默认文案，不弹提示
+  loadEsportsEntry() {
+    const token = this._esReq = (this._esReq || 0) + 1;
+    const apply = (d) => {
+      if (token !== this._esReq || !esports.usableOverview(d)) return;
+      this.setData({ esportsSub: esports.entrySub(d) });
+    };
+    const cached = api.peekCache(esports.OVERVIEW_PATH);
+    if (cached) apply(cached);
+    api.revalidate(esports.OVERVIEW_PATH, apply).catch(() => {});
+  },
+
   goPlayer(e) {
     wx.navigateTo({ url: `/pages/player/index?id=${e.currentTarget.dataset.id}` });
   },
 
   goPros() {
     wx.navigateTo({ url: '/pages/pros/index' });
+  },
+
+  goEsports() {
+    wx.navigateTo({ url: '/pages/esports/index' });
   }
 });

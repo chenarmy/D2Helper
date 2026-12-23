@@ -1,3 +1,8 @@
+/* 赛事中心入口卡：红色直播图标 = 正在直播 */
+.es-entry { display: flex; align-items: center; gap: 20rpx; padding: 16rpx 24rpx; }
+.es-entry:active { opacity: 0.7; }
+.es-entry .row-title { font-size: 30rpx; font-weight: 700; }
+
 /* 版本英雄胜率榜：一格一个英雄（头像铺满，名字和胜率压在下沿；前三金框） */
 .hgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12rpx; }
 .htile {

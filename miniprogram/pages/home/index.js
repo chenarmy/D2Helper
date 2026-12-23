@@ -237,5 +237,6 @@ Page({
   goExplore() { wx.switchTab({ url: '/pages/explore/index' }); },
   goFriends() { wx.navigateTo({ url: '/pages/friends/index' }); },
   goBlacklist() { wx.navigateTo({ url: '/pages/blacklist/index' }); },
-  goPros() { wx.navigateTo({ url: '/pages/pros/index' }); }
+  goPros() { wx.navigateTo({ url: '/pages/pros/index' }); },
+  goEsports() { wx.navigateTo({ url: '/pages/esports/index' }); }
 });
