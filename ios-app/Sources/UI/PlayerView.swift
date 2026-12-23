@@ -453,9 +453,13 @@ struct PlayerView: View {
     // MARK: - 近 20 场
 
     private func recent20Card(_ ov: PlayerOverview) -> some View {
-        ArcoCard(theme: theme, spacing: 0) {
+        let streak = currentStreak(ov.matches)
+        return ArcoCard(theme: theme, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("近 20 场").font(.system(size: 16, weight: .bold)).foregroundColor(theme.text1)
+                if let s = streak {
+                    ArcoTagView(text: "\(s.count) \(s.win ? "连胜" : "连败")", tone: s.win ? "green" : "red", theme: theme)
+                }
                 Spacer(minLength: 8)
                 Text("\(ov.evaluation.wins) 胜").font(.system(size: 13, weight: .bold)).foregroundColor(theme.textGreen)
                 Text(" · ").font(.system(size: 13)).foregroundColor(theme.text4)
@@ -558,6 +562,8 @@ struct PlayerView: View {
                 .buttonStyle(.plain)
             }
 
+            // 连胜 / 连败标记按完整来源序列算（筛选前的顺序），再按对局编号取，免得筛掉几场后把两段拼在一起
+            let streaks = matchStreaks(baseMatches + extraMatches)
             let list = visibleMatches
             if let err = listError {
                 Text(err).font(.system(size: 12)).foregroundColor(theme.textRed)
@@ -572,7 +578,7 @@ struct PlayerView: View {
                 VStack(spacing: 4) {
                     ForEach(list) { m in
                         NavigationLink(value: AppNavDest.match(m.matchId)) {
-                            MatchRow(m: m, meta: matchMetaText(m), theme: theme)
+                            MatchRow(m: m, meta: matchMetaText(m), theme: theme, streak: streaks[m.matchId])
                         }
                         .buttonStyle(.plain)
                     }

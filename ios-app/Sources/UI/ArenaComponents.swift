@@ -398,11 +398,42 @@ struct RankMedal: View {
     }
 }
 
-/// 对局行：英雄图、英雄名和胜负、时间和开黑人数，右边是 KDA
+/// 对局列表里的连胜 / 连败标记
+struct MatchStreak {
+    let text: String
+    let win: Bool
+}
+
+/// 当前连胜 / 连败：从最近一场往回数，连续 2 场起才算
+func currentStreak(_ matches: [MatchSummary]) -> (count: Int, win: Bool)? {
+    guard let first = matches.first else { return nil }
+    var n = 1
+    while n < matches.count && matches[n].win == first.win { n += 1 }
+    return n >= 2 ? (n, first.win) : nil
+}
+
+/// 对局列表（新→旧）里的连胜 / 连败标记：一段连续同结果的最新那一场标上 "N 连胜 / N 连败"（2 场起）
+func matchStreaks(_ matches: [MatchSummary]) -> [String: MatchStreak] {
+    var out: [String: MatchStreak] = [:]
+    var i = 0
+    while i < matches.count {
+        let win = matches[i].win
+        var n = 1
+        while i + n < matches.count && matches[i + n].win == win { n += 1 }
+        if n >= 2 {
+            out[matches[i].matchId] = MatchStreak(text: "\(n) \(win ? "连胜" : "连败")", win: win)
+        }
+        i += n
+    }
+    return out
+}
+
+/// 对局行：英雄图、英雄名和胜负、连胜/连败标记、时间和开黑人数，右边是 KDA
 struct MatchRow: View {
     let m: MatchSummary
     let meta: String
     let theme: ArcoTheme
+    var streak: MatchStreak? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -413,6 +444,15 @@ struct MatchRow: View {
                     Text(m.win ? "胜" : "负")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(m.win ? theme.textGreen : theme.textRed)
+                    if let s = streak {
+                        Text(s.text)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(s.win ? theme.textGreen : theme.textRed)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(s.win ? theme.greenBg : theme.redBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
                     if m.mvp {
                         Text("MVP")
                             .font(.system(size: 12, weight: .heavy))
@@ -607,7 +647,7 @@ struct WeekCard: View {
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundColor(theme.text1)
                                 .lineLimit(1)
-                            ArcoTagView(text: card.account.alias, tone: "gray", theme: theme)
+                            ArcoTagView(text: card.account.alias, tone: card.account.isPrimary ? "blue" : "gray", theme: theme)
                         }
                         HStack(spacing: 6) {
                             Text(card.rankShort.isEmpty ? "未定级" : card.rankShort)
@@ -641,6 +681,10 @@ struct WeekCard: View {
                     .font(.system(size: 24, weight: .heavy))
                     .foregroundColor(total == 0 ? theme.text3 : (pct >= 50 ? theme.textGreen : theme.textRed))
                 Text("本周胜率").font(.system(size: 12)).foregroundColor(theme.text3).padding(.bottom, 4)
+                if let s = currentStreak(card.recentMatches) {
+                    ArcoTagView(text: "\(s.count) \(s.win ? "连胜" : "连败")", tone: s.win ? "green" : "red", theme: theme)
+                        .padding(.bottom, 2)
+                }
                 Spacer(minLength: 0)
             }
             Spacer().frame(height: 6)
@@ -661,6 +705,57 @@ struct WeekCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+/// 小号：一行摘要卡（完整本周战绩卡只给主号，突出主号）
+struct MiniAccountCard: View {
+    let card: BoundAccountCard
+    let theme: ArcoTheme
+
+    var body: some View {
+        NavigationLink(value: AppNavDest.player(card.account.accountId)) {
+            HStack(spacing: 10) {
+                AvatarImage(url: card.avatarUrl, name: card.personaName, size: 36, circle: false, theme: theme)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(card.personaName)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(theme.text1)
+                            .lineLimit(1)
+                        ArcoTagView(text: card.account.alias, tone: "gray", theme: theme)
+                    }
+                    HStack(spacing: 6) {
+                        Text(card.rankShort.isEmpty ? "未定级" : card.rankShort)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(theme.goldText)
+                        if let mmr = card.displayMmr {
+                            Text("·").font(.system(size: 12)).foregroundColor(theme.text4)
+                            Text("≈\(mmr) 分").font(.system(size: 12)).foregroundColor(theme.text3)
+                        }
+                    }
+                }
+                Spacer(minLength: 4)
+                HStack(spacing: 0) {
+                    Text("\(card.weekWin) 胜")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(theme.textGreen)
+                    Text(" / ").font(.system(size: 13)).foregroundColor(theme.text4)
+                    Text("\(card.weekLose) 负")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(theme.textRed)
+                }
+                .lineLimit(1)
+                Chevron(theme: theme)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

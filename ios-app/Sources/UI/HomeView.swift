@@ -150,8 +150,13 @@ struct HomeView: View {
                             .buttonStyle(.plain)
                         }
                     } else {
-                        ForEach(filtered) { card in
-                            WeekCard(card: card, theme: theme)
+                        // 主号是完整的本周战绩卡；小号只留一行摘要，突出主号
+                        let primary = filtered.first(where: { $0.account.isPrimary }) ?? (activeFilter == "all" ? filtered.first : nil)
+                        if let primary = primary {
+                            WeekCard(card: primary, theme: theme)
+                        }
+                        ForEach(filtered.filter { $0.id != primary?.id }) { card in
+                            MiniAccountCard(card: card, theme: theme)
                         }
                     }
 
