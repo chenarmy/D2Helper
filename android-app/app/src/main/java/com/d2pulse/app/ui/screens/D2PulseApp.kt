@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1213,6 +1214,7 @@ private fun PlayerScreen(
 ) {
     val arco = LocalArco.current
     val scope = rememberCoroutineScope()
+    val playerListState = rememberLazyListState()
 
     var mode by remember { mutableStateOf(GameModeFilter.RANKED) }
     var subTab by remember { mutableStateOf("matches") } // matches | radar | heroes | trend | peers
@@ -1482,6 +1484,8 @@ private fun PlayerScreen(
     }
 
     val ov = overview ?: return
+    // 点英雄榜里的英雄后要滚到的位置：页签卡片前面的条目 = 资料卡 + 近 20 场 +（可选）提示条 +（可选）AI 卡
+    val tabsItemIndex = 2 + (if (notices.overall != null) 1 else 0) + (if (aiProfile.apiKey.isNotBlank()) 1 else 0)
 
     if (showHeroPicker) {
         HeroPickerDialog(
@@ -1551,6 +1555,7 @@ private fun PlayerScreen(
 
     ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
+        state = playerListState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -2042,7 +2047,17 @@ private fun PlayerScreen(
                             val maxG = heroes.maxOf { it.games }.coerceAtLeast(1)
                             heroes.forEach { h ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            // 点英雄看这个英雄的对局历史：切到"对局"并按该英雄筛选，滚到页签位置
+                                            resultFilter = "all"
+                                            subTab = "matches"
+                                            applyFilters(MatchFilters(hero = h.heroId))
+                                            scope.launch { playerListState.animateScrollToItem(tabsItemIndex) }
+                                        }
+                                        .padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
@@ -2067,6 +2082,7 @@ private fun PlayerScreen(
                                         color = if (h.winRate >= 50.0) arco.green else arco.red,
                                         modifier = Modifier.width(54.dp)
                                     )
+                                    Chevron()
                                 }
                             }
                         }
