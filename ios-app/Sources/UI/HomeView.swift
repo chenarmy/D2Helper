@@ -292,15 +292,15 @@ struct HomeView: View {
                         SectionHeader(title: "最近查看", theme: theme)
                         ArcoCard(theme: theme, spacing: 0) {
                             ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 12) {
+                                HStack(spacing: 10) {
                                     ForEach(store.data.viewHistory.prefix(10)) { h in
                                         NavigationLink(value: AppNavDest.player(h.accountId)) {
                                             VStack(spacing: 4) {
-                                                AvatarImage(url: "", name: h.personaName, size: 46, circle: true, theme: theme)
+                                                AvatarImage(url: "", name: h.personaName, size: 36, circle: true, theme: theme)
                                                 Text(h.personaName).font(.system(size: 12, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
                                                 Text(h.rankShort.isEmpty ? h.accountId : h.rankShort).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
                                             }
-                                            .frame(width: 60)
+                                            .frame(width: 56)
                                         }
                                         .buttonStyle(.plain)
                                     }

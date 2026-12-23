@@ -781,22 +781,22 @@ struct ProStripCard: View {
         let pros: [ProPlayer] = Array((scene?.players ?? []).prefix(10))
         ArcoCard(theme: theme, spacing: 0) {
             if pros.isEmpty {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     ForEach(0..<4, id: \.self) { _ in
                         VStack(spacing: 4) {
-                            Skeleton(theme: theme, radius: 23).frame(width: 46, height: 46)
-                            SkeletonLine(theme: theme, width: 52, height: 12)
+                            Skeleton(theme: theme, radius: 18).frame(width: 36, height: 36)
+                            SkeletonLine(theme: theme, width: 48, height: 12)
                         }
                     }
                     Spacer(minLength: 0)
                 }
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         ForEach(pros) { p in
                             NavigationLink(value: AppNavDest.player(p.accountId)) {
                                 VStack(spacing: 4) {
-                                    AvatarImage(url: p.avatarUrl, name: p.name, size: 46, circle: true, theme: theme)
+                                    AvatarImage(url: p.avatarUrl, name: p.name, size: 36, circle: true, theme: theme)
                                     Text(p.name)
                                         .font(.system(size: 12, weight: .semibold))
                                         .foregroundColor(theme.text1)
@@ -806,7 +806,7 @@ struct ProStripCard: View {
                                         .foregroundColor(theme.text3)
                                         .lineLimit(1)
                                 }
-                                .frame(width: 60)
+                                .frame(width: 56)
                             }
                             .buttonStyle(.plain)
                         }
