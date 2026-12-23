@@ -145,4 +145,24 @@ class DotaMetaTest {
         assertTrue(DotaMeta.ALL_HEROES.all { it.name.isNotBlank() && it.short.isNotBlank() })
         assertTrue(DotaMeta.ALL_HEROES.any { it.id == 145 && it.name == "凯" })
     }
+
+    @Test
+    fun streaks_markCurrentRunAndRunsInList() {
+        fun m(id: String, won: Boolean) = MatchSummary(
+            matchId = id, win = won, heroId = 26, heroName = "莱恩", heroShort = "莱恩", heroColorHex = 0xFF8C2836,
+            kills = 1, deaths = 1, assists = 1, kdaText = "2.0", duration = "30:00", ago = "刚刚",
+            party = "单排", avgRankShort = "超凡IV", mvp = false
+        )
+        // 新→旧：胜 胜 胜 负 负 胜
+        val list = listOf(m("1", true), m("2", true), m("3", true), m("4", false), m("5", false), m("6", true))
+        assertEquals(3 to true, DotaMeta.currentStreak(list))
+        assertEquals(2 to false, DotaMeta.currentStreak(listOf(m("a", false), m("b", false), m("c", true))))
+        assertTrue(DotaMeta.currentStreak(listOf(m("a", false), m("b", true))) == null)
+        assertTrue(DotaMeta.currentStreak(listOf(m("a", true))) == null)
+        val tags = DotaMeta.matchStreaks(list)
+        assertEquals("3 连胜" to true, tags["1"])
+        assertEquals("2 连败" to false, tags["4"])
+        assertTrue(tags["2"] == null && tags["6"] == null)
+        assertEquals("2 连败" to false, DotaMeta.matchStreaks(listOf(m("x", false), m("y", false), m("z", true)))["x"])
+    }
 }

@@ -455,7 +455,14 @@ fun RankMedal(rankTier: Int?, leaderboardRank: Int?, size: Dp = 56.dp, modifier:
 
 /** 对局行：英雄图、英雄名和胜负、时间和开黑人数，右边是 KDA */
 @Composable
-fun MatchRow(m: MatchSummary, whenText: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun MatchRow(
+    m: MatchSummary,
+    whenText: String,
+    modifier: Modifier = Modifier,
+    streakText: String = "",
+    streakWin: Boolean = true,
+    onClick: () -> Unit
+) {
     val arco = LocalArco.current
     Row(
         modifier = modifier
@@ -478,6 +485,18 @@ fun MatchRow(m: MatchSummary, whenText: String, modifier: Modifier = Modifier, o
                     fontWeight = FontWeight.Bold,
                     color = if (m.win) arco.textGreen else arco.textRed
                 )
+                if (streakText.isNotBlank()) {
+                    Text(
+                        streakText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (streakWin) arco.textGreen else arco.textRed,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (streakWin) arco.greenBg else arco.redBg)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
                 if (m.mvp) {
                     Text(
                         "MVP",

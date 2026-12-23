@@ -853,8 +853,17 @@ private fun HomeScreen(
                     }
                 }
             }
-            else -> filtered.forEach { card ->
-                item { WeekCard(card, onOpenPlayer = { onOpenPlayer(card.account.accountId) }, onOpenMatch = onOpenMatch) }
+            else -> {
+                // 主号是完整的本周战绩卡；小号只留一行摘要，突出主号
+                val primary = filtered.firstOrNull { it.account.isPrimary }
+                    ?: filtered.firstOrNull()?.takeIf { activeFilter == "all" }
+                val others = filtered.filter { it !== primary }
+                primary?.let { card ->
+                    item { WeekCard(card, onOpenPlayer = { onOpenPlayer(card.account.accountId) }, onOpenMatch = onOpenMatch) }
+                }
+                others.forEach { card ->
+                    item { MiniAccountCard(card) { onOpenPlayer(card.account.accountId) } }
+                }
             }
         }
 
@@ -1066,7 +1075,7 @@ private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMat
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(card.personaName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        ArcoTag(card.account.alias, "gray")
+                        ArcoTag(card.account.alias, if (card.account.isPrimary) "blue" else "gray")
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(card.rankShort.ifBlank { "未定级" }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.goldText)
@@ -1092,6 +1101,9 @@ private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMat
                     color = if (total == 0) arco.text3 else if (pct >= 50) arco.textGreen else arco.textRed
                 )
                 Text("本周胜率", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(bottom = 4.dp))
+                DotaMeta.currentStreak(card.recentMatches)?.let { (n, win) ->
+                    ArcoTag("$n ${if (win) "连胜" else "连败"}", if (win) "green" else "red", Modifier.padding(bottom = 2.dp))
+                }
             }
             Spacer(Modifier.height(6.dp))
             SplitWinBar(card.weekWin, card.weekLose)
@@ -1104,6 +1116,41 @@ private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMat
                     repeat(8 - card.recentMatches.size.coerceAtMost(8)) { Spacer(Modifier.weight(1f)) }
                 }
             }
+        }
+    }
+}
+
+/** 小号：一行摘要卡（完整本周战绩卡只给主号，突出主号） */
+@Composable
+private fun MiniAccountCard(card: BoundAccountCard, onClick: () -> Unit) {
+    val arco = LocalArco.current
+    ArcoCard(padding = 0.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AvatarImage(card.avatarUrl, card.personaName, size = 36.dp, circle = false)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(card.personaName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    ArcoTag(card.account.alias, "gray")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(card.rankShort.ifBlank { "未定级" }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.goldText)
+                    card.displayMmr?.let { mmr ->
+                        Text("·", fontSize = 12.sp, color = arco.text4)
+                        Text("≈$mmr 分", fontSize = 12.sp, color = arco.text3)
+                    }
+                }
+            }
+            Text("${card.weekWin} 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen)
+            Text("/", fontSize = 13.sp, color = arco.text4)
+            Text("${card.weekLose} 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed)
+            Chevron(Modifier.padding(start = 2.dp))
         }
     }
 }
@@ -1801,8 +1848,13 @@ private fun PlayerScreen(
         // 近 20 场：一格一场（英雄图铺满正方形，赢绿框、输红框、MVP 金框）
         item {
             ArcoCard {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    Text("近 20 场", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("近 20 场", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1)
+                        DotaMeta.currentStreak(ov.matches)?.let { (n, win) ->
+                            ArcoTag("$n ${if (win) "连胜" else "连败"}", if (win) "green" else "red")
+                        }
+                    }
                     Text("${ov.evaluation.wins} 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen)
                     Text(" · ", fontSize = 13.sp, color = arco.text4)
                     Text("${ov.evaluation.losses} 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed)
@@ -1903,6 +1955,8 @@ private fun PlayerScreen(
                         // 不筛选时前 20 场来自概览，后面的页从对局列表接口追加；有筛选时全部来自对局列表接口
                         val base = if (filters.active) emptyList() else ov.matches
                         val source = base + extraMatches
+                        // 连胜 / 连败标记按完整来源序列算（筛选前的顺序），再按对局编号取，免得筛掉几场后把两段拼在一起
+                        val streaks = DotaMeta.matchStreaks(source)
                         val list = source
                             .filter { filters.party == 0 || it.partySize == filters.party }
                             .filter { resultFilter == "all" || (resultFilter == "win" && it.win) || (resultFilter == "loss" && !it.win) }
@@ -1917,7 +1971,8 @@ private fun PlayerScreen(
                                     // "xx前"按当前时间现算，数据来自缓存时也不会显示过期的文字
                                     val rankPart = if (m.avgRankShort.isNotBlank() && m.avgRankShort != "-") " · ${m.avgRankShort}" else ""
                                     val meta = "${DotaMeta.whenText(m.startTime, m.ago)} · ${m.party}$rankPart"
-                                    MatchRow(m, meta) { onOpenMatch(m.matchId) }
+                                    val streak = streaks[m.matchId]
+                                    MatchRow(m, meta, streakText = streak?.first ?: "", streakWin = streak?.second ?: true) { onOpenMatch(m.matchId) }
                                 }
                             }
                         }

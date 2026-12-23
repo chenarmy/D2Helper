@@ -341,6 +341,29 @@ object DotaMeta {
         )
     }
 
+    /** 当前连胜 / 连败：从最近一场往回数，连续 2 场起才算；返回 (场数, 是否连胜) */
+    fun currentStreak(matches: List<MatchSummary>): Pair<Int, Boolean>? {
+        if (matches.isEmpty()) return null
+        val win = matches.first().win
+        var n = 1
+        while (n < matches.size && matches[n].win == win) n++
+        return if (n >= 2) n to win else null
+    }
+
+    /** 对局列表（新→旧）里的连胜 / 连败标记：一段连续同结果的最新那一场标上 "N 连胜 / N 连败"（2 场起） */
+    fun matchStreaks(matches: List<MatchSummary>): Map<String, Pair<String, Boolean>> {
+        val out = mutableMapOf<String, Pair<String, Boolean>>()
+        var i = 0
+        while (i < matches.size) {
+            val win = matches[i].win
+            var n = 1
+            while (i + n < matches.size && matches[i + n].win == win) n++
+            if (n >= 2) out[matches[i].matchId] = ("$n ${if (win) "连胜" else "连败"}") to win
+            i += n
+        }
+        return out
+    }
+
     fun evaluateRecent(matches: List<MatchSummary>): RecentEvaluation {
         if (matches.isEmpty()) {
             return RecentEvaluation(0.0, "0.0", 0, 0, "暂无近期公开对局")
