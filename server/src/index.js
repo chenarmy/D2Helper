@@ -41,6 +41,7 @@ import {
 } from './services/analytics.js';
 import { parseItemCatalog } from './constants/itemTable.js';
 import { getProScene } from './services/proScene.js';
+import { fetchEsportsOverview, fetchLeagueDetail } from './services/esports.js';
 import {
   deleteBoundAccount,
   deleteRelation,
@@ -766,6 +767,16 @@ app.get('/api/meta/pros', async (req, reply) => {
   if (res.stale) reply.header('x-cache', 'stale');
   return res.scene;
 });
+
+// ---- 赛事中心：进行中的职业比赛 + 近期赛果 + 近期赛事；单个赛事的系列赛列表 ----
+app.get('/api/esports/overview', cacheAware(async () => fetchEsportsOverview()));
+app.get('/api/esports/leagues/:leagueId', cacheAware(async (req, reply) => {
+  const leagueId = String(req.params.leagueId || '');
+  if (!/^\d{1,12}$/.test(leagueId)) return reply.code(400).send({ error: '无效的赛事编号' });
+  const detail = await fetchLeagueDetail(leagueId);
+  if (!detail.league.name && !detail.series.length) return reply.code(404).send({ error: '没有这个赛事的数据' });
+  return detail;
+}));
 
 // ---- Stateless AI Chat Proxy (avoids browser CORS for H5, never persists user API keys) ----
 function normalizeChatCompletionsUrl(baseUrl) {
