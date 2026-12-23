@@ -703,7 +703,7 @@
   .a-progress-split { height: 6px; border-radius: 999px; background: var(--fill-3); overflow: hidden; display: flex; gap: 3px; margin-top: 6px; }
   .a-progress-split .win-part { background: var(--green-6); height: 100%; border-radius: 999px; }
   .a-progress-split .loss-part { background: var(--red-6); height: 100%; border-radius: 999px; }
-  .qactions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 0; }
+  .qactions { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-bottom: 0; }
   .qaction { border: none; background: transparent; padding: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; font-family: inherit; }
   .qaction:active .qico { transform: scale(0.94); }
   .qico { width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: var(--bg-card); box-shadow: var(--shadow-card); border: var(--card-border); transition: transform 0.12s; }
@@ -943,6 +943,36 @@
   .htile.sk { border: none; box-shadow: none; animation: sk 1.2s ease-in-out infinite; }
   @keyframes sk { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
 
+  /* 赛事中心：进行中的职业比赛 / 近期赛果 / 近期赛事；看直播选平台 */
+  .es-entry { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+  .es-live-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-3); margin-bottom: 10px; }
+  .es-live-dot { color: var(--text-red); font-weight: 700; }
+  .es-live-dot::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--red-6); margin-right: 5px; vertical-align: 1px; }
+  .es-league-name { color: var(--text-2); font-weight: 600; }
+  .es-vs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+  .es-team { min-width: 0; }
+  .es-team:last-child { text-align: right; }
+  .es-team b { display: block; font-size: 15px; font-weight: 700; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .es-team span { font-size: 12px; color: var(--text-3); }
+  .es-score { text-align: center; white-space: nowrap; }
+  .es-score b { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+  .es-score i { font-style: normal; font-size: 16px; color: var(--text-4); margin: 0 4px; }
+  .es-score small { display: block; font-size: 12px; color: var(--text-3); white-space: normal; max-width: 150px; }
+  .es-kills { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-3); margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .es-heroes { display: flex; align-items: center; gap: 3px; margin-top: 10px; overflow: hidden; }
+  .es-heroes .hero-tile { width: 30px; height: 17px; border-radius: 4px; flex-shrink: 0; }
+  .es-heroes i { flex: 1; }
+  .es-series-foot { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-3); margin-top: 8px; cursor: pointer; }
+  .es-games { margin-top: 8px; border-top: 1px solid var(--border-2); }
+  .es-game-row { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 12px; color: var(--text-3); border-bottom: 1px solid var(--border-1); cursor: pointer; }
+  .es-game-row:last-child { border-bottom: none; }
+  .es-game-row b { color: var(--text-1); font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .es-platforms { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .es-platform { border: 1px solid var(--border-3); background: var(--bg-card); border-radius: 10px; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; font-family: inherit; }
+  .es-platform b { font-size: 14px; color: var(--text-1); }
+  .es-platform span { font-size: 12px; color: var(--text-3); }
+  .drawer-sub { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+
   /* 我的页：数据概览 + 分组列表 */
   .mine-stats { display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px 6px; }
   .ms-item { position: relative; text-align: center; cursor: pointer; border-radius: 10px; transition: opacity 0.12s; }
@@ -1138,6 +1168,14 @@ const state = {
   manageAccounts: false,
   proScene: null,
   proFailed: false,
+  // 赛事中心：进行中的职业比赛 / 近期赛果 / 近期赛事（服务端 /api/esports/*）
+  esports: null,
+  esportsFailed: false,
+  esportsTab: 'live',
+  esportsExpanded: '',
+  league: null,
+  streamKeyword: '',
+  streamChoices: [],
   proQuery: '',
   ranks: [],
 
@@ -1302,6 +1340,7 @@ function staleBannerHtml() {
     if (r.page === 'player') return path.startsWith(`/api/players/${encodeURIComponent(r.id)}/`);
     if (r.page === 'matchDetail') return path === `/api/matches/${encodeURIComponent(r.matchId)}`;
     if (r.page === 'explore' || r.page === 'pros') return path.startsWith('/api/meta/');
+    if (r.page === 'esports' || r.page === 'league') return path.startsWith('/api/esports/');
     // 首页 / 我的 / 好友 / 黑名单：账号、关系、浏览记录、主号队友
     return path === '/api/accounts' || path.startsWith('/api/relations') || path === '/api/history' || path.startsWith('/api/players/');
   };
@@ -1322,6 +1361,8 @@ async function retryStale() {
   if (r.page === 'player') await loadPlayerOverview(r.id, state.playerMode);
   else if (r.page === 'matchDetail') await openMatchDetail(r.matchId);
   else if (r.page === 'explore') loadMetaHeroes();
+  else if (r.page === 'esports') loadEsports();
+  else if (r.page === 'league') loadLeaguePage(curRoute().leagueId);
   else await loadDashboardData();
 }
 
@@ -1428,6 +1469,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14" stroke-linecap="round"/>',
   x: '<path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/>',
   star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8L12 3.5z" stroke-linejoin="round"/>',
+  live: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M10 9.5l5 3-5 3v-6z" fill="currentColor" stroke="none"/><path d="M8.5 3.5L12 6l3.5-2.5" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 function icon(name) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -2009,6 +2051,12 @@ function render() {
   } else if (r.page === 'pros') {
     navTitle.textContent = '职业选手';
     main.innerHTML = renderPros();
+  } else if (r.page === 'esports') {
+    navTitle.textContent = '赛事中心';
+    main.innerHTML = renderEsports();
+  } else if (r.page === 'league') {
+    navTitle.textContent = '赛事详情';
+    main.innerHTML = renderLeague();
   }
 
   // 有接口刷新失败、页面正显示本地缓存时，在最上面给出提示
@@ -2061,7 +2109,7 @@ function skeletonHtml(kind) {
   const baseRender = render;
   let lastView = null;
   // 同一个"视图"内的数据刷新不重播进场动效；换了页面或页签才播
-  const viewKey = (r) => [r.page, r.id || '', r.matchId || '', state.playerMode, state.playerSubTab, state.matchViewTab, state.socialTab, state.metaRole, state.metaExpanded, state.homeFilter, state.manageAccounts].join('|');
+  const viewKey = (r) => [r.page, r.id || '', r.matchId || '', state.playerMode, state.playerSubTab, state.matchViewTab, state.socialTab, state.metaRole, state.metaExpanded, state.homeFilter, state.manageAccounts, state.esportsTab, state.esportsExpanded, r.leagueId || ''].join('|');
 
   function setupCompactTitle(r) {
     const nav = document.querySelector('.top-nav');
@@ -2125,6 +2173,7 @@ function renderHome() {
       <button class="qaction" onclick="openSocialCenter('FRIEND')"><span class="qico" style="color:var(--text-green);">${icon('users')}</span><span>开黑好友</span></button>
       <button class="qaction" onclick="navigate({page:'blacklist'})"><span class="qico" style="color:var(--text-red);">${icon('shield')}</span><span>避坑名单</span></button>
       <button class="qaction" onclick="openRankDrawer()"><span class="qico" style="color:var(--text-orange);">${icon('chart')}</span><span>段位分数</span></button>
+      <button class="qaction" onclick="openEsports()"><span class="qico" style="color:var(--text-red);">${icon('live')}</span><span>赛事直播</span></button>
     </div>`;
 
   // 新用户：一张带输入框的引导卡 + 一个示例入口，不摆一堆空模块
@@ -2306,6 +2355,183 @@ function proListHtml(scene, q) {
   const teams = scene.teams.filter((t) => !q || t.name.toLowerCase().includes(q) || t.players.some((p) => p.name.toLowerCase().includes(q)));
   return teams.length ? teams.map(teamProsHtml).join('') : `<div class="a-card"><div class="empty">${icon('x')}<div class="empty-t">没有匹配的选手或队伍</div></div></div>`;
 }
+
+// ==================== 赛事中心 ====================
+// 进行中的职业比赛 / 近期赛果 / 近期赛事，数据来自服务端 /api/esports/overview（OpenDota 的 /live、/proMatches、/leagues）。
+// OpenDota 没有预告赛程，所以只有"进行中"和"已结束"，不编造还没打的赛程。
+const ESPORTS_PATH = '/api/esports/overview';
+// 看直播：跳到各平台的搜索结果（国内在前）。关键词 = 对阵，没有队名时用赛事名
+const STREAM_PLATFORMS = [
+  { id: 'douyu', name: '斗鱼', region: '国内', url: (kw) => `https://www.douyu.com/search?keyword=${encodeURIComponent(kw)}` },
+  { id: 'huya', name: '虎牙', region: '国内', url: (kw) => `https://www.huya.com/search?searchKeyword=${encodeURIComponent(kw)}` },
+  { id: 'bilibili', name: 'B站直播', region: '国内', url: (kw) => `https://search.bilibili.com/live?keyword=${encodeURIComponent(kw)}` },
+  { id: 'douyin', name: '抖音', region: '国内', url: (kw) => `https://www.douyin.com/search/${encodeURIComponent(kw)}?type=live` },
+  { id: 'twitch', name: 'Twitch', region: '国外', url: () => 'https://www.twitch.tv/directory/game/Dota%202' },
+  { id: 'youtube', name: 'YouTube', region: '国外', url: (kw) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${kw} live`)}` }
+];
+// 当前页面画出来的系列赛列表：展开 / 找直播按序号取（名字里可能有引号，不能拼进 onclick）
+let lastSeriesList = [];
+
+function fmtClock(sec) {
+  const t = Math.max(0, Number(sec) || 0);
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const r = t % 60;
+  return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(r).padStart(2, '0')}`;
+}
+
+function loadEsports() {
+  // 数据 60 秒内不重复取：页面每次重绘都会调用它，不能在这里触发重绘，否则会循环
+  if (state.esports && Date.now() - (state.esportsAt || 0) < 60_000) return;
+  state.esportsAt = Date.now();
+  const token = nextToken('esportsReq');
+  const cached = (d) => { if (token !== state.esportsReq) return; state.esports = d; state.esportsFailed = false; };
+  const fresh = (d) => { if (token !== state.esportsReq) return; state.esports = d; state.esportsFailed = false; scheduleRender(); };
+  applyFromCache(ESPORTS_PATH, cached);
+  revalidate(ESPORTS_PATH, fresh)
+    .catch(() => { if (token === state.esportsReq && !state.esports) { state.esportsFailed = true; scheduleRender(); } });
+}
+
+function openEsports() {
+  if (state.esports && !state.esports.live.length && state.esportsTab === 'live') state.esportsTab = 'results';
+  navigate({ page: 'esports' });
+}
+
+function openLeague(leagueId) {
+  state.league = null;
+  navigate({ page: 'league', leagueId: String(leagueId) });
+}
+
+function loadLeaguePage(leagueId) {
+  if (state.league && state.league.league && state.league.league.leagueId === String(leagueId) && Date.now() - (state.leagueAt || 0) < 60_000) return;
+  state.leagueAt = Date.now();
+  const path = `/api/esports/leagues/${encodeURIComponent(leagueId)}`;
+  const token = nextToken('leagueReq');
+  const cached = (d) => { if (token !== state.leagueReq) return; state.league = d; };
+  const fresh = (d) => { if (token !== state.leagueReq) return; state.league = d; scheduleRender(); };
+  applyFromCache(path, cached);
+  revalidate(path, fresh).catch((e) => { if (token === state.leagueReq) showMessage(e.message); });
+}
+
+function esTeamHtml(team, side) {
+  return `<div class="es-team"><b>${escapeHtml(team.name || '待定')}</b><span>${side}</span></div>`;
+}
+
+// 一行对阵：队名 - 大比分 - 队名；sub 是比分下面的小字（第几局 / 赛事和时间）
+function esVsHtml(a, b, scoreA, scoreB, sub) {
+  return `<div class="es-vs">${esTeamHtml(a, '天辉')}<div class="es-score"><b class="t-win">${scoreA}</b><i>:</i><b class="t-loss">${scoreB}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</div>${esTeamHtml(b, '夜魇')}</div>`;
+}
+
+function liveCardHtml(g, idx) {
+  const tiles = (side) => (g.heroes[side] || []).map((id) => {
+    const h = (state.allHeroes || []).find((x) => x.heroId === id);
+    return h ? heroImgHtml(h.short, h.bg, h.heroIconUrl, h.heroFallbackUrl) : '';
+  }).join('');
+  const gameNo = g.scoreRadiant + g.scoreDire + 1;
+  return `
+    <div class="a-card es-live">
+      <div class="es-live-head"><span class="es-live-dot">直播中</span><span class="es-league-name">${escapeHtml(g.leagueName || '职业比赛')}</span>${g.tierLabel ? `<span class="a-tag a-tag-blue">${escapeHtml(g.tierLabel)}</span>` : ''}</div>
+      ${esVsHtml(g.teamRadiant, g.teamDire, g.scoreRadiant, g.scoreDire, `第 ${gameNo} 局 · ${fmtClock(g.gameClock)}${g.bestOf ? ' · BO' + g.bestOf : ''}`)}
+      <div class="es-kills"><span>击杀 ${g.killsRadiant}</span><span>${g.spectators} 人观看</span><span>击杀 ${g.killsDire}</span></div>
+      ${(g.heroes.radiant.length || g.heroes.dire.length) ? `<div class="es-heroes">${tiles('radiant')}<i></i>${tiles('dire')}</div>` : ''}
+      <button class="a-btn a-btn-primary a-btn-block" style="margin-top:10px;" onclick="openStreamPicker('live', ${idx})">${icon('live')} 看直播</button>
+    </div>`;
+}
+
+// 系列赛：一行对阵 + 大比分；点一下展开/收起各局，每一局可点进战报
+function seriesHtml(s, idx) {
+  const open = state.esportsExpanded === s.seriesKey;
+  const games = s.games.map((g, i) => {
+    const winner = g.winner === 'A' ? s.teamA : s.teamB;
+    return `<div class="es-game-row" onclick="openMatchDetail('${g.matchId}')">
+      <span>第 ${s.games.length - i} 局</span><b>${escapeHtml(winner.name)}</b><span class="t-win">胜</span>
+      <span class="t-dim">${fmtClock(g.duration)} · ${relativeTime(g.startTime)}</span><span class="row-chev">${icon('chevron')}</span></div>`;
+  }).join('');
+  return `
+    <div class="a-card es-series">
+      <div onclick="toggleSeriesAt(${idx})">
+        ${esVsHtml(s.teamA, s.teamB, s.scoreA, s.scoreB, `${escapeHtml(s.leagueName)} · ${s.bestOf > 1 ? 'BO' + s.bestOf : '单场'} · ${relativeTime(s.lastTime)}`)}
+        <div class="es-series-foot"><span>${s.games.length} 局</span><span>${open ? '收起' : '查看各局 · 找直播'}</span></div>
+      </div>
+      ${open ? `<div class="es-games">${games}<button class="a-btn a-btn-secondary a-btn-block a-btn-sm" style="margin-top:8px;" onclick="openStreamPicker('series', ${idx})">${icon('live')} 找这场直播</button></div>` : ''}
+    </div>`;
+}
+
+function toggleSeriesAt(idx) {
+  const s = lastSeriesList[idx];
+  if (!s) return;
+  state.esportsExpanded = state.esportsExpanded === s.seriesKey ? '' : s.seriesKey;
+  render();
+}
+
+function leagueRowHtml(c) {
+  return `<div class="list-row" onclick="openLeague('${c.leagueId}')">
+    <div class="row-main"><div class="row-title"><span class="rt-name">${escapeHtml(c.name)}</span>${c.tierLabel ? `<span class="a-tag a-tag-blue">${escapeHtml(c.tierLabel)}</span>` : ''}</div>
+      <div class="row-sub">${c.seriesCount} 个系列赛 · ${c.matchCount} 场 · 最近 ${relativeTime(c.lastTime)}</div></div>
+    <span class="row-chev">${icon('chevron')}</span></div>`;
+}
+
+function renderEsports() {
+  loadEsports();
+  const d = state.esports;
+  if (!d) {
+    if (state.esportsFailed) return `<div class="a-card"><div class="empty">${icon('x')}<div class="empty-t">赛事数据暂时拿不到</div><button class="a-btn a-btn-secondary a-btn-sm" style="margin-top:12px;" onclick="state.esportsFailed = false; loadEsports(); scheduleRender()">重试</button></div></div>`;
+    return `<div class="sk-wrap"><div class="a-card sk-card"><div class="sk sk-line" style="width:40%;"></div><div class="sk sk-line" style="width:100%;height:64px;"></div><div class="sk sk-line" style="width:100%;height:64px;"></div></div><div class="sk-note">正在加载赛事…</div></div>`;
+  }
+  if (d.live.length) loadHeroList();
+  const tab = state.esportsTab;
+  const tabs = [['live', `进行中${d.live.length ? ' ' + d.live.length : ''}`], ['results', '赛果'], ['leagues', '赛事']];
+  const seg = `<div class="a-segmented" style="margin-bottom:8px;">${tabs.map(([k, l]) => `<button class="a-seg-item ${tab === k ? 'active' : ''}" onclick="state.esportsTab='${k}';render();">${l}</button>`).join('')}</div>`;
+  let body = '';
+  if (tab === 'live') {
+    body = d.live.length ? d.live.map(liveCardHtml).join('') : `<div class="a-card"><div class="empty">${icon('live')}<div class="empty-t">现在没有进行中的职业比赛</div><div class="empty-s">比赛开始后会自动出现在这里</div><button class="a-btn a-btn-secondary a-btn-sm" style="margin-top:12px;" onclick="state.esportsTab='results';render();">看最近的赛果</button></div></div>`;
+  } else if (tab === 'results') {
+    lastSeriesList = d.series;
+    body = d.series.length ? d.series.map(seriesHtml).join('') : `<div class="a-card"><div class="empty"><div class="empty-t">最近没有打完的职业比赛</div></div></div>`;
+  } else {
+    body = `<div class="a-card list">${d.leagues.map(leagueRowHtml).join('') || '<div class="empty"><div class="empty-t">最近没有进行中的赛事</div></div>'}</div>`;
+  }
+  return seg + body;
+}
+
+function renderLeague() {
+  const r = curRoute();
+  loadLeaguePage(r.leagueId);
+  const d = state.league;
+  if (!d) return `<div class="sk-wrap"><div class="a-card sk-card"><div class="sk sk-line" style="width:50%;"></div><div class="sk sk-line" style="width:100%;height:56px;"></div><div class="sk sk-line" style="width:100%;height:56px;"></div></div><div class="sk-note">正在加载赛事…</div></div>`;
+  lastSeriesList = d.series;
+  const lg = d.league;
+  return `
+    <div class="a-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><b>${escapeHtml(lg.name || '赛事')}</b>${lg.tierLabel ? `<span class="a-tag a-tag-blue">${escapeHtml(lg.tierLabel)}</span>` : ''}</div>
+      <div class="t-dim" style="font-size:12px;margin-top:4px;">${lg.seriesCount} 个系列赛 · ${lg.matchCount} 场${lg.lastTime ? ' · 最近一场 ' + relativeTime(lg.lastTime) : ''}</div>
+      <button class="a-btn a-btn-primary a-btn-block" style="margin-top:12px;" onclick="openStreamPicker('league')">${icon('live')} 找直播</button>
+    </div>
+    ${d.series.length ? d.series.map(seriesHtml).join('') : `<div class="a-card"><div class="empty"><div class="empty-t">这个赛事还没有打完的比赛</div></div></div>`}`;
+}
+
+// 看直播：列出国内外主要的直播平台，点一个跳到它的搜索结果 / Dota 2 直播分区
+function openStreamPicker(kind, idx) {
+  const g = kind === 'live' ? (state.esports && state.esports.live || [])[idx] : null;
+  const s = kind === 'series' ? lastSeriesList[idx] : null;
+  const lg = kind === 'league' ? state.league && state.league.league : null;
+  const title = g ? `${g.teamRadiant.name} vs ${g.teamDire.name}` : (s ? `${s.teamA.name} vs ${s.teamB.name}` : (lg ? lg.name : 'Dota 2'));
+  const kw = g ? g.streamKeyword : (s ? `${s.teamA.name} vs ${s.teamB.name}` : `Dota2 ${lg ? lg.name : ''}`.trim());
+  state.streamKeyword = kw;
+  state.streamChoices = STREAM_PLATFORMS.map((p) => ({ id: p.id, url: p.url(kw) }));
+  openDrawer(`<h3 class="drawer-title">看直播</h3>
+    <div class="drawer-sub">${escapeHtml(title)}</div>
+    <div class="drawer-sub">跳到各平台的搜索结果或 Dota 2 直播分区，选一个在播的直播间</div>
+    <div class="es-platforms">${STREAM_PLATFORMS.map((p) => `<button class="es-platform" onclick="openStream('${p.id}')"><b>${p.name}</b><span>${p.region}</span></button>`).join('')}</div>
+    <button class="a-btn a-btn-secondary a-btn-block" style="margin-top:12px;" onclick="copyStreamKeyword()">复制搜索关键词</button>`);
+}
+
+function openStream(id) {
+  const c = (state.streamChoices || []).find((x) => x.id === id);
+  if (c) window.open(c.url, '_blank', 'noopener');
+}
+
+function copyStreamKeyword() { copyText(state.streamKeyword); }
 
 function renderPros() {
   loadProScene();
@@ -2916,7 +3142,16 @@ function renderExplore() {
         <div class="ht-rate"><b class="${h.winRate >= 50 ? 'up' : 'down'}">${fmtPct(h.winRate)}</b><span>${escapeHtml(h.role)}</span></div>
       </div>
     </div>`;
+  loadEsports();
+  const es = state.esports;
+  const esSub = !es ? '进行中的比赛 · 近期赛果 · 赛事' : (es.live.length ? `${es.live.length} 场职业比赛进行中 · 近期赛果` : '近期赛果 · 赛事列表');
   return `
+    <div class="a-card es-entry" onclick="openEsports()">
+      <span class="qico" style="color:var(--text-red);">${icon('live')}</span>
+      <div style="flex:1;min-width:0;"><div style="font-weight:700;">赛事中心</div><div class="t-dim" style="font-size:12px;">${esSub}</div></div>
+      <span class="row-chev">${icon('chevron')}</span>
+    </div>
+
     <div class="sec"><h2>职业选手</h2><button class="a-link" onclick="navigate({page:'pros'})">${state.proScene && state.proScene.total ? `全部 ${state.proScene.total} 人 ›` : '全部 ›'}</button></div>
     ${proStripHtml(10)}
 
