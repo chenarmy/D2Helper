@@ -41,6 +41,14 @@
 .l-bar { background: var(--red-6); height: 100%; border-radius: 999rpx; }
 .tiles { margin-top: 16rpx; }
 
+/* 小号：一行摘要卡（完整本周战绩卡只给主号，突出主号） */
+.mini-acct { display: flex; align-items: center; gap: 16rpx; padding: 16rpx 24rpx; }
+.mini-acct:active { opacity: 0.7; }
+.mini-acct-main { flex: 1; min-width: 0; }
+.mini-acct .week-name { font-size: 28rpx; }
+.mini-acct .week-sub { margin-top: 0; }
+.mini-acct .week-wl { font-size: 26rpx; }
+
 /* 新用户的引导卡 */
 .onboard { padding: 24rpx 24rpx 20rpx; }
 .onboard-title { font-size: 36rpx; font-weight: 800; line-height: 1.25; color: var(--text-1); }

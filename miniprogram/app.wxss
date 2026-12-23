@@ -293,6 +293,9 @@ page {
 .m-row.win .m-res { color: var(--text-green); }
 .m-row.loss .m-res { color: var(--text-red); }
 .m-mvp { font-size: 22rpx; font-weight: 800; color: #1A1408; background: var(--gold); border-radius: 10rpx; padding: 0 8rpx; line-height: 1.5; }
+.m-streak { font-size: 24rpx; font-weight: 700; border-radius: 10rpx; padding: 0 10rpx; line-height: 1.5; white-space: nowrap; }
+.m-streak.win { background: var(--green-1); color: var(--text-green); }
+.m-streak.loss { background: var(--red-1); color: var(--text-red); }
 .m-meta { font-size: 24rpx; color: var(--text-3); margin-top: 2rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-kda { text-align: right; flex-shrink: 0; }
 .m-kda-num { display: block; font-size: 30rpx; font-weight: 700; color: var(--text-1); white-space: nowrap; }

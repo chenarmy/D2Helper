@@ -37,6 +37,9 @@ Page({
     radar: null,
     heroes: [],
     heroesLoading: false,
+    // 近 20 场的当前连胜 / 连败（2 场起才显示）
+    streakText: '',
+    streakWin: true,
     peers: [],
     peersLoading: false,
     // 段位 / 参考分走势
@@ -109,8 +112,11 @@ Page({
       const rankTier = Number(profile.rankTier) || 0;
       const tier = Math.floor(rankTier / 10);
       const first = (data.matches || [])[0];
+      const streak = api.currentStreak(data.matches || []);
       this.setData({
         overview: { ...data, matches: decorateMatches(data.matches) },
+        streakText: streak ? streak.text : '',
+        streakWin: streak ? streak.win : true,
         error: '',
         loading: false,
         hasMore: this.data.filtersActive || (data.matches || []).length >= OVERVIEW_PAGE,
@@ -210,7 +216,13 @@ Page({
     const { overview, filters, filtersActive, matchList } = this.data;
     const partyOk = (m) => !filters.party || m.partySize === filters.party;
     const source = filtersActive ? matchList : [...((overview && overview.matches) || []), ...matchList];
-    this.setData({ displayMatches: source.filter(partyOk) });
+    const streaks = api.matchStreakMap(source);
+    this.setData({
+      displayMatches: source.filter(partyOk).map((m) => {
+        const s = streaks[m.matchId];
+        return { ...m, streakText: s ? s.text : '' };
+      })
+    });
   },
 
   resetMatchList() {

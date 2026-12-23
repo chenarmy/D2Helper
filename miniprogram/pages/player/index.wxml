@@ -123,7 +123,7 @@
       <!-- 近 20 场：一格一场 -->
       <view class="a-card">
         <view class="card-head">
-          <text class="card-title">近 20 场</text>
+          <view class="card-title">近 20 场<text wx:if="{{streakText}}" class="a-tag {{streakWin ? 'a-tag-green' : 'a-tag-red'}}">{{streakText}}</text></view>
           <view class="card-aside">
             <text class="t-win">{{overview.evaluation.wins}} 胜</text><text class="dot">·</text>
             <text class="t-loss">{{overview.evaluation.losses}} 负</text><text class="dot">·</text>
@@ -207,6 +207,7 @@
             <view class="m-title">
               <text class="m-hero">{{item.heroName}}</text>
               <text class="m-res">{{item.win ? '胜' : '负'}}</text>
+              <text wx:if="{{item.streakText}}" class="m-streak {{item.win ? 'win' : 'loss'}}">{{item.streakText}}</text>
               <text wx:if="{{item.mvp}}" class="m-mvp">MVP</text>
             </view>
             <view class="m-meta">{{item.when}} · {{item.party}}{{item.avgRankShort && item.avgRankShort !== '-' ? ' · ' + item.avgRankShort : ''}}</view>

@@ -272,8 +272,35 @@ function importBackup(backup) {
   return request('POST', '/api/data/import', { accounts: backup.accounts, relations: backup.relations });
 }
 
+// 当前连胜 / 连败：从最近一场往回数，连续 2 场起才算
+function currentStreak(matches) {
+  const list = matches || [];
+  if (!list.length) return null;
+  const win = Boolean(list[0].win);
+  let n = 1;
+  while (n < list.length && Boolean(list[n].win) === win) n++;
+  return n >= 2 ? { count: n, win, text: `${n} ${win ? '连胜' : '连败'}` } : null;
+}
+
+// 对局列表（新→旧）里的连胜 / 连败标记：一段连续同结果的最新那一场标上 "N 连胜 / N 连败"（2 场起）
+function matchStreakMap(matches) {
+  const list = matches || [];
+  const out = {};
+  let i = 0;
+  while (i < list.length) {
+    const win = Boolean(list[i].win);
+    let n = 1;
+    while (i + n < list.length && Boolean(list[i + n].win) === win) n++;
+    if (n >= 2) out[list[i].matchId] = { count: n, win, text: `${n} ${win ? '连胜' : '连败'}` };
+    i += n;
+  }
+  return out;
+}
+
 module.exports = {
   BASE_URL,
+  currentStreak,
+  matchStreakMap,
   get: (path) => request('GET', path),
   post: (path, data, options) => request('POST', path, data, options),
   patch: (path, data) => request('PATCH', path, data),

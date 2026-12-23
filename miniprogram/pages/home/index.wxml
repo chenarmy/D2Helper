@@ -61,8 +61,8 @@
     </view>
   </scroll-view>
 
-  <!-- 本周战绩：胜率大字 + 最近 8 场的英雄格子（点格子直接进战报） -->
-  <view class="a-card week-card" wx:for="{{filteredAccounts}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
+  <!-- 本周战绩：主号是完整卡片（胜率大字 + 当前连胜/连败 + 最近 8 场的英雄格子）；小号只留一行摘要 -->
+  <view class="a-card week-card" wx:for="{{primaryAccounts}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
     <view class="week-head">
       <view class="a-avatar" style="width:80rpx;height:80rpx;border-radius:24rpx;font-size:28rpx;">
         <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
@@ -71,7 +71,7 @@
       <view class="week-id">
         <view class="week-name">
           <text class="wn">{{item.personaName}}</text>
-          <text wx:if="{{item.alias}}" class="a-tag a-tag-gray">{{item.alias}}</text>
+          <text wx:if="{{item.alias}}" class="a-tag {{item.isPrimary ? 'a-tag-blue' : 'a-tag-gray'}}">{{item.alias}}</text>
         </view>
         <view class="week-sub">
           <text class="t-gold">{{item.rankShort || '未定级'}}</text>
@@ -82,7 +82,7 @@
       <view class="chev"></view>
     </view>
     <view class="week-body">
-      <view class="week-rate"><text class="wr {{item.weekCls}}">{{item.weekText}}</text><text class="wr-lbl">本周胜率</text></view>
+      <view class="week-rate"><text class="wr {{item.weekCls}}">{{item.weekText}}</text><text class="wr-lbl">本周胜率</text><text wx:if="{{item.streakText}}" class="a-tag {{item.streakWin ? 'a-tag-green' : 'a-tag-red'}}">{{item.streakText}}</text></view>
       <view class="split-bar">
         <view class="w-bar" style="width:{{item.weekPct}}%;"></view>
         <view class="l-bar" style="width:{{100 - item.weekPct}}%;"></view>
@@ -102,6 +102,26 @@
         </view>
       </view>
     </view>
+  </view>
+
+  <!-- 小号：一行摘要，点开进档案；不再占一整张本周战绩卡 -->
+  <view class="a-card mini-acct" wx:for="{{otherAccounts}}" wx:key="accountId" data-id="{{item.accountId}}" bindtap="goPlayer">
+    <view class="a-avatar" style="width:72rpx;height:72rpx;border-radius:20rpx;font-size:24rpx;">
+      <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
+      <text wx:else>{{item.initial}}</text>
+    </view>
+    <view class="mini-acct-main">
+      <view class="week-name">
+        <text class="wn">{{item.personaName}}</text>
+        <text wx:if="{{item.alias}}" class="a-tag a-tag-gray">{{item.alias}}</text>
+      </view>
+      <view class="week-sub">
+        <text class="t-gold">{{item.rankShort || '未定级'}}</text>
+        <block wx:if="{{item.displayMmr != null}}"><text class="dot">·</text><text>{{'≈' + item.displayMmr + ' 分'}}</text></block>
+      </view>
+    </view>
+    <view class="week-wl"><text class="t-win">{{item.weekWin}} 胜</text><text class="t-dim"> / </text><text class="t-loss">{{item.weekLose}} 负</text></view>
+    <view class="chev"></view>
   </view>
 
   <!-- 快捷入口：一行四个 -->

@@ -17,6 +17,8 @@ Page({
     activeFilter: 'all',
     accounts: [],
     filteredAccounts: [],
+    primaryAccounts: [],
+    otherAccounts: [],
     friends: [],
     blacklist: [],
     // 新用户引导卡里的输入框
@@ -55,16 +57,23 @@ Page({
       const accounts = (d.accounts || []).map((a) => {
         const t = (a.weekWin || 0) + (a.weekLose || 0);
         const pct = t > 0 ? Math.round((a.weekWin / t) * 100) : 0;
+        const recentMatches = (a.recentMatches || []).slice(0, 8);
+        const streak = api.currentStreak(recentMatches);
         return {
           ...a,
           initial: initialsOf(a.personaName),
           weekPct: t > 0 ? pct : 50,
           weekText: t > 0 ? `${pct}%` : '--',
           weekCls: t === 0 ? 't-dim' : (pct >= 50 ? 't-win' : 't-loss'),
-          recentMatches: (a.recentMatches || []).slice(0, 8)
+          recentMatches,
+          streakText: streak ? streak.text : '',
+          streakWin: streak ? streak.win : true
         };
       });
-      this.setData({ accounts, loading: false });
+      // 主号是完整的本周战绩卡；没有标主号时把第一个账号当主号
+      const primaryId = (accounts.find((a) => a.isPrimary) || accounts[0] || {}).accountId;
+      const marked = accounts.map((a) => ({ ...a, primary: a.accountId === primaryId }));
+      this.setData({ accounts: marked, loading: false });
       this.recomputeFilter();
     };
     const applyFriends = (d) => {
@@ -119,7 +128,11 @@ Page({
     const filtered = activeFilter === 'all'
       ? accounts
       : accounts.filter(a => a.accountId === activeFilter);
-    this.setData({ filteredAccounts: filtered });
+    this.setData({
+      filteredAccounts: filtered,
+      primaryAccounts: filtered.filter(a => a.primary),
+      otherAccounts: filtered.filter(a => !a.primary)
+    });
   },
 
   onSelectFilter(e) {
