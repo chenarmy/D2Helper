@@ -1,6 +1,7 @@
 package com.d2pulse.app.network
 
 import com.d2pulse.app.domain.DotaMeta
+import com.d2pulse.app.domain.Esports
 import com.d2pulse.app.domain.MmrEstimator
 import com.d2pulse.app.domain.ProSceneBuilder
 import com.d2pulse.app.domain.ProSceneSnapshot
@@ -55,9 +56,9 @@ class OpenDotaClient(
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    // /proPlayers 约 5 MB，慢网络下 15 秒读不完：只有这一个接口用更长的读超时
+    // /proPlayers 约 5 MB、/leagues 约 1 MB，慢网络下 15 秒读不完：只有这两个接口用更长的读超时
     private val slowClient by lazy { client.newBuilder().readTimeout(60, TimeUnit.SECONDS).build() }
-    private fun httpFor(url: String) = if (url.contains("/proPlayers")) slowClient else client
+    private fun httpFor(url: String) = if (url.contains("/proPlayers") || url.contains("/leagues")) slowClient else client
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -941,6 +942,47 @@ class OpenDotaClient(
         return ProSceneBuilder.avatarsFromJson(cache.get(PRO_AVATAR_KEY)?.value)
     }
 
+    // ==================== 赛事中心 ====================
+    /**
+     * 赛事中心：进行中的职业比赛 + 近期赛果 + 近期赛事（整理规则见 Esports）。
+     * 三个接口一起取：赛果（/proMatches）拿不到才算失败——否则整页都是空的，页面应该提示重试；
+     * 进行中的对局和赛事名录拿不到时按空处理，页面照常显示其余部分。
+     * force=true（下拉刷新）时 /live 和 /proMatches 跳过缓存重新拉取。
+     */
+    suspend fun loadEsportsOverview(
+        force: Boolean = false,
+        onRefreshed: ((EsportsOverview) -> Unit)? = null,
+        onStatus: ((LoadStatus) -> Unit)? = null
+    ): EsportsOverview = loadCached(onRefreshed, onStatus) { scope -> fetchEsportsOverview(scope, force) }
+
+    private suspend fun fetchEsportsOverview(scope: LoadScope, force: Boolean): EsportsOverview = coroutineScope {
+        // /live 只缓存 60 秒：过期后每次打开都会重新请求；先显示的旧数据里，超过 10 分钟没更新的对局不算进行中
+        val liveDef = async { runCatching { getJson(scope, "/live", emptyMap(), TTL_ESPORTS_LIVE_MS, force) }.getOrNull() }
+        val leaguesDef = async { runCatching { getJson(scope, "/leagues", emptyMap(), TTL_ESPORTS_LEAGUES_MS) }.getOrNull() }
+        val proMatches = getJson(scope, "/proMatches", emptyMap(), TTL_ESPORTS_PRO_MATCHES_MS, force)
+        // 赛事名录有一万多条，整理放到后台线程
+        withContext(Dispatchers.Default) { Esports.buildOverview(liveDef.await(), proMatches, leaguesDef.await()) }
+    }
+
+    /**
+     * 赛事详情：一个赛事的全部系列赛（/proMatches 里的最近几场 + 赛事自己的历史列表，去重后新 → 旧）。
+     * 历史列表拿不到算失败：只靠 /proMatches 里碰巧有的几场，会把一个赛事显示成"还没有打完的比赛"。
+     * force=true（下拉刷新）时跳过缓存重新拉取。
+     */
+    suspend fun loadLeagueDetail(
+        leagueId: String,
+        force: Boolean = false,
+        onRefreshed: ((LeagueDetail) -> Unit)? = null,
+        onStatus: ((LoadStatus) -> Unit)? = null
+    ): LeagueDetail = loadCached(onRefreshed, onStatus) { scope -> fetchLeagueDetail(leagueId, scope, force) }
+
+    private suspend fun fetchLeagueDetail(leagueId: String, scope: LoadScope, force: Boolean): LeagueDetail = coroutineScope {
+        val proDef = async { runCatching { getJson(scope, "/proMatches", emptyMap(), TTL_ESPORTS_PRO_MATCHES_MS, force) }.getOrNull() }
+        val leaguesDef = async { runCatching { getJson(scope, "/leagues", emptyMap(), TTL_ESPORTS_LEAGUES_MS) }.getOrNull() }
+        val history = getJson(scope, "/leagues/$leagueId/matches", emptyMap(), TTL_ESPORTS_LEAGUE_MATCHES_MS, force)
+        withContext(Dispatchers.Default) { Esports.buildLeagueDetail(leagueId, proDef.await(), history, leaguesDef.await()) }
+    }
+
     companion object {
         private const val TTL_MATCH_MS = 30L * 24 * 3600_000
         private const val TTL_PRO_TEAMS_MS = 24 * 3600_000L
@@ -950,6 +992,11 @@ class OpenDotaClient(
         // 刚结束的对局 OpenDota 可能在几分钟后才补齐字段：只缓存 10 分钟，过期后会自动重取
         private const val TTL_RECENT_MATCH_MS = 10 * 60_000L
         private const val TTL_ITEM_CATALOG_MS = 7L * 24 * 3600_000
+        // 赛事中心：进行中的对局只缓存 1 分钟，最近职业比赛 5 分钟，赛事名录 1 天，赛事历史列表 10 分钟
+        private const val TTL_ESPORTS_LIVE_MS = 60_000L
+        private const val TTL_ESPORTS_PRO_MATCHES_MS = 5 * 60_000L
+        private const val TTL_ESPORTS_LEAGUES_MS = 24 * 3600_000L
+        private const val TTL_ESPORTS_LEAGUE_MATCHES_MS = 10 * 60_000L
         // 展示用到的 benchmarks 指标（OpenDota 给的是同英雄玩家里的百分位）
         private val BENCHMARK_KEYS = listOf(
             "gold_per_min", "xp_per_min", "kills_per_min", "assists_per_min",

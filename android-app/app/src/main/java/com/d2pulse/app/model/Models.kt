@@ -368,3 +368,126 @@ data class AppReleaseInfo(
     val releaseUrl: String,
     val hasUpdate: Boolean
 )
+
+// ==================== 赛事中心 ====================
+// 进行中的职业比赛 / 近期赛果 / 近期赛事。字段和服务端 esports.js 的输出一致，整理规则见 domain/Esports。
+
+/** 赛事中心里的一支队伍（[short] 是缩写：各单词首字母，最多 4 个） */
+data class EsportsTeam(
+    val teamId: String,
+    val name: String,
+    val short: String
+)
+
+/** 进行中的职业比赛（OpenDota /live 里 league_id > 0 的对局） */
+data class LiveGame(
+    val matchId: String,
+    val leagueId: String,
+    val leagueName: String,
+    /** OpenDota 的赛事级别：premium / professional / amateur / excluded，名录里查不到时为空 */
+    val leagueTier: String,
+    /** 顶级赛事 / 职业赛事；其余级别不给标签 */
+    val tierLabel: String,
+    val teamRadiant: EsportsTeam,
+    val teamDire: EsportsTeam,
+    /** 系列赛大比分：同一个系列里已经打完的各赢了几局 */
+    val scoreRadiant: Int,
+    val scoreDire: Int,
+    /** 这一局的击杀（接口字段名虽然是 radiant_score / dire_score，在 /live 里就是击杀数） */
+    val killsRadiant: Int,
+    val killsDire: Int,
+    val seriesId: Long,
+    /** 0 = 未知 / 单场，3 = BO3，5 = BO5 */
+    val bestOf: Int,
+    /** 游戏内时间（秒） */
+    val gameClock: Long,
+    val spectators: Int,
+    val avgMmr: Int,
+    val startedAt: Long,
+    val heroes: EsportsHeroes,
+    /** 看直播时的搜索关键词：对阵，没有队名时用赛事名 */
+    val streamKeyword: String
+)
+
+/** 双方这一局选的英雄编号 */
+data class EsportsHeroes(
+    val radiant: List<Int> = emptyList(),
+    val dire: List<Int> = emptyList()
+)
+
+/**
+ * 系列赛里的一局。winner：A / B = 系列赛的 A 队 / B 队（最新一局的天辉 / 夜魇）。
+ * 系列赛里两边会换边，所以胜者按队名算；队名对不上时为空。
+ */
+data class SeriesGame(
+    val matchId: String,
+    val startTime: Long,
+    val duration: Long,
+    val winner: String
+)
+
+/** 一个系列赛：有系列赛编号的按编号归组，没有的按"同一赛事 + 同一对阵 + 同一天" */
+data class Series(
+    val seriesKey: String,
+    val leagueId: String,
+    val leagueName: String,
+    val leagueTier: String,
+    val tierLabel: String,
+    val teamA: EsportsTeam,
+    val teamB: EsportsTeam,
+    /** 各自赢了几局（不是接口给的 radiant_score / dire_score——职业比赛里那是击杀数） */
+    val scoreA: Int,
+    val scoreB: Int,
+    val bestOf: Int,
+    /** 新 → 旧 */
+    val games: List<SeriesGame>,
+    val lastTime: Long
+)
+
+/** 近期赛事卡片 */
+data class LeagueCard(
+    val leagueId: String,
+    val name: String,
+    val tier: String,
+    val tierLabel: String,
+    val seriesCount: Int,
+    val matchCount: Int,
+    val lastTime: Long,
+    /** 最近一场是多久以前（秒） */
+    val ageSec: Long
+)
+
+/** 赛事中心：进行中的职业比赛 + 近期赛果 + 近期赛事（OpenDota 没有预告赛程，只有"进行中"和"已结束"） */
+data class EsportsOverview(
+    val generatedAt: Long,
+    val live: List<LiveGame>,
+    val leagues: List<LeagueCard>,
+    val series: List<Series>
+)
+
+/** 一个赛事的概要（赛事详情页的头部） */
+data class LeagueInfo(
+    val leagueId: String,
+    val name: String,
+    val tier: String,
+    val tierLabel: String,
+    val matchCount: Int,
+    val seriesCount: Int,
+    val lastTime: Long
+)
+
+/** 赛事详情：概要 + 这个赛事的全部系列赛（新 → 旧） */
+data class LeagueDetail(
+    val league: LeagueInfo,
+    val series: List<Series>,
+    val generatedAt: Long
+)
+
+/** 看直播：一个直播平台的跳转地址 */
+data class StreamChoice(
+    val id: String,
+    val name: String,
+    /** 国内 / 国外 */
+    val region: String,
+    val url: String
+)

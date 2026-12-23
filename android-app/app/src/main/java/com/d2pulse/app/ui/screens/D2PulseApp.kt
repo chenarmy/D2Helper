@@ -81,6 +81,8 @@ sealed interface Route {
     data object Blacklist : Route
     data object AiSettings : Route
     data object Pros : Route
+    data object Esports : Route
+    data class League(val leagueId: String) : Route
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -143,6 +145,33 @@ fun D2PulseRoot(store: LocalStore) {
     fun loadProScene() {
         scope.launch {
             runCatching { client.loadProScene { fresh -> proScene = fresh } }.onSuccess { proScene = it }
+        }
+    }
+
+    // 赛事中心：进行中的职业比赛 + 近期赛果 + 近期赛事。发现页的入口要显示"几场进行中"，所以数据放在这里；
+    // 进入发现页时加载，赛事页每次出现时再加载一次（本地有缓存时先秒开，再后台刷新）
+    var esports by remember { mutableStateOf<EsportsOverview?>(null) }
+    // 还没有任何数据可显示时的错误文案；非空时赛事页显示失败态 + 重试
+    var esportsError by remember { mutableStateOf<String?>(null) }
+    // 赛事页选中的页签（null = 还没选过，跟着数据走）：从赛事详情 / 战报返回后还停在原来的页签
+    var esportsTab by remember { mutableStateOf<String?>(null) }
+    val esportsNotices = rememberNoticeBoard()
+    fun loadEsports(force: Boolean = false) {
+        scope.launch {
+            runCatching {
+                client.loadEsportsOverview(
+                    force = force,
+                    onRefreshed = { fresh -> esports = fresh },
+                    onStatus = { s -> esportsNotices.set("esports", s.toNotice()) }
+                )
+            }.onSuccess {
+                esports = it
+                esportsError = null
+            }.onFailure { e ->
+                // 没有可显示的数据才记下错误；已有数据时继续显示（下拉刷新跳过了缓存，失败要让用户知道）
+                if (esports == null) esportsError = esportsFailText(e, "赛事数据加载失败，请检查网络")
+                else if (force) toast(esportsFailText(e, "刷新失败，请检查网络"))
+            }
         }
     }
 
@@ -260,6 +289,8 @@ fun D2PulseRoot(store: LocalStore) {
             delay(4000L)
             reloadDashboard()
         }
+        // 发现页的赛事入口和赛事页上写着"几场进行中"：回到前台时重新取一次（/live 只缓存 60 秒）
+        if (current is Route.Explore || current is Route.Esports) loadEsports()
     }
 
     LaunchedEffect(Unit) {
@@ -335,6 +366,8 @@ fun D2PulseRoot(store: LocalStore) {
                             is Route.Social -> "好友与关注"
                             Route.Blacklist -> "避坑名单"
                             Route.Pros -> "职业选手"
+                            Route.Esports -> "赛事中心"
+                            is Route.League -> "赛事详情"
                             Route.AiSettings -> "AI 教练设置"
                         }
                         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -364,7 +397,7 @@ fun D2PulseRoot(store: LocalStore) {
                         )
                         NavigationBarItem(
                             selected = current is Route.Explore,
-                            onClick = { switchTab(Route.Explore) },
+                            onClick = { switchTab(Route.Explore); loadEsports() },
                             icon = { Icon(Icons.Rounded.Explore, contentDescription = "发现") },
                             label = { Text("发现", fontSize = 12.sp) }
                         )
@@ -404,11 +437,12 @@ fun D2PulseRoot(store: LocalStore) {
                             onOpenRank = { showRankDialog = true },
                             onOpenSocial = { tab -> push(Route.Social(tab)) },
                             onOpenBlacklist = { push(Route.Blacklist) },
-                            onOpenExplore = { switchTab(Route.Explore) },
+                            onOpenExplore = { switchTab(Route.Explore); loadEsports() },
                             onOpenPlayer = { push(Route.Player(it)) },
                             onOpenAiSettings = { push(Route.AiSettings) },
                             proScene = proScene,
                             onOpenPros = { push(Route.Pros) },
+                            onOpenEsports = { push(Route.Esports) },
                             onOpenMatch = { push(Route.Match(it)) },
                             onAddRelation = { type -> relationDialogState = Triple(type, "", "") },
                             onSearch = { q -> client.searchPlayers(q) },
@@ -423,8 +457,10 @@ fun D2PulseRoot(store: LocalStore) {
                             client = client,
                             aiClient = aiClient,
                             proScene = proScene,
+                            esports = esports,
                             onOpenPlayer = { push(Route.Player(it)) },
                             onOpenPros = { push(Route.Pros) },
+                            onOpenEsports = { push(Route.Esports) },
                             onOpenAiSettings = { push(Route.AiSettings) },
                             onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
                             onToast = ::toast,
@@ -543,6 +579,29 @@ fun D2PulseRoot(store: LocalStore) {
                         Route.Pros -> ProsScreen(
                             scene = proScene,
                             onOpenPlayer = { push(Route.Player(it)) }
+                        )
+
+                        Route.Esports -> EsportsScreen(
+                            overview = esports,
+                            loadError = esportsError,
+                            notice = esportsNotices.overall,
+                            pickedTab = esportsTab,
+                            onTabSelect = { esportsTab = it },
+                            onReload = { loadEsports() },
+                            onRefresh = { loadEsports(force = true) },
+                            onRetry = { loadEsports() },
+                            onOpenLeague = { push(Route.League(it)) },
+                            onOpenMatch = { push(Route.Match(it)) },
+                            onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制搜索关键词") },
+                            onToast = ::toast
+                        )
+
+                        is Route.League -> LeagueScreen(
+                            leagueId = current.leagueId,
+                            client = client,
+                            onOpenMatch = { push(Route.Match(it)) },
+                            onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制搜索关键词") },
+                            onToast = ::toast
                         )
 
                         Route.AiSettings -> AiSettingsScreen(
@@ -694,6 +753,7 @@ private fun HomeScreen(
     aiRemember: (String, String, String) -> Unit,
     proScene: ProScene?,
     onOpenPros: () -> Unit,
+    onOpenEsports: () -> Unit,
     onOpenMatch: (String) -> Unit
 ) {
     val arco = LocalArco.current
@@ -898,13 +958,14 @@ private fun HomeScreen(
             }
         }
 
-        // 快捷入口：一行四个
+        // 快捷入口：一行五个
         item {
             Row(Modifier.fillMaxWidth()) {
                 QuickAction("版本答案", Icons.Rounded.EmojiEvents, "blue", Modifier.weight(1f), onOpenExplore)
                 QuickAction("开黑好友", Icons.Rounded.Groups, "green", Modifier.weight(1f)) { onOpenSocial("FRIEND") }
                 QuickAction("避坑名单", Icons.Rounded.Shield, "red", Modifier.weight(1f), onOpenBlacklist)
                 QuickAction("段位分数", Icons.Rounded.BarChart, "orange", Modifier.weight(1f), onOpenRank)
+                QuickAction("赛事直播", Icons.Rounded.LiveTv, "red", Modifier.weight(1f), onOpenEsports)
             }
         }
 
@@ -2234,8 +2295,10 @@ private fun ExploreScreen(
     client: OpenDotaClient,
     aiClient: AiClient,
     proScene: ProScene?,
+    esports: EsportsOverview?,
     onOpenPlayer: (String) -> Unit,
     onOpenPros: () -> Unit,
+    onOpenEsports: () -> Unit,
     onOpenAiSettings: () -> Unit,
     onCopyText: (String) -> Unit,
     onToast: (String) -> Unit,
@@ -2298,6 +2361,20 @@ private fun ExploreScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
+
+        // 赛事中心：进行中的职业比赛 / 近期赛果 / 近期赛事（数据直接来自 OpenDota，见 Esports）
+        item {
+            val esSub = when {
+                esports == null -> "进行中的比赛 · 近期赛果 · 赛事"
+                esports.live.isNotEmpty() -> "${esports.live.size} 场职业比赛进行中 · 近期赛果"
+                else -> "近期赛果 · 赛事列表"
+            }
+            ArcoCard(padding = 0.dp) {
+                Column(Modifier.padding(horizontal = 12.dp)) {
+                    ListRow(title = "赛事中心", sub = esSub, onClick = onOpenEsports, leading = { RowIcon(Icons.Rounded.LiveTv, "red") })
+                }
+            }
+        }
 
         // 职业选手：名单每天从 OpenDota 同步，这里只摆前一排
         val pros = proScene?.players.orEmpty().take(10)

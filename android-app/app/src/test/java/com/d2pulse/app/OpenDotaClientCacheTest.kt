@@ -383,6 +383,51 @@ class OpenDotaClientCacheTest {
         assertEquals("下拉刷新（force）应重新向 OpenDota 拉取", afterFirst + 1, totalRequests.get())
     }
 
+    /** 读出某个接口缓存记录的"新鲜窗口"（毫秒），核对 TTL；[marker] 是缓存键（接口地址）里独一无二的片段 */
+    private fun freshWindowOf(marker: String): Long? {
+        cacheDir.listFiles { f -> f.name.endsWith(".json") }!!.forEach { file ->
+            val head = file.readLines().first()
+            if (head.contains(marker)) {
+                val s = Regex("\"s\":(\\d+)").find(head)!!.groupValues[1].toLong()
+                val f = Regex("\"f\":(\\d+)").find(head)!!.groupValues[1].toLong()
+                return f - s
+            }
+        }
+        return null
+    }
+
+    @Test
+    fun esportsEndpoints_areCachedOnlyAsLongAsTheirDataStaysValid() = runBlocking<Unit> {
+        newClient().loadEsportsOverview()
+        // 进行中的对局只缓存 1 分钟（再长会把已经打完的对局当成"直播中"）
+        assertEquals(60_000L, freshWindowOf("/api/live\""))
+        assertEquals(5 * 60_000L, freshWindowOf("/api/proMatches\""))
+        assertEquals("赛事名录基本不变，缓存 1 天", 24 * 3600_000L, freshWindowOf("/api/leagues\""))
+        newClient().loadLeagueDetail("5")
+        assertEquals("赛事历史列表缓存 10 分钟", 10 * 60_000L, freshWindowOf("/api/leagues/5/matches\""))
+    }
+
+    @Test
+    fun esportsOverview_failsOnlyWhenTheResultsCannotBeLoaded() = runBlocking<Unit> {
+        // /live 拿不到：只是没有"进行中"，赛果和赛事照常
+        failSuffixes.add("/live")
+        val overview = newClient().loadEsportsOverview()
+        assertTrue(overview.live.isEmpty())
+
+        // 赛果拿不到：整页都是空的，应当报错让页面提示重试，而不是显示"最近没有比赛"
+        failSuffixes.add("/proMatches")
+        forgetCache()
+        val error = runCatching { newClient().loadEsportsOverview() }.exceptionOrNull()
+        assertTrue("赛果拉取失败不能被当成'没有比赛': $error", error is HttpException && error.code == 500)
+
+        // 赛事详情：历史列表拿不到同样报错（否则会把一个赛事显示成"还没有打完的比赛"）
+        failSuffixes.remove("/proMatches")
+        failSuffixes.add("/matches")
+        forgetCache()
+        val leagueError = runCatching { newClient().loadLeagueDetail("5") }.exceptionOrNull()
+        assertTrue("赛事历史拉取失败不能被当成'没有比赛': $leagueError", leagueError is HttpException && leagueError.code == 500)
+    }
+
     @Test
     fun matchDetail_parsesDraftRankPartyItemsAndBenchmarks() = runBlocking<Unit> {
         richMatch = true
