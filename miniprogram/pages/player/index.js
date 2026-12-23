@@ -186,6 +186,23 @@ Page({
     this.loadRadar();
   },
 
+  // 点"擅长英雄"里的一位英雄：切到"最近对局"并按这位英雄筛选（当前玩家、当前模式），列表里的每场对局可点开战报
+  onHeroHistoryTap(e) {
+    const hero = Number(e.currentTarget.dataset.hero) || 0;
+    if (!hero) return;
+    const name = e.currentTarget.dataset.name || this.heroNameOf(hero);
+    this.setData({
+      subTab: 'matches',
+      filters: { hero, days: 0, party: 0 },
+      filtersActive: true,
+      heroFilterLabel: name,
+      showHeroPicker: false
+    });
+    this.resetMatchList();
+    this.loadMatchList(true);
+    wx.pageScrollTo({ selector: '#profileTabs', duration: 0 });
+  },
+
   // ==================== 对局列表：筛选 + 加载更多 ====================
   // 页面上显示的对局：不筛选时是"概览自带的 20 场 + 加载出来的"，有筛选时全部来自对局列表接口；
   // 开黑人数 OpenDota 不支持服务端筛选，在这里过滤。

@@ -147,7 +147,7 @@
       </view>
 
       <!-- 页签 -->
-      <scroll-view scroll-x class="tabs-scroll">
+      <scroll-view scroll-x class="tabs-scroll" id="profileTabs">
         <view class="a-tabs">
           <view class="a-tab {{subTab === 'matches' ? 'active' : ''}}" data-tab="matches" bindtap="onSubTabTap">最近对局</view>
           <view class="a-tab {{subTab === 'radar' ? 'active' : ''}}" data-tab="radar" bindtap="onSubTabTap">能力模型</view>
@@ -253,7 +253,7 @@
         <view class="a-card">
           <view wx:if="{{heroesLoading}}" class="empty-box">加载英雄池...</view>
           <block wx:else>
-            <view class="hero-row" wx:for="{{heroes}}" wx:key="heroId">
+            <view class="hero-row" wx:for="{{heroes}}" wx:key="heroId" data-hero="{{item.heroId}}" data-name="{{item.name}}" bindtap="onHeroHistoryTap">
               <view class="hero-tile" style="background:{{item.bg}};">
                 <text>{{item.short}}</text>
                 <image wx:if="{{item.heroIconUrl}}" src="{{item.heroIconUrl}}" mode="aspectFill" lazy-load />
@@ -266,6 +266,7 @@
                 <view class="bar-track"><view class="bar-fill" style="width:{{item.barPct}}%;"></view></view>
               </view>
               <text class="{{item.winRate >= 50 ? 't-win' : 't-loss'}}" style="font-size:30rpx;">{{item.winRate}}%</text>
+              <view class="chev"></view>
             </view>
           </block>
         </view>

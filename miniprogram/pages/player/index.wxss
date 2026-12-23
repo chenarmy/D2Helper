@@ -68,6 +68,7 @@
   border-bottom: 1rpx solid var(--border-2);
 }
 .hero-row:last-child { border-bottom: none; }
+.hero-row:active { opacity: 0.6; }
 
 /* 英雄选择器 */
 .hero-picker {
