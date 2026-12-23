@@ -760,7 +760,13 @@
   .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; }
   .filter-chip { min-height: 32px; display: inline-flex; align-items: center; padding: 0 10px; border: none; background: var(--fill-2); color: var(--text-2); font-size: 12px; font-weight: 600; border-radius: 8px; cursor: pointer; font-family: inherit; }
   .filter-chip.a-tag-blue { background: var(--accent-soft); color: var(--accent-strong); }
-  .hero-bar-row { padding: 7px 0; }
+  .hero-bar-row { padding: 7px 0; cursor: pointer; transition: opacity 0.12s; }
+  .hero-bar-row:active { opacity: 0.6; }
+  .hero-bar-row .row-chev { align-items: center; }
+  .hero-bar-row .row-chev svg { width: 14px; height: 14px; }
+  .hero-tag { cursor: pointer; border: none; font-family: inherit; transition: opacity 0.12s; }
+  .hero-tag:active { opacity: 0.65; }
+  #playerTabs { scroll-margin-top: 56px; }
 
   /* 玩家页头部 */
   .hero-card { position: relative; overflow: hidden; padding: 12px 12px 12px; }
@@ -1762,6 +1768,23 @@ function setMatchFilter(patch) {
   }
 }
 
+// 点"擅长英雄"里的一位英雄：切到"最近对局"并按这位英雄筛选（当前玩家、当前模式），列表里的每场对局可点开战报
+function openHeroMatches(heroId) {
+  const r = curRoute();
+  if (r.page !== 'player' || !heroId) return;
+  state.matchFilters = { hero: heroId, days: null, party: 0 };
+  state.matchResultFilter = 'all';
+  state.playerSubTab = 'matches';
+  resetMatchList();
+  render();
+  loadMatchList(r.id, state.playerMode);
+  requestAnimationFrame(() => {
+    const tabs = document.getElementById('playerTabs');
+    // scrollIntoView 在不支持的环境（测试用的 jsdom）里不存在：有就滚，没有就算了
+    if (tabs && typeof tabs.scrollIntoView === 'function') tabs.scrollIntoView({ block: 'start' });
+  });
+}
+
 // 英雄选择器用的全量英雄列表（带图标）
 async function loadHeroList() {
   if (state.allHeroes) return;
@@ -1900,7 +1923,8 @@ async function loadMetaHeroes() {
 
 // 筛选条件里显示英雄的中文名：优先查英雄总表，没有就从已加载的对局里找
 function heroNameOf(heroId) {
-  const known = (state.allHeroes || []).find((h) => h.heroId === heroId);
+  const known = (state.allHeroes || []).find((h) => h.heroId === heroId)
+    || (state.heroesData || []).find((h) => h.heroId === heroId);
   if (known) return known.name;
   const fromMatch = [...(state.playerCache?.matches || []), ...state.matchList].find((m) => m.heroId === heroId);
   return fromMatch ? fromMatch.heroName : `英雄 #${heroId}`;
@@ -2510,7 +2534,7 @@ function renderPlayer() {
       const maxG = Math.max(...state.heroesData.map(x => x.games));
       tabBody = `
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-          <span style="font-size:12px;color:var(--text-3);">常用前 20 英雄</span>
+          <span style="font-size:12px;color:var(--text-3);">常用前 20 英雄 · 点英雄看对局</span>
           <div class="a-segmented" style="width:120px;">
             <button class="a-seg-item ${state.heroViewMode==='bars'?'active':''}" onclick="state.heroViewMode='bars';render();">条形榜</button>
             <button class="a-seg-item ${state.heroViewMode==='tags'?'active':''}" onclick="state.heroViewMode='tags';render();">标签云</button>
@@ -2518,7 +2542,7 @@ function renderPlayer() {
         </div>
         ${state.heroViewMode === 'bars'
           ? state.heroesData.map(h => `
-            <div class="hero-bar-row">
+            <div class="hero-bar-row" onclick="openHeroMatches(${Number(h.heroId) || 0})" title="查看 ${escapeHtml(h.name)} 的对局记录">
               ${heroImgHtml(h.short, h.bg, h.heroIconUrl, h.heroFallbackUrl)}
               <div style="flex:1;min-width:0;">
                 <div style="display:flex;justify-content:space-between;">
@@ -2528,9 +2552,10 @@ function renderPlayer() {
                 <div class="a-bar-track"><div class="a-bar-fill" style="width:${Math.round((h.games/maxG)*100)}%;background:${h.winRate>=52?'var(--green-6)':'var(--arcoblue-6)'};"></div></div>
               </div>
               <div style="width:54px;text-align:right;font-size:13px;font-weight:700;color:${h.winRate>=50?'var(--text-green)':'var(--text-red)'};">${fmtPct(h.winRate)}</div>
+              <span class="row-chev">${icon('chevron')}</span>
             </div>`).join('')
           : `<div style="display:flex;flex-wrap:wrap;gap:7px;">
-              ${state.heroesData.map(h => `<span class="a-tag ${h.winRate>=55?'a-tag-green':h.winRate>=50?'a-tag-blue':'a-tag-red'}" style="padding:5px 9px;font-size:12px;">${escapeHtml(h.name)} · ${h.games}场 (${fmtPct(h.winRate)})</span>`).join('')}
+              ${state.heroesData.map(h => `<button class="a-tag hero-tag ${h.winRate>=55?'a-tag-green':h.winRate>=50?'a-tag-blue':'a-tag-red'}" style="padding:5px 9px;font-size:12px;" onclick="openHeroMatches(${Number(h.heroId) || 0})">${escapeHtml(h.name)} · ${h.games}场 (${fmtPct(h.winRate)})</button>`).join('')}
             </div>`}`;
     }
   } else {
@@ -2609,7 +2634,7 @@ function renderPlayer() {
 
     ${aiCard(`player_${d.accountId}`, 'AI 教练综合点评', '深度分析', `runAiPlayer('${d.accountId}')`)}
 
-    <div class="a-tabs" style="margin:4px 0 8px;">
+    <div class="a-tabs" id="playerTabs" style="margin:4px 0 8px;">
         <button class="a-tab ${state.playerSubTab==='matches'?'active':''}" onclick="switchPlayerSubTab('matches')">最近对局</button>
         <button class="a-tab ${state.playerSubTab==='radar'?'active':''}" onclick="switchPlayerSubTab('radar')">能力模型</button>
         <button class="a-tab ${state.playerSubTab==='heroes'?'active':''}" onclick="switchPlayerSubTab('heroes')">擅长英雄</button>
