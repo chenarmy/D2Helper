@@ -993,16 +993,16 @@ private fun HomeScreen(
                 if (pros.isNotEmpty()) {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         pros.forEach { p ->
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .width(60.dp)
+                                    .width(56.dp)
                                     .clickable { onOpenPlayer(p.accountId) }
                             ) {
-                                AvatarImage(p.avatarUrl, p.name, size = 46.dp)
+                                AvatarImage(p.avatarUrl, p.name, size = 36.dp)
                                 Spacer(Modifier.height(4.dp))
                                 Text(p.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(proTeamOf(proScene, p.accountId), fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1013,9 +1013,9 @@ private fun HomeScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         repeat(4) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Skeleton(Modifier.size(46.dp), radius = 23.dp)
+                                Skeleton(Modifier.size(36.dp), radius = 18.dp)
                                 Spacer(Modifier.height(6.dp))
-                                SkeletonLine(52.dp, height = 12.dp)
+                                SkeletonLine(48.dp, height = 12.dp)
                             }
                         }
                     }
@@ -1030,16 +1030,16 @@ private fun HomeScreen(
                 ArcoCard {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         localData.viewHistory.take(10).forEach { h ->
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .width(60.dp)
+                                    .width(56.dp)
                                     .clickable { onOpenPlayer(h.accountId) }
                             ) {
-                                AvatarImage("", h.personaName, size = 46.dp)
+                                AvatarImage("", h.personaName, size = 36.dp)
                                 Spacer(Modifier.height(4.dp))
                                 Text(h.personaName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(h.rankShort.ifBlank { h.accountId }, fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2314,16 +2314,16 @@ private fun ExploreScreen(
                 if (pros.isNotEmpty()) {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         pros.forEach { p ->
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .width(60.dp)
+                                    .width(56.dp)
                                     .clickable { onOpenPlayer(p.accountId) }
                             ) {
-                                AvatarImage(p.avatarUrl, p.name, size = 46.dp)
+                                AvatarImage(p.avatarUrl, p.name, size = 36.dp)
                                 Spacer(Modifier.height(4.dp))
                                 Text(p.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(proTeamOf(proScene, p.accountId), fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2334,9 +2334,9 @@ private fun ExploreScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         repeat(4) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Skeleton(Modifier.size(46.dp), radius = 23.dp)
+                                Skeleton(Modifier.size(36.dp), radius = 18.dp)
                                 Spacer(Modifier.height(6.dp))
-                                SkeletonLine(52.dp, height = 12.dp)
+                                SkeletonLine(48.dp, height = 12.dp)
                             }
                         }
                     }
