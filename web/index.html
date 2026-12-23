@@ -709,12 +709,12 @@
   .qico { width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: var(--bg-card); box-shadow: var(--shadow-card); border: var(--card-border); transition: transform 0.12s; }
   .qico svg { width: 20px; height: 20px; }
   .qaction span { font-size: 12px; font-weight: 600; color: var(--text-2); }
-  .astrip { display: flex; gap: 12px; overflow-x: auto; padding: 0 4px 2px; scrollbar-width: none; }
+  .astrip { display: flex; gap: 10px; overflow-x: auto; padding: 0 4px 2px; scrollbar-width: none; }
   .astrip::-webkit-scrollbar { display: none; }
-  .achip { flex-shrink: 0; width: 60px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; border: none; background: transparent; padding: 0; font-family: inherit; }
-  .achip .a-avatar { width: 46px; height: 46px; font-size: 13px; box-shadow: 0 0 0 2px var(--bg-card); }
-  .achip b { font-size: 12px; font-weight: 600; color: var(--text-1); max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .achip small { font-size: 12px; color: var(--text-3); max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .achip { flex-shrink: 0; width: 56px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; border: none; background: transparent; padding: 0; font-family: inherit; }
+  .achip .a-avatar { width: 36px; height: 36px; font-size: 12px; box-shadow: 0 0 0 2px var(--bg-card); }
+  .achip b { font-size: 12px; font-weight: 600; color: var(--text-1); max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .achip small { font-size: 12px; color: var(--text-3); max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nav-brand { font-size: 13px; font-weight: 800; letter-spacing: 1.5px; color: var(--text-3); padding-left: 4px; }
   .onboard { padding: 12px 12px 10px; }
   .onboard h2 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.2px; }
@@ -970,7 +970,7 @@
   .row-chev svg { width: 18px; height: 18px; }
   .a-link svg { width: 14px; height: 14px; margin-right: 2px; vertical-align: -2px; }
   .mine-foot { text-align: center; font-size: 12px; color: var(--text-3); padding: 2px 0 8px; }
-  .sk-chip { width: 46px; height: 46px; border-radius: 50%; }
+  .sk-chip { width: 36px; height: 36px; border-radius: 50%; }
 
   /* 职业选手榜：按队伍分组 */
   .pros-meta { font-size: 12px; color: var(--text-3); margin: -2px 4px 6px; }
@@ -2209,7 +2209,7 @@ function renderHome() {
       <div class="astrip">
         ${people.list.slice(0, 10).map(x => `
           <button class="achip" onclick="openPlayer('${x.accountId}')">
-            ${avatarHtml(x.avatarUrl, x.personaName, 'circle', 'width:46px;height:46px;font-size:13px;')}
+            ${avatarHtml(x.avatarUrl, x.personaName, 'circle', 'width:36px;height:36px;font-size:12px;')}
             <b>${escapeHtml(x.personaName)}</b>
             <small title="${escapeHtml(x.rankShort || (x.withGames ? `同队 ${x.withGames} 局` : ''))}">${escapeHtml(x.rankShort || (x.withGames ? `${x.withGames} 局同队` : ''))}</small>
           </button>`).join('')}
@@ -2260,14 +2260,14 @@ function proStripHtml(limit) {
   const has = loadProScene();
   if (!has && !state.proScene) {
     if (!state.proFailed) {
-      return `<div class="a-card"><div class="astrip">${Array.from({ length: 5 }, () => '<span class="achip"><span class="sk sk-chip"></span><span class="sk sk-line" style="width:46px;margin:0;"></span></span>').join('')}</div></div>`;
+      return `<div class="a-card"><div class="astrip">${Array.from({ length: 5 }, () => '<span class="achip"><span class="sk sk-chip"></span><span class="sk sk-line" style="width:36px;margin:0;"></span></span>').join('')}</div></div>`;
     }
     state.proScene = proFallbackScene();
   }
   const players = state.proScene.teams.flatMap((t) => t.players.map((p) => ({ ...p, team: t }))).slice(0, limit);
   return `<div class="a-card"><div class="astrip">${players.map((p) => `
     <button class="achip" onclick="openPlayer('${p.accountId}')">
-      ${avatarHtml(p.avatarUrl, p.name, 'circle', 'width:46px;height:46px;font-size:13px;')}
+      ${avatarHtml(p.avatarUrl, p.name, 'circle', 'width:36px;height:36px;font-size:12px;')}
       <b>${escapeHtml(p.name)}</b>
       <small>${escapeHtml(p.sub || p.team.name)}</small>
     </button>`).join('')}</div></div>`;
@@ -2336,7 +2336,7 @@ function playerStripHtml(items) {
       <div class="astrip">
         ${items.map(item => `
           <button class="achip" onclick="openPlayer('${item.id}')">
-            ${avatarHtml(item.avatar, item.name, 'circle', 'width:46px;height:46px;font-size:13px;')}
+            ${avatarHtml(item.avatar, item.name, 'circle', 'width:36px;height:36px;font-size:12px;')}
             <b>${escapeHtml(item.name)}</b>
             <small>${escapeHtml(item.sub)}</small>
           </button>`).join('')}
