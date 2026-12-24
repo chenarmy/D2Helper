@@ -119,16 +119,51 @@ struct SectionHeader: View {
     }
 }
 
-/// 近 20 场的一格：英雄图铺满正方形，赢绿框、输红框、MVP 金框
+/// MVP 的金框 + 呼吸光晕（近 20 场的格子、对局行里的英雄图共用）：光晕一明一暗之间循环。
+/// 只在内容外面画阴影和描边，不占布局尺寸，所以不会把格子 / 英雄图撑大；
+/// 系统开了"减弱动态效果"时不起动画，只留一条静态的金框。
+struct MvpGlowModifier: ViewModifier {
+    /// 是否 MVP：只有 MVP 才有金框和动画
+    let active: Bool
+    /// 和被包住的那一块的圆角一致，描边才贴着边
+    let cornerRadius: CGFloat
+    let theme: ArcoTheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // 呼吸光晕的相位：一明一暗之间循环
+    @State private var glow = false
+
+    func body(content: Content) -> some View {
+        content
+            .shadow(
+                color: active && !reduceMotion ? theme.gold.opacity(glow ? 0.8 : 0.15) : Color.clear,
+                radius: glow ? 6 : 2
+            )
+            // 描边：动画时在 0.7 ↔ 1 之间呼吸；减弱动态效果时固定成一条完整的金框
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .stroke(active ? theme.gold.opacity((glow || reduceMotion) ? 1 : 0.7) : Color.clear, lineWidth: 2)
+            )
+            .onAppear {
+                guard active, !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { glow = true }
+            }
+    }
+}
+
+extension View {
+    /// MVP 的金框 + 呼吸光晕，见 MvpGlowModifier
+    func mvpGlow(active: Bool, cornerRadius: CGFloat, theme: ArcoTheme) -> some View {
+        modifier(MvpGlowModifier(active: active, cornerRadius: cornerRadius, theme: theme))
+    }
+}
+
+/// 近 20 场的一格：英雄图铺满正方形，赢绿框、输红框、MVP 金框（带呼吸光晕，见 mvpGlow）
 struct HeroFormTile: View {
     let m: MatchSummary
     let theme: ArcoTheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    // MVP 的呼吸光晕：一明一暗之间循环
-    @State private var glow = false
 
     var body: some View {
-        let frame = m.mvp ? theme.gold : (m.win ? theme.green : theme.red)
+        let frame = m.win ? theme.green : theme.red
         ZStack {
             (m.mvp ? theme.gold.opacity(0.10) : (m.win ? theme.rowWin : theme.rowLoss))
             if !m.heroIconUrl.isEmpty {
@@ -139,13 +174,9 @@ struct HeroFormTile: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 10))
-        // MVP：金框 + 呼吸光晕（不写字）；系统开了"减弱动态效果"时只保留金框
-        .shadow(color: m.mvp ? theme.gold.opacity(glow ? 0.8 : 0.15) : Color.clear, radius: glow ? 6 : 2)
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(m.mvp ? theme.gold.opacity(glow ? 1 : 0.7) : frame, lineWidth: 2))
-        .onAppear {
-            guard m.mvp, !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { glow = true }
-        }
+        // MVP：金框 + 呼吸光晕（不写字），由 mvpGlow 画；系统开了"减弱动态效果"时只保留金框
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(m.mvp ? Color.clear : frame, lineWidth: 2))
+        .mvpGlow(active: m.mvp, cornerRadius: 10, theme: theme)
     }
 }
 
@@ -223,12 +254,13 @@ struct HeroBoardTile: View {
     }
 }
 
-/// 右箭头
+/// 右箭头；对局列表 / 擅长英雄那种紧凑的行传 14
 struct Chevron: View {
     let theme: ArcoTheme
+    var size: CGFloat = 12
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: size, weight: .semibold))
             .foregroundColor(theme.text4)
     }
 }
@@ -426,7 +458,9 @@ func matchStreaks(_ matches: [MatchSummary]) -> [String: MatchStreak] {
     return out
 }
 
-/// 对局行：英雄图、英雄名和胜负、连胜/连败标记、时间和开黑人数，右边是 KDA
+/// 对局行：英雄图、英雄名和胜负、连胜/连败标记、时间和开黑人数，右边是 KDA。
+/// 英雄图 48×28，横向内边距和各项之间的间距都是 8pt，把宽度留给英雄名。
+/// MVP 不再在标题行里写字，由英雄图自己表示：金框 + 呼吸光晕（和近 20 场的格子一样，见 mvpGlow）。
 struct MatchRow: View {
     let m: MatchSummary
     let meta: String
@@ -434,14 +468,24 @@ struct MatchRow: View {
     var streak: MatchStreak? = nil
 
     var body: some View {
-        HStack(spacing: 10) {
-            HeroTileView(short: m.heroShort, colorHex: m.heroColorHex, iconUrl: m.heroIconUrl)
+        HStack(spacing: 8) {
+            HeroTileView(
+                short: m.heroShort,
+                colorHex: m.heroColorHex,
+                iconUrl: m.heroIconUrl,
+                width: 48,
+                height: 28,
+                cornerRadius: 8
+            )
+            .mvpGlow(active: m.mvp, cornerRadius: 8, theme: theme)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
+                    // 只有英雄名可以让位（放不下时末尾省略）；胜负和连胜标记保持完整，不被挤成"6…"
                     Text(m.heroName).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
                     Text(m.win ? "胜" : "负")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(m.win ? theme.textGreen : theme.textRed)
+                        .fixedSize()
                     if let s = streak {
                         Text(s.text)
                             .font(.system(size: 12, weight: .bold))
@@ -450,19 +494,13 @@ struct MatchRow: View {
                             .padding(.vertical, 1)
                             .background(s.win ? theme.greenBg : theme.redBg)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
-                    }
-                    if m.mvp {
-                        Text("MVP")
-                            .font(.system(size: 12, weight: .heavy))
-                            .foregroundColor(Color(hex: 0x1A1408))
-                            .padding(.horizontal, 5)
-                            .background(theme.gold)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .fixedSize()
                     }
                 }
                 Text(meta).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
             }
-            Spacer(minLength: 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // 右边一列按内容宽度放、不压缩（和网页 / Android 一致）：中间一列吃掉剩下的宽度
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(m.kills) / \(m.deaths) / \(m.assists)")
                     .font(.system(size: 15, weight: .bold))
@@ -473,7 +511,8 @@ struct MatchRow: View {
                     .foregroundColor(theme.text3)
                     .lineLimit(1)
             }
-            Chevron(theme: theme)
+            .fixedSize()
+            Chevron(theme: theme, size: 14)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
@@ -546,6 +585,53 @@ struct ArcoSegmented: View {
         .padding(3)
         .background(theme.fill2)
         .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// 下划线页签（玩家页的 5 个子页签用）：各项平分一行、不横向滚动，窄屏上最后一项也不会被截掉。
+/// 选中项的文字用 text1，下面一条铺满该项宽度的金色下划线；整条下面有一条细线
+struct UnderlineTabBar: View {
+    let tabs: [(String, String)]
+    let selected: String
+    let theme: ArcoTheme
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(tabs, id: \.0) { key, label in
+                    tabButton(key: key, label: label)
+                }
+            }
+            RowDivider(theme: theme)
+        }
+    }
+
+    private func tabButton(key: String, label: String) -> some View {
+        let active = key == selected
+        return Button {
+            onSelect(key)
+        } label: {
+            VStack(spacing: 0) {
+                Text(label)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(active ? theme.text1 : theme.text3)
+                    .lineLimit(1)
+                    // 375pt 宽的屏幕上每项有 65pt，四个字 56pt 放得下；更窄时才缩到 13pt，再窄才省略
+                    .minimumScaleFactor(13.0 / 14.0)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
+                // 选中项的下划线：铺满这一项的宽度；没选中时留同样高度的空位，各项高度才一致
+                Capsule()
+                    .fill(active ? theme.accentFill : Color.clear)
+                    .frame(height: 2)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -627,7 +713,7 @@ struct QuickActionLabel: View {
     }
 }
 
-/// 本周战绩卡：头像、名字和段位在第一行，胜率大字 + 胜负条，下面是最近 8 场的英雄格子
+/// 本周战绩卡：头像、名字和段位在第一行，胜率大字 + 胜负条，下面是最近 10 场的英雄格子
 struct WeekCard: View {
     let card: BoundAccountCard
     let theme: ArcoTheme
@@ -770,6 +856,64 @@ struct WeekCardSkeleton: View {
     }
 }
 
+/// 把一个视图的宽度限制在 minWidth...maxWidth 之间，同时让里面的文字照常截断：
+/// 先问它想要多宽，超过上限就按上限再问一次。横向滚动里系统不给宽度，
+/// 直接用 frame(maxWidth:) 时文字不会截断，只会溢出盖到旁边一格
+private struct WidthCappedLayout: Layout {
+    let minWidth: CGFloat
+    let maxWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = fittedWidth(subviews)
+        guard let subview = subviews.first else { return CGSize(width: width, height: 0) }
+        let height = subview.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        let width = fittedWidth(subviews)
+        subview.place(
+            at: CGPoint(x: bounds.midX - width / 2, y: bounds.minY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: width, height: bounds.height)
+        )
+    }
+
+    /// 这一块的宽度：内容想要的宽度，夹在 minWidth 和 maxWidth 之间
+    private func fittedWidth(_ subviews: Subviews) -> CGFloat {
+        let wanted = subviews.first?.sizeThatFits(.unspecified).width ?? 0
+        return min(max(wanted, minWidth), maxWidth)
+    }
+}
+
+/// 一排头像里的一格（首页"最近查看"、首页 / 发现页的"职业选手"共用）：36pt 的圆头像、名字、一行小字，都居中。
+/// 宽度跟着内容走：最窄 56、最宽 96——短名字（Team Yandex）不再被截断，长名字到 96 封顶、末尾省略
+struct AvatarStripChip: View {
+    let avatarUrl: String
+    let name: String
+    let sub: String
+    let theme: ArcoTheme
+
+    var body: some View {
+        WidthCappedLayout(minWidth: 56, maxWidth: 96) {
+            VStack(spacing: 4) {
+                AvatarImage(url: avatarUrl, name: name, size: 36, circle: true, theme: theme)
+                Text(name)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(theme.text1)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text(sub)
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.text3)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+    }
+}
+
 /// 职业选手的一排：首页 / 发现页只摆前 10 位，点「全部」进职业选手榜
 struct ProStripCard: View {
     let scene: ProScene?
@@ -793,18 +937,12 @@ struct ProStripCard: View {
                     HStack(spacing: 10) {
                         ForEach(pros) { p in
                             NavigationLink(value: AppNavDest.player(p.accountId)) {
-                                VStack(spacing: 4) {
-                                    AvatarImage(url: p.avatarUrl, name: p.name, size: 36, circle: true, theme: theme)
-                                    Text(p.name)
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundColor(theme.text1)
-                                        .lineLimit(1)
-                                    Text(scene?.teamName(of: p.accountId) ?? "")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(theme.text3)
-                                        .lineLimit(1)
-                                }
-                                .frame(width: 56)
+                                AvatarStripChip(
+                                    avatarUrl: p.avatarUrl,
+                                    name: p.name,
+                                    sub: scene?.teamName(of: p.accountId) ?? "",
+                                    theme: theme
+                                )
                             }
                             .buttonStyle(.plain)
                         }

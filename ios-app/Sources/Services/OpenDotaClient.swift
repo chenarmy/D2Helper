@@ -740,7 +740,8 @@ actor OpenDotaClient {
         for acc in accounts {
             async let profAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)", scope: scope)
             async let wlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)/wl", query: ["date": "7", "lobby_type": "7"], scope: scope)
-            async let matchesAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)/matches", query: ["limit": "10", "lobby_type": "7"], scope: scope)
+            // 和玩家页"天梯"页签是同一个请求（最近 20 场天梯），两处共用一份缓存，估算样本也才完全一样
+            async let matchesAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)/matches", query: modeQuery(.ranked).merging(["limit": "20"], uniquingKeysWith: { _, b in b }), scope: scope)
 
             let prof = await profAny as? [String: Any]
             let wl = await wlAny as? [String: Any]
@@ -754,8 +755,10 @@ actor OpenDotaClient {
                 let radWin = (m["radiant_win"] as? Bool) ?? false
                 return slot < 128 ? radWin : !radWin
             }
-            // 天梯分自动估算（见 MmrEstimator）：段位为准绳，这 8 场天梯对局的平均段位修正
-            let mmr = MmrEstimator.estimate(rankTier: rankTier, leaderboardRank: leaderboardRank, rankedAvgRanks: matches.prefix(8).map { intVal($0["average_rank"]) })
+            // 天梯分自动估算（见 MmrEstimator）：段位为准绳，最近天梯对局的平均段位修正。
+            // 样本和玩家页完全一样：最近 20 场天梯里最靠前的 10 场有效样本（刚打完还没解析的那场没有 average_rank，自动跳过），
+            // 首页卡片和玩家页显示的天梯分才一定一致
+            let mmr = MmrEstimator.estimate(rankTier: rankTier, leaderboardRank: leaderboardRank, rankedAvgRanks: matches.map { intVal($0["average_rank"]) })
 
             result.append(BoundAccountCard(
                 account: acc,

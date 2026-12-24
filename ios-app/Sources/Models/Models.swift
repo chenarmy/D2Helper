@@ -146,7 +146,7 @@ struct BoundAccountCard: Identifiable {
     let weekWin: Int
     let weekLose: Int
     let recentOutcomes: [Bool]
-    // 头像和最近 8 场天梯对局：首页的本周战绩卡直接摆出来，不用点进档案
+    // 头像和最近 10 场天梯对局：首页的本周战绩卡直接摆出来，不用点进档案
     var avatarUrl: String = ""
     var recentMatches: [MatchSummary] = []
 }

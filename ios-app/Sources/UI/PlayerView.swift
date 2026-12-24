@@ -406,7 +406,8 @@ struct PlayerView: View {
                     HStack(spacing: 6) {
                         Text("与我的主号同队开黑 \(peer.total) 场").font(.system(size: 12)).foregroundColor(theme.blue)
                         Spacer(minLength: 4)
-                        Text("\(peer.wins) 胜 \(peer.losses) 负（\(DotaMeta.fmtPct(peer.winRate))）")
+                        // 胜 / 负一律写成"x 胜 / y 负"
+                        Text("\(peer.wins) 胜 / \(peer.losses) 负（\(DotaMeta.fmtPct(peer.winRate))）")
                             .font(.system(size: 12, weight: .bold)).foregroundColor(theme.blue).lineLimit(1)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 10)
@@ -461,8 +462,9 @@ struct PlayerView: View {
                     ArcoTagView(text: "\(s.count) \(s.win ? "连胜" : "连败")", tone: s.win ? "green" : "red", theme: theme)
                 }
                 Spacer(minLength: 8)
+                // 胜 / 负一律写成"x 胜 / y 负"（和首页的本周战绩卡一致）
                 Text("\(ov.evaluation.wins) 胜").font(.system(size: 13, weight: .bold)).foregroundColor(theme.textGreen)
-                Text(" · ").font(.system(size: 13)).foregroundColor(theme.text4)
+                Text(" / ").font(.system(size: 13)).foregroundColor(theme.text4)
                 Text("\(ov.evaluation.losses) 负").font(.system(size: 13, weight: .bold)).foregroundColor(theme.textRed)
                 Text(" · ").font(.system(size: 13)).foregroundColor(theme.text4)
                 Text("KDA \(ov.evaluation.kdaText)").font(.system(size: 13)).foregroundColor(theme.text2).lineLimit(1)
@@ -488,8 +490,9 @@ struct PlayerView: View {
 
     private func subTabCard(_ ov: PlayerOverview) -> some View {
         ArcoCard(theme: theme, spacing: 8) {
-            ArcoSegmented(
-                options: [("matches", "对局"), ("radar", "能力"), ("heroes", "英雄"), ("trend", "段位走势"), ("peers", "战友")],
+            // 5 个子页签平分一行、不横向滚动：和网页 / 小程序 / Android 用同一组页签名，窄屏上也全部露出来
+            UnderlineTabBar(
+                tabs: [("matches", "最近对局"), ("radar", "能力模型"), ("heroes", "擅长英雄"), ("trend", "段位走势"), ("peers", "开黑战友")],
                 selected: subTab,
                 theme: theme
             ) { next in
@@ -690,19 +693,25 @@ struct PlayerView: View {
                 let maxG = max(1, heroes.map(\.games).max() ?? 1)
                 ForEach(heroes) { h in
                     Button {
-                        // 点英雄看这个英雄的对局历史：切到"对局"并按该英雄筛选，滚到页签位置
+                        // 点英雄看这个英雄的对局历史：切到"最近对局"并按该英雄筛选，滚到页签位置
                         resultFilter = "all"
                         subTab = "matches"
                         applyFilters(MatchFilters(hero: h.heroId))
                         tabsScrollToken += 1
                     } label: {
-                        HStack(spacing: 10) {
-                            HeroTileView(short: h.short, colorHex: h.colorHex, iconUrl: h.heroIconUrl)
+                        // 英雄图 48×28、间距 8、胜率一栏 46：四个字的英雄名配三位数的场次，360pt 宽也放得下
+                        HStack(spacing: 8) {
+                            HeroTileView(short: h.short, colorHex: h.colorHex, iconUrl: h.heroIconUrl, width: 48, height: 28, cornerRadius: 8)
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
                                     Text(h.name).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
                                     Spacer(minLength: 4)
-                                    Text("\(h.wins)胜/\(h.games)场").font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
+                                    // 场次靠中间一栏的右边对齐，数字等宽；真放不下时先省略英雄名，数字不动
+                                    Text("\(h.wins) 胜 / \(h.games) 场")
+                                        .font(.system(size: 12).monospacedDigit())
+                                        .foregroundColor(theme.text3)
+                                        .lineLimit(1)
+                                        .layoutPriority(1)
                                 }
                                 GeometryReader { geo in
                                     ZStack(alignment: .leading) {
@@ -717,10 +726,12 @@ struct PlayerView: View {
                             Text(DotaMeta.fmtPct(h.winRate))
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundColor(h.winRate >= 50 ? theme.textGreen : theme.textRed)
-                                .frame(width: 54, alignment: .trailing)
-                            Chevron(theme: theme)
+                                .frame(width: 46, alignment: .trailing)
+                            Chevron(theme: theme, size: 14)
                         }
                         .padding(.vertical, 6)
+                        // 英雄图缩小后行高仍是 44，点按区域不跟着缩水
+                        .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

@@ -122,7 +122,7 @@ struct HomeView: View {
                         }
                     }
 
-                    // 本周战绩：胜率大字 + 最近 8 场的英雄格子；新用户只给一张引导卡
+                    // 本周战绩：胜率大字 + 最近 10 场的英雄格子；新用户只给一张引导卡
                     let filtered = activeFilter == "all" ? accountCards : accountCards.filter { $0.account.accountId == activeFilter }
                     if loading && accountCards.isEmpty {
                         WeekCardSkeleton(theme: theme)
@@ -300,12 +300,13 @@ struct HomeView: View {
                                 HStack(spacing: 10) {
                                     ForEach(store.data.viewHistory.prefix(10)) { h in
                                         NavigationLink(value: AppNavDest.player(h.accountId)) {
-                                            VStack(spacing: 4) {
-                                                AvatarImage(url: "", name: h.personaName, size: 36, circle: true, theme: theme)
-                                                Text(h.personaName).font(.system(size: 12, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
-                                                Text(h.rankShort.isEmpty ? h.accountId : h.rankShort).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
-                                            }
-                                            .frame(width: 56)
+                                            // 宽度跟着内容走（56~96）：短名字不再被截断，长名字到 96 封顶省略
+                                            AvatarStripChip(
+                                                avatarUrl: "",
+                                                name: h.personaName,
+                                                sub: h.rankShort.isEmpty ? h.accountId : h.rankShort,
+                                                theme: theme
+                                            )
                                         }
                                         .buttonStyle(.plain)
                                     }

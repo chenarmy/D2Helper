@@ -327,6 +327,7 @@ struct LeagueView: View {
     }
 
     private func seriesCard(_ series: Series) -> some View {
+        // 赛事页里的系列赛都属于同一个赛事：小字里不再重复赛事名
         SeriesCard(
             series: series,
             expanded: expandedKey == series.seriesKey,
@@ -336,7 +337,8 @@ struct LeagueView: View {
             },
             onStream: {
                 self.streamTarget = self.seriesTarget(series)
-            }
+            },
+            showLeagueName: false
         )
     }
 

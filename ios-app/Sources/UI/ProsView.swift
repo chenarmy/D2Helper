@@ -167,6 +167,7 @@ struct ProsView: View {
 
     private func teamSub(_ team: ProTeam) -> String {
         let last = team.lastMatchTime > 0 ? " · 最近一场 \(DotaMeta.whenText(team.lastMatchTime, fallback: ""))" : ""
-        return "评分 \(team.rating) · \(team.wins) 胜 \(team.losses) 负\(last)"
+        // 胜 / 负一律写成"x 胜 / y 负"
+        return "评分 \(team.rating) · \(team.wins) 胜 / \(team.losses) 负\(last)"
     }
 }

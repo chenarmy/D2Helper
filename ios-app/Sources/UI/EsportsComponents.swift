@@ -5,7 +5,8 @@ import UIKit
  * 赛事中心的通用块：一行对阵、系列赛卡、按钮、看直播弹窗（赛事中心页和赛事页共用）。
  */
 
-/// 一行对阵：队名 - 大比分 - 队名（两边镜像），sub 是比分下面的小字（第几局 / 赛事和时间）
+/// 一行对阵：队名 - 大比分 - 队名（两边镜像、各占一半宽度），中间一栏只放比分；
+/// 第几局 / 赛事名 / 时间这类小字（sub）放在对阵下面的单独一行，居中、单行，不挤占队名的宽度
 struct EsportsVsRow: View {
     let teamA: EsportsTeam
     let teamB: EsportsTeam
@@ -15,19 +16,33 @@ struct EsportsVsRow: View {
     let theme: ArcoTheme
 
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            teamColumn(teamA, side: "天辉", trailing: false)
-            scoreColumn
-            teamColumn(teamB, side: "夜魇", trailing: true)
+        VStack(spacing: 6) {
+            HStack(alignment: .center, spacing: 8) {
+                teamColumn(teamA, side: "天辉", trailing: false)
+                scoreColumn
+                teamColumn(teamB, side: "夜魇", trailing: true)
+            }
+            // 对阵下面的小字：单行居中，放不下时在末尾省略
+            if !sub.isEmpty {
+                Text(sub)
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.text3)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
         }
     }
 
+    /// 队名最多两行（左边靠左、右边靠右对齐），下面是天辉 / 夜魇；左右两列等宽
     private func teamColumn(_ team: EsportsTeam, side: String, trailing: Bool) -> some View {
         VStack(alignment: trailing ? .trailing : .leading, spacing: 0) {
             Text(team.name.isEmpty ? "待定" : team.name)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(theme.text1)
-                .lineLimit(1)
+                .lineLimit(2)
+                .truncationMode(.tail)
+                .multilineTextAlignment(trailing ? .trailing : .leading)
             Text(side)
                 .font(.system(size: 12))
                 .foregroundColor(theme.text3)
@@ -36,31 +51,21 @@ struct EsportsVsRow: View {
         .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)
     }
 
-    /// 比分居中，下面的小字最多两行；大比分按"各自赢了几局"算，所以左边绿、右边红
+    /// 比分居中，只占比分本身的宽度（不限宽、也不让位），剩下的宽度都给两边队名；
+    /// 大比分按"各自赢了几局"算，所以左边绿、右边红
     private var scoreColumn: some View {
-        VStack(spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(scoreA)")
-                    .font(.system(size: 24, weight: .heavy).monospacedDigit())
-                    .foregroundColor(theme.textGreen)
-                Text(":")
-                    .font(.system(size: 16))
-                    .foregroundColor(theme.text4)
-                Text("\(scoreB)")
-                    .font(.system(size: 24, weight: .heavy).monospacedDigit())
-                    .foregroundColor(theme.textRed)
-            }
-            if !sub.isEmpty {
-                Text(sub)
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.text3)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text("\(scoreA)")
+                .font(.system(size: 24, weight: .heavy).monospacedDigit())
+                .foregroundColor(theme.textGreen)
+            Text(":")
+                .font(.system(size: 16))
+                .foregroundColor(theme.text4)
+            Text("\(scoreB)")
+                .font(.system(size: 24, weight: .heavy).monospacedDigit())
+                .foregroundColor(theme.textRed)
         }
-        .frame(maxWidth: 168)
-        .fixedSize(horizontal: false, vertical: true)
-        .layoutPriority(1)
+        .fixedSize()
     }
 }
 
@@ -108,7 +113,8 @@ struct EsportsSecondaryButton: View {
     }
 }
 
-/// 系列赛：一行对阵 + 大比分；点一下展开 / 收起各局，每一局可点进战报
+/// 系列赛：一行对阵 + 大比分；点一下展开 / 收起各局，每一局可点进战报。
+/// showLeagueName = false 时对阵下面的小字不带赛事名（赛事页里每个系列赛都是同一个赛事，不用重复）
 struct SeriesCard: View {
     let series: Series
     /// 是否展开各局
@@ -116,6 +122,7 @@ struct SeriesCard: View {
     let theme: ArcoTheme
     let onToggle: () -> Void
     let onStream: () -> Void
+    var showLeagueName: Bool = true
 
     var body: some View {
         ArcoCard(theme: theme, spacing: 8) {
@@ -160,11 +167,15 @@ struct SeriesCard: View {
         }
     }
 
-    /// 比分下面的小字：赛事名 · BO 几 · 多久以前
+    /// 对阵下面的小字：赛事名 · BO 几 · 多久以前（系列赛最后一局的时间）；空的部分不拼进去
     private var subText: String {
         let when = DotaMeta.whenText(series.lastTime, fallback: "")
         let bestOfText = series.bestOf > 1 ? "BO\(series.bestOf)" : "单场"
-        return [series.leagueName, bestOfText, when].filter { !$0.isEmpty }.joined(separator: " · ")
+        var parts = [bestOfText, when]
+        if showLeagueName {
+            parts.insert(series.leagueName, at: 0)
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// 这一局的胜者（A / B = 最新一局的天辉 / 夜魇）；认不出队伍时为 nil

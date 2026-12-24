@@ -126,13 +126,19 @@ struct AvatarBadgeView: View {
     }
 }
 
-/// 英雄图：64×36 的横条（对局列表、出装、BP 之外的地方都用它）；一排要摆五个时传小一号的 width / height
+/// 英雄图：默认 56×32 的横条（战报里用）；对局列表 / 擅长英雄里传 48×28，
+/// 赛事直播里一排要摆五个时传 28×16。圆角默认跟着高度走，外面要包描边 / 光晕时用 cornerRadius 指定
 struct HeroTileView: View {
     let short: String
     let colorHex: UInt32
     var iconUrl: String = ""
     var width: CGFloat = 56
     var height: CGFloat = 32
+    /// nil = 按高度自动（高度 ≥ 32 用 8，否则 4）
+    var cornerRadius: CGFloat? = nil
+
+    /// 实际用的圆角：外面的裁剪用它，外面再包描边 / 光晕时也传这个值
+    var radius: CGFloat { cornerRadius ?? (height >= 32 ? 8 : 4) }
 
     var body: some View {
         ZStack {
@@ -155,7 +161,7 @@ struct HeroTileView: View {
             }
         }
         .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: height >= 32 ? 8 : 4))
+        .clipShape(RoundedRectangle(cornerRadius: radius))
     }
 }
 
