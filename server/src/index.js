@@ -151,8 +151,9 @@ app.get('/api/accounts', cacheAware(async (req) => {
       ]);
 
       const rank = decodeRankTier(profile?.rank_tier, profile?.leaderboard_rank);
-      // 天梯分自动估算：段位为准绳，最近 8 场天梯对局的平均段位修正（见 estimateMmr）
-      const mmr = estimateMmr(profile?.rank_tier, profile?.leaderboard_rank, Array.isArray(recentMatches) ? recentMatches.slice(0, 8).map((m) => m.average_rank) : []);
+      // 天梯分自动估算：段位为准绳，最近 10 场天梯对局的平均段位修正（见 estimateMmr）。
+      // 和玩家页用同一批样本（最近 10 场天梯），首页卡片和档案页的分数才一致
+      const mmr = estimateMmr(profile?.rank_tier, profile?.leaderboard_rank, Array.isArray(recentMatches) ? recentMatches.map((m) => m.average_rank) : []);
       const formattedRecent = Array.isArray(recentMatches)
         ? recentMatches.slice(0, 10).map(formatMatchSummary)
         : [];
@@ -169,7 +170,7 @@ app.get('/api/accounts', cacheAware(async (req) => {
         displayMmr: mmr.mmr,
         mmrSource: mmr.source,
         mmrSample: mmr.sample,
-        // 最近 8 场天梯对局（英雄、胜负、KDA）：首页直接摆出来，不用点进档案才知道最近打得怎么样
+        // 最近 10 场天梯对局（英雄、胜负、KDA）：首页直接摆出来，不用点进档案才知道最近打得怎么样
         recentMatches: formattedRecent,
         weekWin: Number(weekWl?.win) || 0,
         weekLose: Number(weekWl?.lose) || 0,
