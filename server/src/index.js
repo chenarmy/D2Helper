@@ -147,12 +147,13 @@ app.get('/api/accounts', cacheAware(async (req) => {
       const [profile, weekWl, recentMatches] = await Promise.all([
         safe(fetchPlayerProfile(acc.accountId), null),
         safe(fetchPlayerWL(acc.accountId, { date: 7, lobby_type: 7 }), { win: 0, lose: 0 }),
-        safe(fetchPlayerMatches(acc.accountId, { limit: 10, lobby_type: 7 }), [])
+        // 和玩家页"天梯"页签是同一个请求（最近 20 场天梯）：共用服务端缓存，估算样本也才完全一样
+        safe(fetchPlayerMatches(acc.accountId, { ...MODE_QUERY_MAP.ranked.params, limit: 20 }), [])
       ]);
 
       const rank = decodeRankTier(profile?.rank_tier, profile?.leaderboard_rank);
-      // 天梯分自动估算：段位为准绳，最近 10 场天梯对局的平均段位修正（见 estimateMmr）。
-      // 和玩家页用同一批样本（最近 10 场天梯），首页卡片和档案页的分数才一致
+      // 天梯分自动估算：段位为准绳，最近天梯对局的平均段位修正（见 estimateMmr）。
+      // 样本和玩家页完全一样：最近 20 场天梯里最靠前的 10 场有效样本（刚打完还没解析的那场没有 average_rank，自动跳过）
       const mmr = estimateMmr(profile?.rank_tier, profile?.leaderboard_rank, Array.isArray(recentMatches) ? recentMatches.map((m) => m.average_rank) : []);
       const formattedRecent = Array.isArray(recentMatches)
         ? recentMatches.slice(0, 10).map(formatMatchSummary)
