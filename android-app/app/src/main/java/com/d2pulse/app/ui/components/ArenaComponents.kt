@@ -27,10 +27,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -148,22 +159,41 @@ fun SectionHeader(
     }
 }
 
-/** 近 20 场的一格：英雄图铺满正方形，赢绿框、输红框、MVP 金框 */
+/** 近 20 场的一格：英雄图铺满正方形，赢绿框、输红框、MVP 金框带呼吸光晕（不写字） */
 @Composable
 fun HeroFormTile(m: MatchSummary, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val arco = LocalArco.current
     val shape = RoundedCornerShape(10.dp)
-    val frame = when {
-        m.mvp -> arco.gold
-        m.win -> arco.green
-        else -> arco.red
-    }
+    // MVP 的金框做呼吸：光晕在一明一暗之间循环；只有 MVP 的格子才起动画
+    val glowAlpha = if (m.mvp) {
+        val transition = rememberInfiniteTransition(label = "mvpGlow")
+        transition.animateFloat(
+            initialValue = 0.15f,
+            targetValue = 0.7f,
+            animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "mvpGlowAlpha"
+        ).value
+    } else 0f
     Box(
         modifier = modifier
             .aspectRatio(1f)
+            // 光晕画在格子外面一圈（父布局不裁剪，也不占格子的大小），所以放在 clip 的外面
+            .drawWithContent {
+                drawContent()
+                if (m.mvp) {
+                    val pad = 3.dp.toPx()
+                    drawRoundRect(
+                        color = arco.gold.copy(alpha = glowAlpha),
+                        topLeft = Offset(-pad, -pad),
+                        size = Size(size.width + pad * 2, size.height + pad * 2),
+                        cornerRadius = CornerRadius(13.dp.toPx()),
+                        style = Stroke(width = 3.dp.toPx())
+                    )
+                }
+            }
             .clip(shape)
-            .background(if (m.win) arco.rowWin else arco.rowLoss)
-            .border(2.dp, frame, shape)
+            .background(if (m.mvp) arco.gold.copy(alpha = 0.10f) else if (m.win) arco.rowWin else arco.rowLoss)
+            .border(2.dp, if (m.mvp) arco.gold else if (m.win) arco.green else arco.red, shape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -172,23 +202,10 @@ fun HeroFormTile(m: MatchSummary, modifier: Modifier = Modifier, onClick: () -> 
         } else {
             Text(m.heroShort, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        if (m.mvp) {
-            Text(
-                "MVP",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color(0xFF1A1408),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .clip(RoundedCornerShape(bottomStart = 8.dp))
-                    .background(arco.gold)
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
-            )
-        }
     }
 }
 
-/** 版本胜率榜的一格：英雄图铺满正方形，名字和胜率压在下沿；前三名金框 */
+/// 版本胜率榜的一格：英雄图铺满正方形，名字和胜率压在下沿；前三名金框
 @Composable
 fun HeroBoardTile(
     rank: Int,

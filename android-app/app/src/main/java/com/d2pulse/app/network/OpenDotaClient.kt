@@ -263,7 +263,7 @@ class OpenDotaClient(
                     runCatching { getJson(scope, "/players/${acc.accountId}/wl", mapOf("date" to "7", "lobby_type" to "7")) }.getOrNull()
                 }
                 val matchDef = async {
-                    runCatching { getJson(scope, "/players/${acc.accountId}/matches", mapOf("limit" to "8", "lobby_type" to "7")) }.getOrNull()
+                    runCatching { getJson(scope, "/players/${acc.accountId}/matches", mapOf("limit" to "10", "lobby_type" to "7")) }.getOrNull()
                 }
                 val prof = profDef.await()?.jsonObject
                 val wl = wlDef.await()?.jsonObject
@@ -291,7 +291,7 @@ class OpenDotaClient(
                     weekLose = wl?.intOrNull("lose") ?: 0,
                     recentOutcomes = outcomes,
                     avatarUrl = profileObj?.strOrNull("avatarfull").orEmpty(),
-                    recentMatches = matches.take(8).mapNotNull { parseMatchSummary(it.jsonObject) }
+                    recentMatches = matches.take(10).mapNotNull { parseMatchSummary(it.jsonObject) }
                 )
             }
         }.awaitAll()

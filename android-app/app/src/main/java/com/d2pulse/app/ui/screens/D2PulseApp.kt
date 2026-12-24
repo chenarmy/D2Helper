@@ -100,7 +100,7 @@ fun D2PulseRoot(store: LocalStore) {
     }
     val aiClient = remember { AiClient() }
     val updater = remember { UpdateChecker() }
-    val currentVersion = "1.4.0"
+    val currentVersion = "1.4.1"
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
@@ -1171,10 +1171,10 @@ private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMat
             if (card.recentMatches.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    card.recentMatches.take(8).forEach { m ->
+                    card.recentMatches.take(10).forEach { m ->
                         Box(Modifier.weight(1f)) { HeroFormTile(m) { onOpenMatch(m.matchId) } }
                     }
-                    repeat(8 - card.recentMatches.size.coerceAtMost(8)) { Spacer(Modifier.weight(1f)) }
+                    repeat(10 - card.recentMatches.size.coerceAtMost(10)) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
