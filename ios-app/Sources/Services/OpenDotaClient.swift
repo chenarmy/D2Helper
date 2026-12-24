@@ -740,7 +740,7 @@ actor OpenDotaClient {
         for acc in accounts {
             async let profAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)", scope: scope)
             async let wlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)/wl", query: ["date": "7", "lobby_type": "7"], scope: scope)
-            async let matchesAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)/matches", query: ["limit": "8", "lobby_type": "7"], scope: scope)
+            async let matchesAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)/matches", query: ["limit": "10", "lobby_type": "7"], scope: scope)
 
             let prof = await profAny as? [String: Any]
             let wl = await wlAny as? [String: Any]
@@ -767,7 +767,7 @@ actor OpenDotaClient {
                 weekLose: intVal(wl?["lose"]) ?? 0,
                 recentOutcomes: outcomes,
                 avatarUrl: (profileObj?["avatarfull"] as? String) ?? "",
-                recentMatches: matches.prefix(8).compactMap { parseMatchSummary($0) }
+                recentMatches: matches.prefix(10).compactMap { parseMatchSummary($0) }
             ))
         }
         return result

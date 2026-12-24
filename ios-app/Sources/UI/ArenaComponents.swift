@@ -123,11 +123,14 @@ struct SectionHeader: View {
 struct HeroFormTile: View {
     let m: MatchSummary
     let theme: ArcoTheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // MVP 的呼吸光晕：一明一暗之间循环
+    @State private var glow = false
 
     var body: some View {
         let frame = m.mvp ? theme.gold : (m.win ? theme.green : theme.red)
         ZStack {
-            (m.win ? theme.rowWin : theme.rowLoss)
+            (m.mvp ? theme.gold.opacity(0.10) : (m.win ? theme.rowWin : theme.rowLoss))
             if !m.heroIconUrl.isEmpty {
                 FillImage(url: m.heroIconUrl, alignment: .top)
             } else {
@@ -136,17 +139,12 @@ struct HeroFormTile: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(frame, lineWidth: 2))
-        .overlay(alignment: .topTrailing) {
-            if m.mvp {
-                Text("MVP")
-                    .font(.system(size: 10, weight: .heavy))
-                    .foregroundColor(Color(hex: 0x1A1408))
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(theme.gold)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-            }
+        // MVP：金框 + 呼吸光晕（不写字）；系统开了"减弱动态效果"时只保留金框
+        .shadow(color: m.mvp ? theme.gold.opacity(glow ? 0.8 : 0.15) : Color.clear, radius: glow ? 6 : 2)
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(m.mvp ? theme.gold.opacity(glow ? 1 : 0.7) : frame, lineWidth: 2))
+        .onAppear {
+            guard m.mvp, !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { glow = true }
         }
     }
 }
@@ -691,8 +689,8 @@ struct WeekCard: View {
             SplitWinBarView(win: card.weekWin, lose: card.weekLose, theme: theme)
             if !card.recentMatches.isEmpty {
                 Spacer().frame(height: 10)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 8), spacing: 4) {
-                    ForEach(Array(card.recentMatches.prefix(8))) { m in
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 10), spacing: 4) {
+                    ForEach(Array(card.recentMatches.prefix(10))) { m in
                         NavigationLink(value: AppNavDest.match(m.matchId)) {
                             HeroFormTile(m: m, theme: theme)
                         }
