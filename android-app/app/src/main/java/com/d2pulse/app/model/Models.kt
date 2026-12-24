@@ -98,7 +98,7 @@ data class BoundAccountCard(
     val weekWin: Int,
     val weekLose: Int,
     val recentOutcomes: List<Boolean>,
-    // 头像和最近 8 场天梯对局：首页的本周战绩卡直接摆出来，不用点进档案
+    // 头像和最近 10 场天梯对局：首页的本周战绩卡直接摆出来，不用点进档案
     val avatarUrl: String = "",
     val recentMatches: List<MatchSummary> = emptyList()
 )

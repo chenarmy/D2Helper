@@ -98,6 +98,22 @@ object Esports {
         else "$m:${r.toString().padStart(2, '0')}"
     }
 
+    /**
+     * 进行中比赛对阵下面的小字：第几局 · 游戏内时间 · 赛制（BO3 / BO5；没有赛制信息时省略），
+     * 例如"第 3 局 · 23:45 · BO5"。
+     */
+    fun liveNote(gameNo: Int, clockText: String, bestOf: Int): String =
+        "第 $gameNo 局 · $clockText" + if (bestOf > 0) " · BO$bestOf" else ""
+
+    /**
+     * 系列赛对阵下面的小字：赛事 · 赛制（BO3 / 单场）· 多久以前，空的部分跳过，例如"ESL One · BO3 · 3小时前"。
+     * 赛事详情页里每个系列赛都是同一个赛事，[withLeague] 为 false 时不再重复赛事名（"BO3 · 3小时前"）。
+     */
+    fun seriesNote(leagueName: String, bestOf: Int, whenText: String, withLeague: Boolean = true): String =
+        listOf(if (withLeague) leagueName else "", if (bestOf > 1) "BO$bestOf" else "单场", whenText)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+
     /** 队名缩写：一个单词取前 4 个字母，多个单词取各单词首字母（都转大写）；没有名字是 "?" */
     fun shortName(name: String): String {
         val words = name.jsTrim().split(JS_SPACE).filter { it.isNotEmpty() }

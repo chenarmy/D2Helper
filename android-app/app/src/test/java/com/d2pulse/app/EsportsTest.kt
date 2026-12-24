@@ -423,4 +423,24 @@ class EsportsTest {
         assertEquals("1:05:00", Esports.clockText(3900))
         assertEquals("0:00", Esports.clockText(-5))
     }
+
+    // ==================== 对阵下面的小字 ====================
+
+    @Test
+    fun liveNote_namesTheGameTheClockAndTheFormat() {
+        assertEquals("第 3 局 · 23:45 · BO5", Esports.liveNote(3, "23:45", 5))
+        // 没有赛制信息时不留结尾的间隔点
+        assertEquals("第 1 局 · 12:05", Esports.liveNote(1, "12:05", 0))
+    }
+
+    @Test
+    fun seriesNote_joinsLeagueFormatAndTime_andSkipsBlankParts() {
+        assertEquals("ESL One · BO3 · 3小时前", Esports.seriesNote("ESL One", 3, "3小时前"))
+        assertEquals("DreamLeague · 单场 · 5分钟前", Esports.seriesNote("DreamLeague", 1, "5分钟前"))
+        // 赛事详情页里都是同一个赛事：不再重复赛事名
+        assertEquals("BO3 · 3小时前", Esports.seriesNote("ESL One", 3, "3小时前", withLeague = false))
+        // 没有赛事名 / 时间的那部分跳过，不留 " · " 的空档
+        assertEquals("BO5", Esports.seriesNote("", 5, ""))
+        assertEquals("BO5 · 刚刚", Esports.seriesNote("   ", 5, "刚刚"))
+    }
 }

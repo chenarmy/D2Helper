@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -44,6 +45,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -159,38 +162,50 @@ fun SectionHeader(
     }
 }
 
+/** 光晕离格子的距离、光晕描边的宽度 */
+private val MVP_GLOW_GAP = 3.dp
+private val MVP_GLOW_WIDTH = 3.dp
+
+/**
+ * MVP 的呼吸光晕：在内容外面 3dp 处画一圈 3dp 宽的金色描边，透明度在一明一暗之间循环（1400ms 一个来回）。
+ * 只画、不占地方：光晕要画在裁剪范围的外面，所以放在链上 clip / background 的前面（父布局不裁剪，格子的大小不变）。
+ * [mvp] 为 false 时什么都不画、也不起动画——只有 MVP 的格子才会跑动画。
+ * [cornerRadius] 是格子自己的圆角（光晕的圆角 = 它 + 光晕到格子的距离）。
+ * 近 20 场的格子（[HeroFormTile]）和对局行里的英雄图共用。
+ */
+@Composable
+fun Modifier.mvpGlow(mvp: Boolean, cornerRadius: Dp): Modifier {
+    if (!mvp) return this
+    val arco = LocalArco.current
+    val glowAlpha = rememberInfiniteTransition(label = "mvpGlow").animateFloat(
+        initialValue = 0.15f,
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "mvpGlowAlpha"
+    )
+    // 透明度在绘制阶段读取：每帧只重画，不重组
+    return this.drawWithContent {
+        drawContent()
+        val pad = MVP_GLOW_GAP.toPx()
+        drawRoundRect(
+            color = arco.gold.copy(alpha = glowAlpha.value),
+            topLeft = Offset(-pad, -pad),
+            size = Size(size.width + pad * 2, size.height + pad * 2),
+            cornerRadius = CornerRadius((cornerRadius + MVP_GLOW_GAP).toPx()),
+            style = Stroke(width = MVP_GLOW_WIDTH.toPx())
+        )
+    }
+}
+
 /** 近 20 场的一格：英雄图铺满正方形，赢绿框、输红框、MVP 金框带呼吸光晕（不写字） */
 @Composable
 fun HeroFormTile(m: MatchSummary, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val arco = LocalArco.current
     val shape = RoundedCornerShape(10.dp)
-    // MVP 的金框做呼吸：光晕在一明一暗之间循环；只有 MVP 的格子才起动画
-    val glowAlpha = if (m.mvp) {
-        val transition = rememberInfiniteTransition(label = "mvpGlow")
-        transition.animateFloat(
-            initialValue = 0.15f,
-            targetValue = 0.7f,
-            animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "mvpGlowAlpha"
-        ).value
-    } else 0f
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            // 光晕画在格子外面一圈（父布局不裁剪，也不占格子的大小），所以放在 clip 的外面
-            .drawWithContent {
-                drawContent()
-                if (m.mvp) {
-                    val pad = 3.dp.toPx()
-                    drawRoundRect(
-                        color = arco.gold.copy(alpha = glowAlpha),
-                        topLeft = Offset(-pad, -pad),
-                        size = Size(size.width + pad * 2, size.height + pad * 2),
-                        cornerRadius = CornerRadius(13.dp.toPx()),
-                        style = Stroke(width = 3.dp.toPx())
-                    )
-                }
-            }
+            .mvpGlow(m.mvp, cornerRadius = 10.dp)
             .clip(shape)
             .background(if (m.mvp) arco.gold.copy(alpha = 0.10f) else if (m.win) arco.rowWin else arco.rowLoss)
             .border(2.dp, if (m.mvp) arco.gold else if (m.win) arco.green else arco.red, shape)
@@ -352,16 +367,28 @@ fun RowIcon(icon: ImageVector, tone: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 右箭头 */
+/** 右箭头：默认 16dp，对局行里用小一号的 14dp（[size]） */
 @Composable
-fun Chevron(modifier: Modifier = Modifier) {
+fun Chevron(modifier: Modifier = Modifier, size: Dp = 16.dp) {
     val arco = LocalArco.current
     Icon(
         Icons.AutoMirrored.Rounded.KeyboardArrowRight,
         contentDescription = null,
         tint = arco.text4,
-        modifier = modifier.size(16.dp)
+        modifier = modifier.size(size)
     )
+}
+
+/**
+ * 去掉箭头图标左右各 [bleed] 的布局宽度：箭头图标四周本来就是一圈透明留白，看得见的箭头只占中间一小条。
+ * 图标照常画、只是向两侧各溢出 [bleed]（父布局不裁剪），两侧的间距不用再为透明留白买单。
+ */
+private fun Modifier.chevronBleed(bleed: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val shift = bleed.roundToPx()
+    layout((placeable.width - shift * 2).coerceAtLeast(0), placeable.height) {
+        placeable.placeRelative(-shift, 0)
+    }
 }
 
 /** 行与行之间的细线 */
@@ -470,7 +497,12 @@ fun RankMedal(rankTier: Int?, leaderboardRank: Int?, size: Dp = 56.dp, modifier:
     }
 }
 
-/** 对局行：英雄图、英雄名和胜负、时间和开黑人数，右边是 KDA */
+/**
+ * 对局行：英雄图（MVP 是金框带呼吸光晕）、英雄名和胜负、连胜标记，第二行是时间和开黑人数，右边是 KDA。
+ * 行内左右留白 8dp；英雄图 / 中间 / KDA / 箭头之间各隔 8dp，箭头图标 14dp。
+ * 四个字的英雄名 + 连胜标记在 360dp 宽的手机上也放得下，真放不下时只省略英雄名和第二行（连胜标记、KDA 不会被挤）。
+ * 这一行里的文字不带字距（见 [rowTextStyle]），和网页端一样。
+ */
 @Composable
 fun MatchRow(
     m: MatchSummary,
@@ -481,6 +513,7 @@ fun MatchRow(
     onClick: () -> Unit
 ) {
     val arco = LocalArco.current
+    val rowText = rowTextStyle()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -491,16 +524,28 @@ fun MatchRow(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        HeroTile(m.heroShort, m.heroColorHex, m.heroIconUrl)
-        Spacer(Modifier.width(10.dp))
+        // 英雄图 48 × 28dp。MVP 不再在标题行里写文字标记：由图上的金框 + 光晕表示，省下的宽度留给英雄名
+        HeroTile(m.heroShort, m.heroColorHex, m.heroIconUrl, width = 48.dp, height = 28.dp, mvp = m.mvp)
+        Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(m.heroName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    m.heroName,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = arco.text1,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = rowText,
+                    // 英雄名是这一行里唯一可以让的：先量"胜 / 负"和连胜标记，剩下的宽度再给它
+                    modifier = Modifier.weight(1f, fill = false)
+                )
                 Text(
                     if (m.win) "胜" else "负",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (m.win) arco.textGreen else arco.textRed
+                    color = if (m.win) arco.textGreen else arco.textRed,
+                    style = rowText
                 )
                 if (streakText.isNotBlank()) {
                     Text(
@@ -508,34 +553,36 @@ fun MatchRow(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (streakWin) arco.textGreen else arco.textRed,
+                        maxLines = 1,
+                        style = rowText,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .background(if (streakWin) arco.greenBg else arco.redBg)
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     )
                 }
-                if (m.mvp) {
-                    Text(
-                        "MVP",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF1A1408),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(arco.gold)
-                            .padding(horizontal = 5.dp)
-                    )
-                }
             }
             Spacer(Modifier.height(3.dp))
-            Text(whenText, fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(whenText, fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis, style = rowText)
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text("${m.kills} / ${m.deaths} / ${m.assists}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1)
+            Text("${m.kills} / ${m.deaths} / ${m.assists}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1, style = rowText)
             Spacer(Modifier.height(2.dp))
-            Text("KDA ${m.kdaText} · ${m.duration}", fontSize = 12.sp, color = arco.text3, maxLines = 1)
+            Text("KDA ${m.kdaText} · ${m.duration}", fontSize = 12.sp, color = arco.text3, maxLines = 1, style = rowText)
         }
-        Chevron(Modifier.padding(start = 2.dp))
+        // 箭头和 KDA 之间也是 8dp；箭头图标 14dp，但左右各 4dp 本来就是透明留白，不占布局宽度（图标看得见的部分离两侧都还有 8dp 多），
+        // 省下来的宽度留给英雄名和第二行
+        Spacer(Modifier.width(8.dp))
+        Chevron(Modifier.chevronBleed(4.dp), size = 14.dp)
     }
 }
+
+/**
+ * 对局行里文字用的样式：其它都沿用页面上的默认样式，只把字距设为 0。
+ * Material 的默认样式会给正文加 0.5sp 字距，它是每个字都加的固定宽度，一行十几个字就多出七八 dp；
+ * 网页端这些文字没有字距。去掉它，四个字的英雄名 + 连胜标记、"10小时前 · 单排 · 超凡IV" 这一长串
+ * 在 360dp 宽的手机上才放得下。
+ */
+@Composable
+private fun rowTextStyle(): TextStyle = LocalTextStyle.current.copy(letterSpacing = 0.sp)

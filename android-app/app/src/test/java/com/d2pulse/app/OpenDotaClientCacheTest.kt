@@ -224,7 +224,7 @@ class OpenDotaClientCacheTest {
             queries["/api/players/100/matches"]!!.any { it.split('&').toSet() == setOf("lobby_type=7", "limit=20") }
         )
 
-        // 首页账号卡片：用它的 8 场天梯对局估算
+        // 首页账号卡片：取同样的最近 20 场天梯，估算用的是最靠前的 10 场有效样本
         forgetCache()
         val card = newClient().loadBoundAccountCards(listOf(BoundAccount("100"))).single()
         assertEquals(5234, card.displayMmr)
@@ -233,6 +233,33 @@ class OpenDotaClientCacheTest {
         rankedMatchesJson = null
         forgetCache()
         assertEquals(5157, newClient().loadPlayerOverview("100", GameModeFilter.NORMAL, null).displayMmr)
+    }
+
+    @Test
+    fun homeCardMmr_equalsThePlayerPageMmr_forTheSameTenMatches() = runBlocking<Unit> {
+        profileJson = """{"profile":{"account_id":100,"personaname":"P"},"rank_tier":74}"""
+        // 账号 200136356 的真实形态：超凡IV（74），最近 10 场有效天梯对局的平均段位（越近越靠前）。
+        // 首页卡片原来只取前 8 场估出 5188，玩家页取 10 场估出 5185：同一个账号两处分数对不上
+        val avgRanks = listOf(74, 74, 74, 75, 74, 74, 74, 75, 74, 74)
+        // 最新的一场刚打完、还没解析（没有 average_rank）：两处都要跳过它，往后凑满 10 场有效的；
+        // 再往前的几场平均段位差得很远，不应该参与
+        val rows: List<Int?> = listOf(null) + avgRanks + listOf(40, 40)
+        rankedMatchesJson = rows.mapIndexed { i, avg ->
+            val avgField = avg?.let { ""","average_rank":$it""" }.orEmpty()
+            """{"match_id":${i + 1},"player_slot":0,"radiant_win":true,"kills":1,"deaths":2,"assists":3,"hero_id":1,"duration":600,"start_time":${1700000000 + i},"party_size":2$avgField}"""
+        }.joinToString(prefix = "[", postfix = "]")
+
+        val overview = newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null)
+        forgetCache()
+        val card = newClient().loadBoundAccountCards(listOf(BoundAccount("100"))).single()
+
+        assertEquals(5185, overview.displayMmr)
+        assertEquals("首页卡片和玩家页参考同样的 10 场有效样本，分数必须一致", overview.displayMmr, card.displayMmr)
+        assertEquals(
+            "首页卡片取的是和玩家页「天梯」页签相同的最近 20 场天梯（同一个请求，共用缓存）",
+            listOf(setOf("lobby_type=7", "limit=20")),
+            queries["/api/players/100/matches"]!!.map { it.split('&').toSet() }
+        )
     }
 
     @Test

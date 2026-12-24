@@ -191,8 +191,9 @@ private fun TeamCard(team: ProTeam, onOpenPlayer: (String) -> Unit) {
                     )
                 }
                 val last = if (team.lastMatchTime > 0L) " · 最近一场 ${DotaMeta.whenText(team.lastMatchTime, "")}" else ""
+                // 胜 / 负一律写成"x 胜 / y 负"
                 Text(
-                    "评分 ${team.rating} · ${team.wins} 胜 ${team.losses} 负$last",
+                    "评分 ${team.rating} · ${team.wins} 胜 / ${team.losses} 负$last",
                     fontSize = 12.sp,
                     color = arco.text3,
                     maxLines = 1,

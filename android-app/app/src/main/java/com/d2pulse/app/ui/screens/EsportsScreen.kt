@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -312,7 +311,6 @@ private fun LiveCard(game: LiveGame, onWatch: () -> Unit) {
     val arco = LocalArco.current
     // 大比分是已经打完的局数，当前是第几局
     val gameNo = game.scoreRadiant + game.scoreDire + 1
-    val bestOf = if (game.bestOf > 0) " · BO${game.bestOf}" else ""
     ArcoCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LiveBadge()
@@ -328,12 +326,13 @@ private fun LiveCard(game: LiveGame, onWatch: () -> Unit) {
             if (game.tierLabel.isNotBlank()) ArcoTag(game.tierLabel, "blue")
         }
         Spacer(Modifier.height(10.dp))
+        // 对阵下面的小字：第几局 · 游戏内时间 · 赛制
         VsRow(
             left = game.teamRadiant,
             right = game.teamDire,
             scoreLeft = game.scoreRadiant,
             scoreRight = game.scoreDire,
-            sub = "第 $gameNo 局 · ${Esports.clockText(game.gameClock)}$bestOf"
+            sub = Esports.liveNote(gameNo, Esports.clockText(game.gameClock), game.bestOf)
         )
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -359,50 +358,60 @@ private fun LiveCard(game: LiveGame, onWatch: () -> Unit) {
 }
 
 /**
- * 一行对阵：队名 - 大比分 - 队名（左右镜像），比分下面一行小字 [sub]。
+ * 一行对阵：队名 - 大比分 - 队名（左右镜像），对阵下面单独一行居中的小字 [sub]（第几局 / 赛事和时间）。
+ * 中间一栏只放比分、宽度就是比分本身的宽度，剩下的宽度两队各分一半；
+ * 队名最多两行，左边靠左、右边靠右；小字只占一行，放不下时结尾省略。
  * 绿 = 天辉（左）、红 = 夜魇（右），和对局战报一致。
  */
 @Composable
 private fun VsRow(left: EsportsTeam, right: EsportsTeam, scoreLeft: Int, scoreRight: Int, sub: String) {
     val arco = LocalArco.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                left.name.ifBlank { "待定" },
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = arco.text1,
-                // 队名比中间的小字重要：放不下就折成两行，不截断
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text("天辉", fontSize = 12.sp, color = arco.text3)
-        }
-        // 中间这块最宽 108dp（再长的小字换行），两边队名各分到 90dp 以上
-        Column(
-            modifier = Modifier.widthIn(max = 108.dp).padding(horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    left.name.ifBlank { "待定" },
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = arco.text1,
+                    // 队名比小字重要：放不下就折成两行，不截断
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text("天辉", fontSize = 12.sp, color = arco.text3)
+            }
+            // 中间只放比分，宽度随内容：不限制最大宽度，多出来的宽度都给两边的队名
+            Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("$scoreLeft", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = arco.textGreen)
                 Text(":", fontSize = 16.sp, color = arco.text4, modifier = Modifier.padding(horizontal = 4.dp))
                 Text("$scoreRight", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = arco.textRed)
             }
-            if (sub.isNotBlank()) {
-                Text(sub, fontSize = 12.sp, color = arco.text3, textAlign = TextAlign.Center)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                Text(
+                    right.name.ifBlank { "待定" },
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = arco.text1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End
+                )
+                Text("夜魇", fontSize = 12.sp, color = arco.text3)
             }
         }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+        if (sub.isNotBlank()) {
+            // 第几局 / 赛事 / 时间：整行宽，居中，只占一行
             Text(
-                right.name.ifBlank { "待定" },
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = arco.text1,
-                maxLines = 2,
+                sub,
+                fontSize = 12.sp,
+                color = arco.text3,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
             )
-            Text("夜魇", fontSize = 12.sp, color = arco.text3)
         }
     }
 }
@@ -449,8 +458,8 @@ private fun HeroChip(heroId: Int) {
 // ==================== 系列赛 ====================
 
 /**
- * 一个系列赛：一行对阵 + 大比分，点一下展开 / 收起各局；展开后每一局可以点进战报，底下有"找这场直播"。
- * 赛事中心和赛事详情页共用。
+ * 一个系列赛：一行对阵 + 大比分，对阵下面一行小字（赛事 · 赛制 · 时间），点一下展开 / 收起各局；
+ * 展开后每一局可以点进战报，底下有"找这场直播"。赛事中心和赛事详情页共用。
  */
 @Composable
 private fun SeriesCard(
@@ -458,10 +467,11 @@ private fun SeriesCard(
     expanded: Boolean,
     onToggle: () -> Unit,
     onOpenMatch: (String) -> Unit,
-    onFindStream: () -> Unit
+    onFindStream: () -> Unit,
+    // 赛事详情页里每个系列赛都是同一个赛事：小字里不再重复赛事名
+    withLeague: Boolean = true
 ) {
     val arco = LocalArco.current
-    val format = if (series.bestOf > 1) "BO${series.bestOf}" else "单场"
     ArcoCard {
         Column(Modifier.fillMaxWidth().clickable(onClick = onToggle)) {
             VsRow(
@@ -469,7 +479,7 @@ private fun SeriesCard(
                 right = series.teamB,
                 scoreLeft = series.scoreA,
                 scoreRight = series.scoreB,
-                sub = "${series.leagueName} · $format · ${DotaMeta.whenText(series.lastTime, "")}"
+                sub = Esports.seriesNote(series.leagueName, series.bestOf, DotaMeta.whenText(series.lastTime, ""), withLeague)
             )
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -659,7 +669,9 @@ fun LeagueScreen(
                             expanded = expandedKey == series.seriesKey,
                             onToggle = { expandedKey = if (expandedKey == series.seriesKey) null else series.seriesKey },
                             onOpenMatch = onOpenMatch,
-                            onFindStream = { showStream = true }
+                            onFindStream = { showStream = true },
+                            // 这一页的系列赛都属于页头上的这个赛事，对阵下面不再重复赛事名
+                            withLeague = false
                         )
                     }
                 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,13 +23,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.d2pulse.app.model.MatchItem
@@ -83,44 +88,85 @@ fun tagColors(arco: ArcoPalette, tone: String): Pair<Color, Color> = when (tone)
     else -> arco.blueBg to arco.blue
 }
 
+/**
+ * 分段选择（也当页签用）：每一项等分一行，文字居中、只占一行，不横向滚动。
+ * 默认每项之间留 4dp、项内左右各留 4dp；[dense] 为 true 时去掉这些留白，
+ * 玩家页的五个四字页签（最近对局 / 能力模型 / 擅长英雄 / 段位走势 / 开黑战友）在 360dp 宽的手机上也放得下；
+ * 窄屏或系统大字体下还放不下时按比例缩小字号（最小 10sp），保证每个页签都完整露出来。
+ */
 @Composable
 fun ArcoSegmented(
     options: List<Pair<String, String>>,
     selectedKey: String,
     onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dense: Boolean = false
 ) {
     val arco = LocalArco.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(arco.fill2)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        options.forEach { (key, label) ->
-            val active = key == selectedKey
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 34.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (active) arco.card else Color.Transparent)
-                    .clickable { onSelect(key) }
-                    .padding(vertical = 5.dp, horizontal = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (active) arco.blue else arco.text2,
-                    maxLines = 1
-                )
+    val gap = if (dense) 0.dp else 4.dp
+    val innerPad = if (dense) 0.dp else 4.dp
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // 每项留给文字的宽度 =（总宽 - 外框留白 8dp - 项间距）/ 项数 - 项内留白
+        val count = options.size.coerceAtLeast(1)
+        val textWidth = (maxWidth - 8.dp - gap * (count - 1)) / count - innerPad * 2
+        val fontSize = if (dense) fittedTabFontSize(options.map { it.second }, textWidth) else 13.sp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(arco.fill2)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap)
+        ) {
+            options.forEach { (key, label) ->
+                val active = key == selectedKey
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (active) arco.card else Color.Transparent)
+                        .clickable { onSelect(key) }
+                        .padding(vertical = 5.dp, horizontal = innerPad),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = fontSize,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (active) arco.blue else arco.text2,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
+}
+
+/**
+ * 等分页签的字号：默认 13sp。按最宽的页签名估（汉字 1 个字宽、其它字符 0.6 个字宽，系统字体放大和字距也算进去），
+ * 在每项可用的宽度 [textWidth] 里放不下时每次减 0.25sp，最小 10sp。
+ */
+@Composable
+private fun fittedTabFontSize(labels: List<String>, textWidth: Dp): TextUnit {
+    // 父布局不限宽度（例如放在横向滚动里）时没法算，按默认字号
+    if (!textWidth.isFinite || textWidth <= 0.dp) return 13.sp
+    // 最宽的页签名有几个字宽（单位 em）、字最多的页签名有几个字（字距按字数加）
+    val widestEm = labels.maxOfOrNull { label -> label.sumOf { if (it.code >= 0x2E80) 1.0 else 0.6 } }?.toFloat() ?: return 13.sp
+    val charCount = labels.maxOfOrNull { it.length } ?: return 13.sp
+    if (widestEm <= 0.0 || charCount <= 0) return 13.sp
+    val density = LocalDensity.current
+    // Material 默认样式给正文的字距（0.5sp）：每个字固定加的宽度，不随字号缩小
+    val letterSpacing = LocalTextStyle.current.letterSpacing.takeIf { it.isSp } ?: 0.sp
+    val spacingWidth = with(density) { letterSpacing.toDp() } * charCount
+    // 留 1dp 余量：文字实测宽度有取整误差，正好一样宽时会被截出省略号
+    val room = textWidth - 1.dp
+    var step = 0
+    while (step < 12 && with(density) { (13f - 0.25f * step).sp.toDp() } * widestEm + spacingWidth > room) step++
+    return (13f - 0.25f * step).sp
 }
 
 @Composable
@@ -149,18 +195,32 @@ fun AvatarBadge(
     }
 }
 
+/**
+ * 英雄小图：没有图标地址、或图标加载失败时回退为英雄简称。
+ * 默认 56 × 32dp；对局行和擅长英雄里用 48 × 28dp（[width] / [height]）。
+ * [mvp] 为 true 时加 2dp 金框和呼吸光晕（和近 20 场的格子是同一套），只有 MVP 的图会起动画。
+ */
 @Composable
 fun HeroTile(
     shortName: String,
     colorHex: Long,
     iconUrl: String = "",
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    width: Dp = 56.dp,
+    height: Dp = 32.dp,
+    mvp: Boolean = false
 ) {
+    val arco = LocalArco.current
+    val shape = RoundedCornerShape(8.dp)
     val tileMod = modifier
-        .width(56.dp)
-        .height(32.dp)
-        .clip(RoundedCornerShape(8.dp))
+        .width(width)
+        .height(height)
+        // MVP 的光晕画在格子外面一圈：放在 clip 的前面才不会被裁掉，也不占格子的大小
+        .mvpGlow(mvp, cornerRadius = 8.dp)
+        .clip(shape)
         .background(Color(colorHex))
+        // MVP 金框压在图标上面
+        .then(if (mvp) Modifier.border(2.dp, arco.gold, shape) else Modifier)
 
     if (iconUrl.isNotBlank()) {
         SubcomposeAsyncImage(

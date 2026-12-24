@@ -61,6 +61,16 @@ class MmrEstimatorTest {
     }
 
     @Test
+    fun theAuditedAccountsTenMatchesGiveTheServerNumber() {
+        // 账号 200136356：超凡IV，最近 10 场天梯对局的平均段位（越近越靠前）。服务端按同样的 10 场估算是 5185
+        val ten = mmr(74, 74, 74, 74, 75, 74, 74, 74, 75, 74, 74)
+        assertEquals(MmrEstimator.Estimate(5185, MmrEstimator.SOURCE_MATCHES, 10), ten)
+        // 只参考前 8 场会多 3 分（首页卡片原来就是这么估的）：首页和玩家页必须用同样的样本
+        val eight = MmrEstimator.estimate(74, null, listOf(74, 74, 74, 75, 74, 74, 74, 75))
+        assertEquals(5188, eight.mmr)
+    }
+
+    @Test
     fun immortalUsesTheLeaderboardRankOrAFixedValue() {
         assertEquals(MmrEstimator.Estimate(8000, MmrEstimator.SOURCE_LEADERBOARD, 0), mmr(80, leaderboard = 1000))
         val fixed = mmr(80, 85, 85)

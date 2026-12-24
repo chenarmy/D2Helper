@@ -888,7 +888,7 @@ private fun HomeScreen(
             }
         }
 
-        // 本周战绩：胜率大字 + 最近 8 场的英雄格子（点格子直接进战报）；新用户只给一张引导卡，不摆空模块
+        // 本周战绩：胜率大字 + 最近 10 场的英雄格子（点格子直接进战报）；新用户只给一张引导卡，不摆空模块
         when {
             showLoading && accountCards.isEmpty() -> item { WeekCardSkeleton() }
             accountCards.isEmpty() -> item {
@@ -1057,17 +1057,7 @@ private fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         pros.forEach { p ->
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .width(56.dp)
-                                    .clickable { onOpenPlayer(p.accountId) }
-                            ) {
-                                AvatarImage(p.avatarUrl, p.name, size = 36.dp)
-                                Spacer(Modifier.height(4.dp))
-                                Text(p.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(proTeamOf(proScene, p.accountId), fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                            AvatarStripChip(p.avatarUrl, p.name, proTeamOf(proScene, p.accountId)) { onOpenPlayer(p.accountId) }
                         }
                     }
                 } else {
@@ -1094,17 +1084,7 @@ private fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         localData.viewHistory.take(10).forEach { h ->
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .width(56.dp)
-                                    .clickable { onOpenPlayer(h.accountId) }
-                            ) {
-                                AvatarImage("", h.personaName, size = 36.dp)
-                                Spacer(Modifier.height(4.dp))
-                                Text(h.personaName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(h.rankShort.ifBlank { h.accountId }, fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                            AvatarStripChip("", h.personaName, h.rankShort.ifBlank { h.accountId }) { onOpenPlayer(h.accountId) }
                         }
                     }
                 }
@@ -1118,7 +1098,27 @@ private fun HomeScreen(
 private fun proTeamOf(scene: ProScene?, accountId: String): String =
     scene?.teams?.firstOrNull { t -> t.players.any { it.accountId == accountId } }?.name.orEmpty()
 
-/** 本周战绩卡：头像、名字和段位在第一行，胜率大字 + 胜负条，下面是最近 8 场的英雄格子 */
+/**
+ * 一排头像里的一格（首页的职业选手 / 最近查看、发现页的职业选手）：头像 + 名字 + 一行小字（队伍 / 段位）。
+ * 宽度跟着内容走（最窄 56dp、最宽 96dp），头像居中：短名字不再被截成"Team Y…"，长名字到 96dp 封顶、结尾省略。
+ */
+@Composable
+private fun AvatarStripChip(avatarUrl: String, name: String, sub: String, onClick: () -> Unit) {
+    val arco = LocalArco.current
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .widthIn(min = 56.dp, max = 96.dp)
+            .clickable(onClick = onClick)
+    ) {
+        AvatarImage(avatarUrl, name, size = 36.dp)
+        Spacer(Modifier.height(4.dp))
+        Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(sub, fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** 本周战绩卡：头像、名字和段位在第一行，胜率大字 + 胜负条，下面是最近 10 场的英雄格子 */
 @Composable
 private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMatch: (String) -> Unit) {
     val arco = LocalArco.current
@@ -1209,7 +1209,7 @@ private fun MiniAccountCard(card: BoundAccountCard, onClick: () -> Unit) {
                 }
             }
             Text("${card.weekWin} 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen)
-            Text("/", fontSize = 13.sp, color = arco.text4)
+            Text(" / ", fontSize = 13.sp, color = arco.text4)
             Text("${card.weekLose} 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed)
             Chevron(Modifier.padding(start = 2.dp))
         }
@@ -1872,7 +1872,7 @@ private fun PlayerScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("与我的主号同队开黑 ${peer.total} 场", fontSize = 12.sp, color = arco.blue)
-                            Text("${peer.wins} 胜 ${peer.losses} 负（${DotaMeta.fmtPct(peer.winRate)}）", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = arco.blue)
+                            Text("${peer.wins} 胜 / ${peer.losses} 负（${DotaMeta.fmtPct(peer.winRate)}）", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = arco.blue)
                         }
                     }
                     // 已绑定的账号没有额外操作（天梯分是自动估算的，不再手动记录）
@@ -1916,8 +1916,9 @@ private fun PlayerScreen(
                             ArcoTag("$n ${if (win) "连胜" else "连败"}", if (win) "green" else "red")
                         }
                     }
+                    // 胜 / 负一律写成"x 胜 / y 负"（和首页本周战绩卡一致），KDA 前面才是 " · "
                     Text("${ov.evaluation.wins} 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen)
-                    Text(" · ", fontSize = 13.sp, color = arco.text4)
+                    Text(" / ", fontSize = 13.sp, color = arco.text4)
                     Text("${ov.evaluation.losses} 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed)
                     Text(" · ", fontSize = 13.sp, color = arco.text4)
                     Text("KDA ${ov.evaluation.kdaText}", fontSize = 13.sp, color = arco.text2)
@@ -1971,13 +1972,13 @@ private fun PlayerScreen(
             )
         }
 
-        // Sub-Tabs Card
+        // 页签卡片：5 个页签等分一行（dense：不留项间距和项内留白，窄屏 / 大字体下自动缩小字号），不横向滚动，每个页签都完整露出
         item {
             ArcoCard {
                 ArcoSegmented(
                     options = listOf(
-                        "matches" to "对局", "radar" to "能力", "heroes" to "英雄",
-                        "trend" to "段位走势", "peers" to "战友"
+                        "matches" to "最近对局", "radar" to "能力模型", "heroes" to "擅长英雄",
+                        "trend" to "段位走势", "peers" to "开黑战友"
                     ),
                     selectedKey = subTab,
                     onSelect = { tab ->
@@ -1986,7 +1987,8 @@ private fun PlayerScreen(
                         if (tab == "heroes" && heroes.isEmpty()) loadHeroes()
                         if (tab == "trend" && trend == null) loadTrend()
                         if (tab == "peers" && peers.isEmpty()) loadPeers()
-                    }
+                    },
+                    dense = true
                 )
                 Spacer(Modifier.height(8.dp))
 
@@ -2162,12 +2164,14 @@ private fun PlayerScreen(
                         } else {
                             val maxG = heroes.maxOf { it.games }.coerceAtLeast(1)
                             heroes.forEach { h ->
+                                // 尺寸和网页端一致：英雄图 48 × 28dp、间距 8dp、胜率一栏 46dp，
+                                // 四个字的英雄名 + 三位数的场次在 360dp 宽的手机上也放得下
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable {
-                                            // 点英雄看这个英雄的对局历史：切到"对局"并按该英雄筛选，滚到页签位置
+                                            // 点英雄看这个英雄的对局历史：切到"最近对局"并按该英雄筛选，滚到页签位置
                                             resultFilter = "all"
                                             subTab = "matches"
                                             applyFilters(MatchFilters(hero = h.heroId))
@@ -2175,13 +2179,30 @@ private fun PlayerScreen(
                                         }
                                         .padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    HeroTile(h.short, h.colorHex, h.heroIconUrl)
+                                    HeroTile(h.short, h.colorHex, h.heroIconUrl, width = 48.dp, height = 28.dp)
                                     Column(Modifier.weight(1f)) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text(h.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                                            Text("${h.wins}胜/${h.games}场", fontSize = 12.sp, color = arco.text3)
+                                        // 英雄名在左、"x 胜 / y 场"贴着中间一栏的右缘：每行的数字右缘对齐，不随名字长短左右跳。
+                                        // 先量右边这场次（不会被挤），英雄名占满剩下的宽度（文字靠左，真放不下时结尾才省略）
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                h.name,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = arco.text1,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                "${h.wins} 胜 / ${h.games} 场",
+                                                fontSize = 12.sp,
+                                                color = arco.text3,
+                                                maxLines = 1,
+                                                // 等宽数字：各行的 "123" / "456" 宽度相同
+                                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                            )
                                         }
                                         Spacer(Modifier.height(4.dp))
                                         LinearProgressIndicator(
@@ -2196,7 +2217,8 @@ private fun PlayerScreen(
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (h.winRate >= 50.0) arco.green else arco.red,
-                                        modifier = Modifier.width(54.dp)
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.width(46.dp)
                                     )
                                     Chevron()
                                 }
@@ -2394,17 +2416,7 @@ private fun ExploreScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         pros.forEach { p ->
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .width(56.dp)
-                                    .clickable { onOpenPlayer(p.accountId) }
-                            ) {
-                                AvatarImage(p.avatarUrl, p.name, size = 36.dp)
-                                Spacer(Modifier.height(4.dp))
-                                Text(p.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(proTeamOf(proScene, p.accountId), fontSize = 12.sp, color = arco.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                            AvatarStripChip(p.avatarUrl, p.name, proTeamOf(proScene, p.accountId)) { onOpenPlayer(p.accountId) }
                         }
                     }
                 } else {
@@ -2681,7 +2693,7 @@ private fun MineScreen(
                 Column(Modifier.padding(horizontal = 12.dp)) {
                     ListRow(
                         title = "AI 复盘与点评",
-                        sub = if (aiOn) "正在使用 ${curAi.name} · ${curAi.model}" else "填一次你自己的 AI 密钥即可开启，密钥只保存在本机",
+                        sub = if (aiOn) "正在使用 ${curAi.name} · ${curAi.model}" else "填一次密钥即可开启，只存本机",
                         onClick = onOpenAiSettings,
                         leading = { RowIcon(Icons.Rounded.AutoAwesome, "purple") },
                         trailing = { Text(if (aiOn) "设置" else "去开启", fontSize = 13.sp, color = arco.text3) }

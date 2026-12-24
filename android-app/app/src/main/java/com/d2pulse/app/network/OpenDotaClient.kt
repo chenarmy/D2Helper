@@ -263,7 +263,8 @@ class OpenDotaClient(
                     runCatching { getJson(scope, "/players/${acc.accountId}/wl", mapOf("date" to "7", "lobby_type" to "7")) }.getOrNull()
                 }
                 val matchDef = async {
-                    runCatching { getJson(scope, "/players/${acc.accountId}/matches", mapOf("limit" to "10", "lobby_type" to "7")) }.getOrNull()
+                    // 和玩家页"天梯"页签是同一个请求（最近 20 场天梯）：两处共用一份缓存，估算样本也才完全一样
+                    runCatching { getJson(scope, "/players/${acc.accountId}/matches", modeQuery(GameModeFilter.RANKED) + ("limit" to "20")) }.getOrNull()
                 }
                 val prof = profDef.await()?.jsonObject
                 val wl = wlDef.await()?.jsonObject
@@ -272,8 +273,11 @@ class OpenDotaClient(
                 val profileObj = prof?.get("profile")?.jsonObject
                 val rankTier = prof?.intOrNull("rank_tier")
                 val rank = DotaMeta.decodeRankTier(rankTier, prof?.intOrNull("leaderboard_rank"))
-                // 天梯分自动估算（见 MmrEstimator）：段位为准绳，这 8 场天梯对局的平均段位修正
-                val mmr = MmrEstimator.estimate(rankTier, prof?.intOrNull("leaderboard_rank"), matches.take(8).map { it.jsonObject.intOrNull("average_rank") })
+                // 天梯分自动估算（见 MmrEstimator）：段位为准绳，最近天梯对局的平均段位修正。
+                // 样本和玩家页完全一样：最近 20 场天梯里最靠前的 10 场有效样本（估算器最多只取 10 个）。
+                // 刚打完还没解析的那场没有 average_rank，会被自动跳过——首页卡片和玩家页显示的天梯分才一定一致
+                val mmr = MmrEstimator.estimate(rankTier, prof?.intOrNull("leaderboard_rank"), matches.map { it.jsonObject.intOrNull("average_rank") })
+                // 近期胜负序列只给 AI 周报当上下文（不是估算样本），取最近 8 场
                 val outcomes = matches.take(8).mapNotNull { el ->
                     val o = el.jsonObject
                     val slot = o.intOrNull("player_slot") ?: return@mapNotNull null
