@@ -416,7 +416,7 @@ struct MineView: View {
                                 icon: "sparkles",
                                 tone: "purple",
                                 title: "AI 复盘与点评",
-                                sub: aiOn ? "正在使用 \(aiProfile.name) · \(aiProfile.model)" : "填一次密钥即可开启，密钥只存本机",
+                                sub: aiOn ? "正在使用 \(aiProfile.name) · \(aiProfile.model)" : "填一次密钥即可开启，只存本机",
                                 trailing: aiOn ? "设置" : "去开启",
                                 theme: theme
                             )
