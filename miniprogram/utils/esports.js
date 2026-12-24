@@ -93,7 +93,8 @@ function liveCards(live, heroMap) {
       dire,
       scoreRadiant,
       scoreDire,
-      // 系列赛大比分 = 已经打完的各赢了几局，所以这一局是第 (a + b + 1) 局
+      // 系列赛大比分 = 已经打完的各赢了几局，所以这一局是第 (a + b + 1) 局。
+      // 这行小字摆在对阵下面（es-note），中间一栏只留比分，两边队名才有足够的宽度
       sub: joinParts([`第 ${scoreRadiant + scoreDire + 1} 局`, fmtClock(g.gameClock), bestOf ? `BO${bestOf}` : '']),
       killsRadiant: num(g.killsRadiant),
       killsDire: num(g.killsDire),
@@ -108,7 +109,8 @@ function liveCards(live, heroMap) {
 }
 
 // 系列赛：一行对阵 + 大比分；games 是展开后每一局的文字（新→旧，所以第几局要从后往前数）
-function seriesCards(series) {
+// sameLeague = true 用在赛事详情页：那里的系列赛都是同一个赛事，小字里不再重复赛事名
+function seriesCards(series, sameLeague = false) {
   return (series || []).map((s) => {
     const a = rawName(s.teamA);
     const b = rawName(s.teamB);
@@ -123,7 +125,7 @@ function seriesCards(series) {
       teamB,
       scoreA: num(s.scoreA),
       scoreB: num(s.scoreB),
-      sub: joinParts([s.leagueName || '职业比赛', bestOf > 1 ? `BO${bestOf}` : '单场', api.relativeTime(s.lastTime)]),
+      sub: joinParts([sameLeague ? '' : (s.leagueName || '职业比赛'), bestOf > 1 ? `BO${bestOf}` : '单场', api.relativeTime(s.lastTime)]),
       countText: `${games.length} 局`,
       games: games.map((g, i) => ({
         matchId: g.matchId,

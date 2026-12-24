@@ -57,7 +57,7 @@ Page({
     const path = esports.leaguePath(this.data.leagueId);
     const apply = (d) => {
       if (token !== this._req || !esports.usableLeague(d)) return;
-      this.setData({ head: esports.leagueHead(d.league), series: esports.seriesCards(d.series) });
+      this.setData({ head: esports.leagueHead(d.league), series: esports.seriesCards(d.series, true) });
     };
     // 本地有缓存就先秒开，再后台校验最新数据
     const cached = api.peekCache(path);

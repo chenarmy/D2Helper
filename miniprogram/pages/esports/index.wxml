@@ -51,13 +51,13 @@
             </view>
             <view class="es-score">
               <view class="es-score-nums"><text class="t-win">{{item.scoreRadiant}}</text><text class="es-colon">:</text><text class="t-loss">{{item.scoreDire}}</text></view>
-              <text class="es-sub">{{item.sub}}</text>
             </view>
             <view class="es-team right">
               <text class="es-team-name">{{item.dire}}</text>
               <text class="es-team-side">夜魇</text>
             </view>
           </view>
+          <view class="es-note">{{item.sub}}</view>
           <view class="es-kills">
             <text>击杀 {{item.killsRadiant}}</text>
             <text class="es-dot">·</text>
@@ -139,13 +139,13 @@
         </view>
         <view class="es-score">
           <view class="es-score-nums"><text class="t-win">{{scoreA}}</text><text class="es-colon">:</text><text class="t-loss">{{scoreB}}</text></view>
-          <text class="es-sub">{{sub}}</text>
         </view>
         <view class="es-team right">
           <text class="es-team-name">{{teamB}}</text>
           <text class="es-team-side">夜魇</text>
         </view>
       </view>
+      <view class="es-note">{{sub}}</view>
       <view class="es-series-foot">
         <text>{{countText}}</text>
         <text>{{open ? '收起' : '查看各局 · 找直播'}}</text>

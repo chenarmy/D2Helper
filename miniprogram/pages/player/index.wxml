@@ -109,7 +109,7 @@
 
           <view wx:if="{{overview.peerWithMe}}" class="a-alert">
             <text>与我的主号同队开黑 {{overview.peerWithMe.total}} 场</text>
-            <text class="a-alert-strong">{{overview.peerWithMe.wins}} 胜 {{overview.peerWithMe.losses}} 负（{{overview.peerWithMe.winRate}}%）</text>
+            <text class="a-alert-strong">{{overview.peerWithMe.wins}} 胜 / {{overview.peerWithMe.losses}} 负（{{overview.peerWithMe.winRate}}%）</text>
           </view>
 
           <!-- 已绑定的账号没有额外操作；天梯分是自动估算的 -->
@@ -125,7 +125,7 @@
         <view class="card-head">
           <view class="card-title">近 20 场<text wx:if="{{streakText}}" class="a-tag {{streakWin ? 'a-tag-green' : 'a-tag-red'}}">{{streakText}}</text></view>
           <view class="card-aside">
-            <text class="t-win">{{overview.evaluation.wins}} 胜</text><text class="dot">·</text>
+            <text class="t-win">{{overview.evaluation.wins}} 胜</text><text class="dot">/</text>
             <text class="t-loss">{{overview.evaluation.losses}} 负</text><text class="dot">·</text>
             <text>KDA {{overview.evaluation.kda}}</text>
           </view>
@@ -198,7 +198,7 @@
           data-id="{{item.matchId}}"
           bindtap="goMatchDetail"
         >
-          <view class="hero-tile" style="background:{{item.heroBg}};">
+          <view class="hero-tile {{item.mvp ? 'mvp' : ''}}" style="background:{{item.heroBg}};">
             <text>{{item.heroShort}}</text>
             <image wx:if="{{item.heroIconUrl}}" src="{{item.heroIconUrl}}" mode="aspectFill" lazy-load data-path="displayMatches[{{index}}].heroIconUrl" binderror="onImgError" />
           </view>
@@ -207,7 +207,6 @@
               <text class="m-hero">{{item.heroName}}</text>
               <text class="m-res">{{item.win ? '胜' : '负'}}</text>
               <text wx:if="{{item.streakText}}" class="m-streak {{item.win ? 'win' : 'loss'}}">{{item.streakText}}</text>
-              <text wx:if="{{item.mvp}}" class="m-mvp">MVP</text>
             </view>
             <view class="m-meta">{{item.when}} · {{item.party}}{{item.avgRankShort && item.avgRankShort !== '-' ? ' · ' + item.avgRankShort : ''}}</view>
           </view>
@@ -261,11 +260,11 @@
               <view style="flex:1;min-width:0;">
                 <view class="row-between" style="font-size:26rpx;">
                   <text style="font-weight:600;">{{item.name}}</text>
-                  <text class="text-sub">{{item.win}} 胜 / {{item.games}} 场</text>
+                  <text class="text-sub hero-row-stat">{{item.win}} 胜 / {{item.games}} 场</text>
                 </view>
                 <view class="bar-track"><view class="bar-fill" style="width:{{item.barPct}}%;"></view></view>
               </view>
-              <text class="{{item.winRate >= 50 ? 't-win' : 't-loss'}}" style="font-size:30rpx;">{{item.winRate}}%</text>
+              <text class="hero-row-pct {{item.winRate >= 50 ? 't-win' : 't-loss'}}">{{item.winRate}}%</text>
               <view class="chev"></view>
             </view>
           </block>

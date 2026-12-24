@@ -68,6 +68,10 @@
   border-bottom: 1rpx solid var(--border-2);
 }
 .hero-row:last-child { border-bottom: none; }
+/* 英雄图小一号；"x 胜 / y 场"和胜率用等宽数字，胜率占固定宽度靠右：每行的数字右缘对齐，不随名字长短左右跳 */
+.hero-row .hero-tile { width: 96rpx; height: 56rpx; }
+.hero-row-stat { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hero-row-pct { min-width: 92rpx; text-align: right; font-size: 30rpx; font-variant-numeric: tabular-nums; }
 .hero-row:active { opacity: 0.6; }
 
 /* 英雄选择器 */

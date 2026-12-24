@@ -28,7 +28,7 @@ function teamCards(scene, q) {
     logoUrl: t.logoUrl || '',
     logoText: String(t.tag || t.name || '').replace(/[^\w\u4e00-\u9fa5]/g, '').slice(0, 3).toUpperCase() || '?',
     sub: [
-      t.rating ? `评分 ${t.rating} · ${t.wins} 胜 ${t.losses} 负` : '',
+      t.rating ? `评分 ${t.rating} · ${t.wins} 胜 / ${t.losses} 负` : '',
       t.lastMatchTime ? `最近一场 ${api.relativeTime(t.lastMatchTime)}` : ''
     ].filter(Boolean).join(' · '),
     players: (t.players || []).map((p) => ({

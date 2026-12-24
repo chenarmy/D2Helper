@@ -168,12 +168,16 @@ page {
   box-shadow: 0 2rpx 4rpx rgba(0, 0, 0, 0.12);
 }
 
-/* 页签：放在横向滚动容器里（<scroll-view scroll-x class="tabs-scroll">） */
+/* 页签：放在 tabs-scroll 容器里。玩家页的 5 个页签平分一行：都露出来，不再横向滚动（原来第 5 个"开黑战友"只露出一个字） */
 .tabs-scroll { width: 100%; white-space: nowrap; margin: 8rpx 0 12rpx; }
-.a-tabs { display: inline-flex; gap: 40rpx; border-bottom: 1rpx solid var(--border-2); min-width: 100%; }
+.a-tabs { display: flex; gap: 0; border-bottom: 1rpx solid var(--border-2); min-width: 100%; }
 .a-tab {
   position: relative;
-  padding: 14rpx 4rpx;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 14rpx 0;
+  text-align: center;
+  white-space: nowrap;
   min-height: 72rpx;
   box-sizing: border-box;
   font-size: 28rpx;
@@ -247,8 +251,8 @@ page {
 /* MVP：金框带呼吸光晕，不写字 */
 .form-cell.mvp { border-color: var(--gold); animation: mvpBreath 1.8s ease-in-out infinite; }
 @keyframes mvpBreath {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 182, 90, 0.12); }
-  50% { box-shadow: 0 0 0 6rpx rgba(217, 182, 90, 0.5); }
+  0%, 100% { box-shadow: 0 0 4rpx 0 rgba(217, 182, 90, 0.2); }
+  50% { box-shadow: 0 0 0 2rpx rgba(217, 182, 90, 0.5), 0 0 18rpx 2rpx rgba(217, 182, 90, 0.5); }
 }
 .fc-txt {
   position: absolute;
@@ -269,9 +273,9 @@ page {
 .m-row {
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  gap: 16rpx;
   min-height: 104rpx;
-  padding: 12rpx 20rpx;
+  padding: 12rpx 16rpx;
   border-radius: 24rpx;
   margin-bottom: 8rpx;
   background: var(--fill-1);
@@ -279,13 +283,27 @@ page {
 }
 .m-row.win { background: var(--row-win); }
 .m-row.loss { background: var(--row-loss); }
+/* 行里的英雄图比别处小一号；MVP 用金框 + 呼吸光晕表示（同近 20 场的格子），行内不再写 MVP 字样，把宽度留给英雄名 */
+.m-row .hero-tile { width: 96rpx; height: 56rpx; }
+.m-row .hero-tile.mvp { animation: mvpBreath 1.8s ease-in-out infinite; }
+.m-row .hero-tile.mvp::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 4rpx solid var(--gold);
+  border-radius: 16rpx;
+  pointer-events: none;
+}
 .m-main { flex: 1; min-width: 0; }
 .m-title { display: flex; align-items: center; gap: 12rpx; font-size: 30rpx; color: var(--text-1); }
 .m-hero { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-res { font-size: 24rpx; font-weight: 700; }
 .m-row.win .m-res { color: var(--text-green); }
 .m-row.loss .m-res { color: var(--text-red); }
-.m-mvp { font-size: 22rpx; font-weight: 800; color: #1A1408; background: var(--gold); border-radius: 10rpx; padding: 0 8rpx; line-height: 1.5; }
 .m-streak { font-size: 24rpx; font-weight: 700; border-radius: 10rpx; padding: 0 10rpx; line-height: 1.5; white-space: nowrap; }
 .m-streak.win { background: var(--green-1); color: var(--text-green); }
 .m-streak.loss { background: var(--red-1); color: var(--text-red); }
@@ -473,13 +491,14 @@ page {
 
 .strip-scroll { width: 100%; white-space: nowrap; }
 .astrip { display: inline-flex; gap: 16rpx; padding: 0 8rpx 4rpx; }
-.achip { display: inline-flex; flex-direction: column; align-items: center; gap: 8rpx; width: 112rpx; }
+/* 一排头像：宽度跟着名字走（最窄 112rpx、最宽 192rpx），短名字不再被截成"Team Y…"，长名字到 192rpx 封顶省略 */
+.achip { display: inline-flex; flex-direction: column; align-items: center; gap: 8rpx; flex-shrink: 0; min-width: 112rpx; max-width: 192rpx; }
 .achip .nm {
-  font-size: 24rpx; font-weight: 600; color: var(--text-1); max-width: 112rpx;
+  font-size: 24rpx; font-weight: 600; color: var(--text-1); max-width: 192rpx;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
 }
 .achip .sb {
-  font-size: 24rpx; color: var(--text-3); max-width: 112rpx;
+  font-size: 24rpx; color: var(--text-3); max-width: 192rpx;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
 }
 
