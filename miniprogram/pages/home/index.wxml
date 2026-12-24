@@ -87,7 +87,7 @@
         <view class="w-bar" style="width:{{item.weekPct}}%;"></view>
         <view class="l-bar" style="width:{{100 - item.weekPct}}%;"></view>
       </view>
-      <view wx:if="{{item.recentMatches.length}}" class="form-matrix cols-8 tiles">
+      <view wx:if="{{item.recentMatches.length}}" class="form-matrix tiles">
         <view
           wx:for="{{item.recentMatches}}"
           wx:for-item="m"
@@ -98,7 +98,6 @@
         >
           <text class="fc-txt">{{m.heroShort}}</text>
           <image wx:if="{{m.heroIconUrl}}" class="fc-img" src="{{m.heroIconUrl}}" mode="aspectFill" lazy-load />
-          <text wx:if="{{m.mvp}}" class="fc-mvp">MVP</text>
         </view>
       </view>
     </view>

@@ -57,7 +57,7 @@ Page({
       const accounts = (d.accounts || []).map((a) => {
         const t = (a.weekWin || 0) + (a.weekLose || 0);
         const pct = t > 0 ? Math.round((a.weekWin / t) * 100) : 0;
-        const recentMatches = (a.recentMatches || []).slice(0, 8);
+        const recentMatches = (a.recentMatches || []).slice(0, 10);
         const streak = api.currentStreak(recentMatches);
         return {
           ...a,

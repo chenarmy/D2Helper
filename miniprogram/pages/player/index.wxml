@@ -140,7 +140,6 @@
           >
             <text class="fc-txt">{{item.heroShort}}</text>
             <image wx:if="{{item.heroIconUrl}}" class="fc-img" src="{{item.heroIconUrl}}" mode="aspectFill" lazy-load data-path="overview.matches[{{index}}].heroIconUrl" binderror="onImgError" />
-            <text wx:if="{{item.mvp}}" class="fc-mvp">MVP</text>
           </view>
         </view>
         <view class="form-note">评分 {{overview.evaluation.rating}} / 5 · {{overview.evaluation.comment}}</view>
