@@ -147,14 +147,14 @@ app.get('/api/accounts', cacheAware(async (req) => {
       const [profile, weekWl, recentMatches] = await Promise.all([
         safe(fetchPlayerProfile(acc.accountId), null),
         safe(fetchPlayerWL(acc.accountId, { date: 7, lobby_type: 7 }), { win: 0, lose: 0 }),
-        safe(fetchPlayerMatches(acc.accountId, { limit: 8, lobby_type: 7 }), [])
+        safe(fetchPlayerMatches(acc.accountId, { limit: 10, lobby_type: 7 }), [])
       ]);
 
       const rank = decodeRankTier(profile?.rank_tier, profile?.leaderboard_rank);
       // 天梯分自动估算：段位为准绳，最近 8 场天梯对局的平均段位修正（见 estimateMmr）
-      const mmr = estimateMmr(profile?.rank_tier, profile?.leaderboard_rank, Array.isArray(recentMatches) ? recentMatches.map((m) => m.average_rank) : []);
+      const mmr = estimateMmr(profile?.rank_tier, profile?.leaderboard_rank, Array.isArray(recentMatches) ? recentMatches.slice(0, 8).map((m) => m.average_rank) : []);
       const formattedRecent = Array.isArray(recentMatches)
-        ? recentMatches.slice(0, 8).map(formatMatchSummary)
+        ? recentMatches.slice(0, 10).map(formatMatchSummary)
         : [];
       // manualMmr 是旧版本"手动记录天梯分"留下的字段（数据保留，方便旧备份来回导入），不再下发给页面
       const { manualMmr: _manual, mmrUpdatedAt: _mmrAt, ...accInfo } = acc;
