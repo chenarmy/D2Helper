@@ -147,7 +147,8 @@ export function computeRecentEvaluation(matches = []) {
   };
 }
 
-const BENCHMARK_KEYS = ['gold_per_min', 'xp_per_min', 'kills_per_min', 'assists_per_min', 'last_hits_per_min', 'hero_damage_per_min', 'tower_damage_per_min'];
+// 注意 OpenDota 的推塔百分位叫 tower_damage（没有 _per_min 后缀），写成 tower_damage_per_min 会永远取不到
+const BENCHMARK_KEYS = ['gold_per_min', 'xp_per_min', 'kills_per_min', 'assists_per_min', 'last_hits_per_min', 'hero_damage_per_min', 'tower_damage'];
 
 /** OpenDota 的 benchmarks（同英雄玩家里该数据的百分位，0~1）→ { 指标: 百分位整数 } */
 function pickBenchmarks(benchmarks) {
@@ -165,6 +166,80 @@ export function isRecentMatch(raw) {
   const startSec = Number(raw?.start_time) || 0;
   const durationSec = Number(raw?.duration) || 0;
   return startSec + durationSec > Date.now() / 1000 - 15 * 60;
+}
+
+// ---- 单局评分 ----
+// 对局战报里每名玩家这一局的表现分，满分 9.9（参考 MAX+ 的"评分"）。
+// 以 OpenDota 的 benchmarks 为主：每一项是"同英雄玩家里该数据的百分位"，所以辅助不会因为经济低而吃亏；
+// 再看 KDA（体现阵亡多少）和胜负。没有 benchmarks 的对局退回 KDA + 参战率。
+// Android / iOS 各有一份同样的实现（DotaMeta.ratePerformance），公式改动时三处同步。
+export const RATING_MAX = 9.9;
+const RATING_WEIGHTS = {
+  gold_per_min: 15,
+  xp_per_min: 15,
+  kills_per_min: 15,
+  assists_per_min: 10,
+  last_hits_per_min: 10,
+  hero_damage_per_min: 20,
+  tower_damage: 15
+};
+
+/** 评分的档位，决定界面上的颜色：red / orange / normal / green / gold */
+export function ratingTier(rating) {
+  if (rating >= 8.5) return 'gold';
+  if (rating >= 7) return 'green';
+  if (rating >= 5.5) return 'normal';
+  if (rating >= 4) return 'orange';
+  return 'red';
+}
+
+/**
+ * 一名玩家在一局里的评分。p 是战报里的玩家对象（kills / deaths / assists / benchmarks / killParticipation）。
+ * 返回 { rating, tier }；数据不足以评分时（没有对局数据）返回 null。
+ */
+export function ratePerformance(p, win) {
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const kills = num(p?.kills);
+  const deaths = num(p?.deaths);
+  const assists = num(p?.assists);
+  const kda = (kills + assists) / Math.max(deaths, 1);
+  const kScore = clamp((kda / 8) * 100, 0, 100);
+  let benchSum = 0;
+  let benchW = 0;
+  const bench = p?.benchmarks;
+  if (bench && typeof bench === 'object') {
+    for (const key of Object.keys(RATING_WEIGHTS)) {
+      const pct = Number(bench[key]);
+      if (!Number.isFinite(pct)) continue;
+      benchSum += RATING_WEIGHTS[key] * clamp(pct, 0, 100);
+      benchW += RATING_WEIGHTS[key];
+    }
+  }
+  let base;
+  if (benchW >= 40) {
+    base = 0.75 * (benchSum / benchW) + 0.25 * kScore;
+  } else if (kills + deaths + assists > 0) {
+    base = 0.7 * kScore + 0.3 * clamp(num(p?.killParticipation), 0, 100);
+  } else {
+    return null;
+  }
+  const adjusted = clamp(base + (win ? 8 : -8), 0, 107.4);
+  const rating = round1(clamp(2.6 + 0.068 * adjusted, 1, RATING_MAX));
+  return { rating, tier: ratingTier(rating) };
+}
+
+/** 给还没有评分的缓存对局补上评分（评分只用到战报里已有的数据，不必重新向 OpenDota 拉取） */
+export function withMatchRatings(payload) {
+  const upgrade = (players, win) => (Array.isArray(players) ? players : []).map((p) => {
+    if (!p || p.rating !== undefined) return p;
+    const r = ratePerformance(p, win);
+    return { ...p, rating: r ? r.rating : null, ratingTier: r ? r.tier : null };
+  });
+  return {
+    ...payload,
+    radiant: upgrade(payload.radiant, Boolean(payload.radiantWin)),
+    dire: upgrade(payload.dire, !Boolean(payload.radiantWin))
+  };
 }
 
 // ---- 段位 / 参考分走势 ----
@@ -346,6 +421,11 @@ export function formatMatchDetail(raw, catalog = null) {
     if (maxDT > 0 && item.detail.damageTaken === maxDT) b.push('承伤王');
     if (maxTD > 1500 && item.detail.towerDamage === maxTD) b.push('推塔王');
     item.detail.badges = b.slice(0, 2);
+
+    // 这一局的评分（见 ratePerformance）：所在队伍赢了还是输了
+    const rated = ratePerformance(item.detail, (item.slot < 128) === radiantWin);
+    item.detail.rating = rated ? rated.rating : null;
+    item.detail.ratingTier = rated ? rated.tier : null;
   }
 
   const radiant = radRaw.map(x => x.detail);
@@ -370,7 +450,7 @@ export function formatMatchDetail(raw, catalog = null) {
 
   return {
     // 数据格式版本：缓存里比它旧的对局缺少后面加入的字段，会在后台重新拉取一次
-    schema: 2,
+    schema: 3,
     matchId: String(raw.match_id),
     radiantWin,
     radiantScore,

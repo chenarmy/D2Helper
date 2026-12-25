@@ -37,7 +37,8 @@ import {
   formatMatchDetail,
   formatMatchSummary,
   isRecentMatch,
-  upgradeLegacyItems
+  upgradeLegacyItems,
+  withMatchRatings
 } from './services/analytics.js';
 import { parseItemCatalog } from './constants/itemTable.js';
 import { getProScene } from './services/proScene.js';
@@ -551,7 +552,7 @@ app.post('/api/players/:accountId/refresh', async (req, reply) => {
 //   3) 升级前缓存的对局：缺少后来加入的字段（BP、段位、中立物品等）。
 const RECENT_MATCH_WINDOW_MS = 15 * 60 * 1000;
 const MATCH_REFETCH_INTERVAL_MS = 30_000;
-const MATCH_SCHEMA = 2;
+const MATCH_SCHEMA = 3;
 // matchId -> { startedAt, inflight }
 const matchRefetch = new Map();
 
@@ -598,6 +599,12 @@ app.get('/api/matches/:matchId', async (req, reply) => {
     const hasLegacyItems = (players) => (Array.isArray(players) ? players : []).some((p) => p && !Array.isArray(p.itemIds));
     if (hasLegacyItems(payload.radiant) || hasLegacyItems(payload.dire)) {
       payload = upgradeLegacyItems(payload, await loadItemCatalog());
+      saveCachedMatch(matchId, payload, payload.recent === true);
+    }
+    // 评分上线前缓存的对局：就地补上评分并存回（只用战报里已有的数据，不必重新向 OpenDota 拉取）
+    const lacksRating = (players) => (Array.isArray(players) ? players : []).some((p) => p && p.rating === undefined);
+    if (lacksRating(payload.radiant) || lacksRating(payload.dire)) {
+      payload = withMatchRatings(payload);
       saveCachedMatch(matchId, payload, payload.recent === true);
     }
     const outdated = payload.schema !== MATCH_SCHEMA;
