@@ -16,6 +16,9 @@ data class RankReference(val name: String, val mmr: String, val tag: String)
 /** 装备：[icon] 是图标文件名（完整地址用 DotaMeta.itemIconUrl 拼），为空表示没有图标 */
 data class ItemMeta(val id: Int, val name: String, val icon: String)
 
+/** 一名玩家在一局里的评分：[rating] 保留一位小数（1.0 ~ 9.9），[tier] 是档位（red / orange / normal / green / gold），决定界面上的颜色 */
+data class PerformanceRating(val rating: Double, val tier: String)
+
 object DotaMeta {
     private val STEAM64_BASE = BigInteger("76561197960265728")
     private val MAX_UINT32 = BigInteger("4294967295")
@@ -400,5 +403,85 @@ object DotaMeta {
             else -> "近期局势偏逆风，多与队友沟通联动"
         }
         return RecentEvaluation(rating, String.format("%.1f", avgKda), wins, losses, comment)
+    }
+
+    // ---- 单局评分 ----
+    // 对局战报里每名玩家这一局的表现分，满分 9.9（参考 MAX+ 的"评分"）。
+    // 以 OpenDota 的 benchmarks 为主：每一项是"同英雄玩家里该数据的百分位"，所以辅助不会因为经济低而吃亏；
+    // 再看 KDA（体现阵亡多少）和胜负。没有 benchmarks 的对局退回 KDA + 参战率。
+    //
+    // 算法：
+    //   kda    = (kills + assists) / max(deaths, 1)
+    //   kScore = clamp(kda / 8 * 100, 0, 100)
+    //   benchSum / benchW = 各项百分位（clamp 到 0~100）按权重求和 / 出现的项的权重和
+    //   权重：经济 15、经验 15、每分钟击杀 15、每分钟助攻 10、每分钟补刀 10、每分钟英雄伤害 20、建筑伤害 15
+    //   benchW >= 40（百分位够多；只有两项时最多 35，不算数）时 base = 0.75 * benchSum / benchW + 0.25 * kScore；
+    //   否则有击杀 / 死亡 / 助攻任一数据时 base = 0.7 * kScore + 0.3 * clamp(参战率, 0, 100)；都没有返回 null
+    //   adjusted = clamp(base + (赢 ? 8 : -8), 0, 107.4)
+    //   rating = round1(clamp(2.6 + 0.068 * adjusted, 1, 9.9))
+    //
+    // 服务端（server/src/services/analytics.js 的 ratePerformance）和 iOS 各有一份同样的实现，公式改动时三处同步。
+    // 运算顺序和服务端保持一致，小数才能逐位相同（[round1] 和 JS 的 Math.round 一样是四舍五入，不是银行家舍入）；
+    // 对照向量见 RatingVectors。
+
+    /** 评分满分 */
+    const val RATING_MAX = 9.9
+
+    /**
+     * 各项百分位在评分里的权重（键和 OpenDota benchmarks 一致）。
+     * 注意推塔这一项 OpenDota 叫 tower_damage（没有 _per_min 后缀），写成 tower_damage_per_min 会永远取不到。
+     */
+    private val RATING_WEIGHTS: Map<String, Int> = mapOf(
+        "gold_per_min" to 15,
+        "xp_per_min" to 15,
+        "kills_per_min" to 15,
+        "assists_per_min" to 10,
+        "last_hits_per_min" to 10,
+        "hero_damage_per_min" to 20,
+        "tower_damage" to 15
+    )
+
+    /** 评分的档位，决定界面上的颜色：red / orange / normal / green / gold */
+    fun ratingTier(rating: Double): String = when {
+        rating >= 8.5 -> "gold"
+        rating >= 7.0 -> "green"
+        rating >= 5.5 -> "normal"
+        rating >= 4.0 -> "orange"
+        else -> "red"
+    }
+
+    /**
+     * 一名玩家在一局里的评分（算见本段开头的注释）。
+     * [benchmarks] 是同英雄玩家里的数据百分位（0~100，键见 [RATING_WEIGHTS]），[killParticipation] 是参战率（百分数），
+     * [win] 是这名玩家所在的队伍这一局是否赢了。数据不足以评分时（没有对局数据）返回 null。
+     */
+    fun ratePerformance(
+        kills: Int,
+        deaths: Int,
+        assists: Int,
+        benchmarks: Map<String, Int>,
+        killParticipation: Double,
+        win: Boolean
+    ): PerformanceRating? {
+        val kda = (kills + assists).toDouble() / max(deaths, 1)
+        val kScore = clamp((kda / 8.0) * 100.0, 0.0, 100.0)
+        var benchSum = 0.0
+        var benchW = 0.0
+        for ((key, weight) in RATING_WEIGHTS) {
+            val pct = benchmarks[key] ?: continue
+            benchSum += weight * clamp(pct.toDouble(), 0.0, 100.0)
+            benchW += weight.toDouble()
+        }
+        val base = if (benchW >= 40.0) {
+            0.75 * (benchSum / benchW) + 0.25 * kScore
+        } else if (kills + deaths + assists > 0) {
+            // 服务端解析战报时参战率已经保留了一位小数（本机解析的还没有），这里同样处理，两端的输入才一致
+            0.7 * kScore + 0.3 * clamp(round1(killParticipation), 0.0, 100.0)
+        } else {
+            return null
+        }
+        val adjusted = clamp(base + (if (win) 8.0 else -8.0), 0.0, 107.4)
+        val rating = round1(clamp(2.6 + 0.068 * adjusted, 1.0, RATING_MAX))
+        return PerformanceRating(rating, ratingTier(rating))
     }
 }

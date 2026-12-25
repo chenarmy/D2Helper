@@ -488,10 +488,52 @@ private fun economyStats(p: MatchPlayerDetail, scale: MatchScale, teamColor: Col
     Stat("正补 / 反补", "${p.lastHits} / ${p.denies}", ratio(p.lastHits, scale.lastHits), teamColor)
 )
 
-/** 一位玩家的头部：英雄、名字和标记、段位和关系、KDA */
+/** 评分的颜色：按档位（和服务端 ratingTier 的五档一致） */
 @Composable
-private fun PlayerHeader(p: MatchPlayerDetail, localData: LocalStoreData, primaryPeers: List<PeerStatItem>) {
+private fun ratingColor(tier: String): Color {
     val arco = LocalArco.current
+    return when (tier) {
+        "red" -> arco.textRed
+        "orange" -> arco.textOrange
+        "green" -> arco.textGreen
+        "gold" -> arco.goldText
+        // normal
+        else -> arco.text2
+    }
+}
+
+/** 点一下评分时弹出的说明 */
+@Composable
+private fun RatingHelpDialog(onDismiss: () -> Unit) {
+    val arco = LocalArco.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("评分怎么算的", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        text = {
+            Text(
+                "以同英雄玩家的数据百分位为主（经济、经验、击杀、助攻、补刀、输出、推塔），再加上 KDA 和胜负综合得出，满分 9.9。没有百分位数据的对局只看 KDA 和参战率。",
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+                color = arco.text2
+            )
+        },
+        confirmButton = { Button(onClick = onDismiss) { Text("知道了") } }
+    )
+}
+
+/**
+ * 一位玩家的头部：英雄、名字和标记、段位 / 等级 / 关系、KDA 和这一局的评分。
+ * [win] 是这名玩家所在的队伍这一局是否赢了（评分里用到）。
+ */
+@Composable
+private fun PlayerHeader(p: MatchPlayerDetail, localData: LocalStoreData, primaryPeers: List<PeerStatItem>, win: Boolean) {
+    val arco = LocalArco.current
+    // 这一局的评分现算，不写进 MatchPlayerDetail（它会被缓存）。刷新后同一个位置的数据可能变（例如刚结束的对局补上了百分位），
+    // 所以按整份数据记，而不是只按位置记
+    val rating = remember(p, win) {
+        DotaMeta.ratePerformance(p.kills, p.deaths, p.assists, p.benchmarks, p.killParticipation, win)
+    }
+    var showRatingHelp by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HeroTile(p.heroShort, p.heroColorHex, p.heroIconUrl)
@@ -509,13 +551,17 @@ private fun PlayerHeader(p: MatchPlayerDetail, localData: LocalStoreData, primar
                     if (!p.isPublic) ArcoTag("匿名", "gray")
                     p.badges.forEach { b -> ArcoTag(b, badgeTone(b)) }
                 }
-                // 段位、开黑分组、与我的关系：看战报时一眼认出熟人
+                // 段位、等级、开黑分组、与我的关系：看战报时一眼认出熟人。等级写在这一行：右边一列的第二行留给这一局的评分
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (p.rankShort.isNotBlank()) {
-                        Text("${p.heroName} · ${p.rankShort}", fontSize = 12.sp, color = arco.text3, maxLines = 1)
-                    } else {
-                        Text(p.heroName, fontSize = 12.sp, color = arco.text3, maxLines = 1)
-                    }
+                    Text(
+                        if (p.rankShort.isNotBlank()) "${p.heroName} · ${p.rankShort} · Lv.${p.level}" else "${p.heroName} · Lv.${p.level}",
+                        fontSize = 12.sp,
+                        color = arco.text3,
+                        maxLines = 1,
+                        // 这一行比原来长了"· Lv.等级"：窄屏上带着开黑 / 关系标签放不下时，这段文字让位（末尾省略），标签照常显示
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
                     if (p.partySize > 1) ArcoTag("开黑 ${p.partySize}", "orange")
                     RelationTags(p.accountId, localData, primaryPeers)
                 }
@@ -523,8 +569,33 @@ private fun PlayerHeader(p: MatchPlayerDetail, localData: LocalStoreData, primar
         }
         Column(horizontalAlignment = Alignment.End) {
             Text("${p.kills} / ${p.deaths} / ${p.assists}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1)
-            Text("Lv.${p.level}", fontSize = 12.sp, color = arco.text3)
+            // 这一局的评分和"评分"两个字按基线对齐。整行可点：点开是怎么算的说明，不会连带触发外层的整块（进入玩家主页）。
+            // 右边还是两行（上面 KDA、下面评分）。评分和 KDA 同样字号，这一行比原来 12sp 的等级高出 3dp 左右，
+            // 但仍矮于左边的名字块（两行文字加间距），头部的高度和原来一样由名字块决定
+            Row(
+                modifier = Modifier.clickable(onClickLabel = "评分怎么算的") { showRatingHelp = true },
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = rating?.let { DotaMeta.fmt1(it.rating) } ?: "--",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (rating != null) ratingColor(rating.tier) else arco.text4,
+                    maxLines = 1,
+                    modifier = Modifier.alignByBaseline()
+                )
+                Text(
+                    text = "评分",
+                    fontSize = 11.sp,
+                    color = arco.text3,
+                    maxLines = 1,
+                    modifier = Modifier.alignByBaseline()
+                )
+            }
         }
+    }
+    if (showRatingHelp) {
+        RatingHelpDialog(onDismiss = { showRatingHelp = false })
     }
 }
 
@@ -563,7 +634,7 @@ private fun TeamDetailCardV2(
                     }
                     .padding(vertical = 8.dp)
             ) {
-                PlayerHeader(p, localData, primaryPeers)
+                PlayerHeader(p, localData, primaryPeers, win = isWinner)
                 Spacer(Modifier.height(6.dp))
 
                 // 数据都用横条 / 一句话表示，不写成行的文字
