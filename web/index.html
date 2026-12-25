@@ -877,6 +877,21 @@
   .dp-score { text-align: right; flex-shrink: 0; }
   .dp-score b { display: block; font-size: 15px; font-weight: 700; color: var(--text-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .dp-score span { display: block; font-size: 12px; color: var(--text-3); margin-top: 2px; }
+  /* 这一局的评分（满分 9.9）：放在 KDA 下面一行，分数按档位上色 */
+  .dp-score .dp-rate { display: flex; justify-content: flex-end; align-items: baseline; gap: 4px; margin-top: 2px; cursor: pointer; }
+  .dp-score .dp-rate b { display: inline; font-size: 15px; font-weight: 800; line-height: 17px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .dp-score .dp-rate span { display: inline; font-size: 11px; line-height: 14px; color: var(--text-3); margin: 0; }
+  /* 分数档位的颜色：不到 4 红、4 ~ 5.4 橙、5.5 ~ 6.9 常规、7 ~ 8.4 绿、8.5 以上金 */
+  .dp-rate.rt-red b, .rate-legend-item b.rt-red { color: var(--text-red); }
+  .dp-rate.rt-orange b, .rate-legend-item b.rt-orange { color: var(--text-orange); }
+  .dp-rate.rt-normal b, .rate-legend-item b.rt-normal { color: var(--text-2); }
+  .dp-rate.rt-green b, .rate-legend-item b.rt-green { color: var(--text-green); }
+  .dp-rate.rt-gold b, .rate-legend-item b.rt-gold { color: var(--gold-text); }
+  .dp-rate.rt-none b { color: var(--text-4); }
+  .rate-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  .rate-legend-item { display: flex; flex-direction: column; }
+  .rate-legend-item b { font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .rate-legend-item span { font-size: 12px; color: var(--text-3); }
   .dp-row .item-list { margin-top: 6px; gap: 3px; }
   .dp-row .stat-row-3, .dp-row .stat-grid { margin-top: 6px; gap: 6px; }
   .stat-bar .sb-head { font-size: 12px; line-height: 1.3; }
@@ -2998,6 +3013,29 @@ function draftHtml(draft) {
 
 // 同英雄对比：OpenDota 给的是百分位（这一局的每分钟数据超过了多少同英雄玩家）。
 // 直接写成"前 x%"，比一根没有刻度的柱子看得懂；进前 20% 的标金色
+// 这一局的评分：服务端按同英雄玩家的数据百分位 + KDA + 胜负算好（满分 9.9），档位决定颜色。
+// 放在 KDA 下面一行（原来这里是等级，等级挪到了英雄那一行），不占玩家名的宽度；旧缓存里没有评分时显示 "--"
+const RATING_TIERS = [[8.5, 'gold', '8.5 以上', '最佳'], [7, 'green', '7 ~ 8.4', '出色'], [5.5, 'normal', '5.5 ~ 6.9', '正常'], [4, 'orange', '4 ~ 5.4', '一般'], [0, 'red', '不到 4', '低迷']];
+function ratingTierOf(score) {
+  for (const [min, tier] of RATING_TIERS) if (score >= min) return tier;
+  return 'red';
+}
+function ratingHtml(pl) {
+  const score = Number(pl.rating);
+  const has = pl.rating != null && Number.isFinite(score);
+  const tier = has ? (pl.ratingTier || ratingTierOf(score)) : 'none';
+  return `<div class="dp-rate rt-${tier}" onclick="event.stopPropagation();showRatingInfo()" title="这一局的评分（满分 9.9），点一下看怎么算的"><b>${has ? score.toFixed(1) : '--'}</b><span>评分</span></div>`;
+}
+function showRatingInfo() {
+  openDrawer(`
+    <h3 class="drawer-title">评分怎么算的</h3>
+    <div style="font-size:14px;line-height:1.8;color:var(--text-2);margin-top:6px;">以同英雄玩家的数据百分位为主（经济、经验、击杀、助攻、补刀、输出、推塔），再加上 KDA 和胜负综合得出，满分 9.9，所以辅助不会因为经济低而吃亏。<br>没有百分位数据的对局只看 KDA 和参战率。</div>
+    <div class="rate-legend" style="margin-top:14px;">
+      ${RATING_TIERS.map(([, tier, range, label]) => `<span class="rate-legend-item"><b class="rt-${tier}">${range}</b><span>${label}</span></span>`).join('')}
+    </div>
+    <button class="a-btn a-btn-secondary a-btn-block" style="margin-top:16px;" onclick="closeDrawer()">知道了</button>`);
+}
+
 function benchLineHtml(bench) {
   const cols = [['gold_per_min', '经济'], ['hero_damage_per_min', '输出'], ['last_hits_per_min', '补刀'], ['xp_per_min', '经验']];
   const items = cols.filter(([k]) => Number.isFinite(bench[k]));
@@ -3107,12 +3145,12 @@ function renderMatchDetail() {
             </div>
             <div class="dp-sub">
               <span>${escapeHtml(pl.heroName)}</span>
-              ${rankHtml}
+              ${rankHtml}<span class="dp-dot">·</span><span>Lv.${pl.level || 1}</span>
               ${partyHtml}
               ${relHtml}
             </div>
           </div>
-          <div class="dp-score"><b>${pl.kills} / ${pl.deaths} / ${pl.assists}</b><span>Lv.${pl.level || 1}</span></div>
+          <div class="dp-score"><b>${pl.kills} / ${pl.deaths} / ${pl.assists}</b>${ratingHtml(pl)}</div>
         </div>
         ${bodyHtml}
       </div>`;
@@ -3291,7 +3329,7 @@ function renderMine() {
         <input type="file" id="backupFile" accept="application/json,.json" style="display:none;" onchange="importBackup(this)"/>
       </div>
     </div>
-    <div class="mine-foot">D2Pulse v1.4.3 · 无广告 · 数据只保存在本机</div>
+    <div class="mine-foot">D2Pulse v1.4.4 · 无广告 · 数据只保存在本机</div>
   `;
 }
 
