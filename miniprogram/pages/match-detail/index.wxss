@@ -89,7 +89,17 @@
 .p-hero { font-size: 24rpx; color: var(--text-3); }
 .p-kda { flex-shrink: 0; text-align: right; }
 .p-kda-num { display: block; font-size: 30rpx; font-weight: 700; color: var(--text-1); white-space: nowrap; }
-.p-lv { display: block; font-size: 24rpx; color: var(--text-3); margin-top: 0; }
+/* 这一局的评分（满分 9.9）：KDA 下面一行，分数按档位上色 */
+.p-rate { display: flex; justify-content: flex-end; align-items: baseline; gap: 8rpx; margin-top: 2rpx; }
+.p-rate-num { font-size: 30rpx; font-weight: 800; line-height: 34rpx; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.p-rate-lbl { font-size: 22rpx; line-height: 28rpx; color: var(--text-3); }
+/* 分数档位的颜色：不到 4 红、4 ~ 5.4 橙、5.5 ~ 6.9 常规、7 ~ 8.4 绿、8.5 以上金 */
+.p-rate.rt-red .p-rate-num { color: var(--text-red); }
+.p-rate.rt-orange .p-rate-num { color: var(--text-orange); }
+.p-rate.rt-normal .p-rate-num { color: var(--text-2); }
+.p-rate.rt-green .p-rate-num { color: var(--text-green); }
+.p-rate.rt-gold .p-rate-num { color: var(--gold-text); }
+.p-rate.rt-none .p-rate-num { color: var(--text-4); }
 
 /* 出装：身上 6 格 | 背包 + 中立物品，只用一条细竖线分隔（不加边框和文字，图标上有 title 提示名称） */
 .item-tags {

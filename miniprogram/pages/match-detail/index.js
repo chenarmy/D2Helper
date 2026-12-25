@@ -85,6 +85,8 @@ Page({
         const bench = p.benchmarks || {};
         // 这名玩家所在开黑组的人数（partySize，1 = 单排；旧缓存没有时按组号现算，注意组号 0 也是合法组号）
         const partyN = Math.max(1, Number(p.partySize) || all.filter((x) => x.partyId === p.partyId).length);
+        // 这一局的评分：服务端按同英雄玩家的数据百分位 + KDA + 胜负算好（满分 9.9）；旧缓存里没有时显示 --
+        const hasRating = p.rating != null && Number.isFinite(Number(p.rating));
         // 身上的 6 格装备 + 背包（kind = backpack）+ 中立物品（kind = neutral）；lead 标出背包 / 中立这一段的起点（前面画一条竖线）
         let led = false;
         const items = [
@@ -132,7 +134,9 @@ Page({
             bar('正补 / 反补', `${p.lastHits || 0} / ${p.denies || 0}`, p.lastHits, max.lastHits)
           ],
           partyN: partyN > 1 ? partyN : 0,
-          relTags: rel.tagsOf(p.accountId)
+          relTags: rel.tagsOf(p.accountId),
+          ratingText: hasRating ? Number(p.rating).toFixed(1) : '--',
+          ratingTier: hasRating ? (p.ratingTier || 'normal') : 'none'
         };
       });
       // 头部的双方对比：左天辉右夜魇，横条是天辉占的比重
@@ -227,6 +231,16 @@ Page({
       return;
     }
     wx.navigateTo({ url: `/pages/player/index?id=${id}` });
+  },
+
+  // 点评分：说明它是怎么算的（catchtap：不再触发这一行的"打开玩家"）
+  onRatingTap() {
+    wx.showModal({
+      title: '评分怎么算的',
+      content: '以同英雄玩家的数据百分位为主（经济、经验、击杀、助攻、补刀、输出、推塔），再加上 KDA 和胜负综合得出，满分 9.9，所以辅助不会因为经济低而吃亏。没有百分位数据的对局只看 KDA 和参战率。',
+      showCancel: false,
+      confirmText: '知道了'
+    });
   },
 
   onCopyMatchId() {

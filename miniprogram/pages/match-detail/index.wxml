@@ -15,13 +15,18 @@
         <view class="tag-row sub-row">
           <text class="p-hero">{{heroName}}</text>
           <block wx:if="{{rankShort}}"><text class="dot">·</text><text class="p-hero">{{rankShort}}</text></block>
+          <text class="dot">·</text><text class="p-hero">Lv.{{level}}</text>
           <text wx:if="{{partyN}}" class="a-tag a-tag-orange">开黑 {{partyN}}</text>
           <text wx:for="{{relTags}}" wx:for-item="tag" wx:key="text" class="a-tag {{tag.cls}}">{{tag.text}}</text>
         </view>
       </view>
       <view class="p-kda">
         <text class="p-kda-num">{{kills}} / {{deaths}} / {{assists}}</text>
-        <text class="p-lv">Lv.{{level}}</text>
+        <!-- 这一局的评分（服务端算好，满分 9.9）：分数按档位上色；catchtap 不触发这一行的"打开玩家" -->
+        <view class="p-rate rt-{{ratingTier}}" catchtap="onRatingTap">
+          <text class="p-rate-num">{{ratingText}}</text>
+          <text class="p-rate-lbl">评分</text>
+        </view>
       </view>
     </view>
 
