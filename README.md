@@ -1,5 +1,8 @@
 # D2Pulse · Arco Design 纯净版 Dota 2 战绩软件（Android + iOS + H5）
 
+<img src="docs/logo/d2pulse-logo-256.png" alt="D2Pulse logo" width="120" height="120" align="right" />
+
+
 零广告、零推销，采用 **Arco Design** 浅色/暗黑双主题打造。**Android 与 iOS 原生 App 数据 100% 存储在手机本地并直连 OpenDota API（无需自建服务器）**，同时完整保留 **H5 网页版与 Node.js / Docker 1Panel 部署方案**。
 
 ## 核心功能
