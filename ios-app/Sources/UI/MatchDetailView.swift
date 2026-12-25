@@ -32,6 +32,8 @@ struct MatchDetailView: View {
     @State private var primaryPeers: [PeerStatItem] = []
     // 点了一下装备图标：在页面底部短暂显示装备名称（图标上不写文字，想知道是什么点一下即可）
     @State private var itemHint: String? = nil
+    // 点了一下评分：弹出"评分怎么算的"的说明（这一下不进入玩家主页）
+    @State private var showRatingHelp = false
 
     /// 横条的刻度：各项数据在本场 10 人里的最大值（最大的人横条拉满）
     private struct Scale {
@@ -142,6 +144,12 @@ struct MatchDetailView: View {
         .refreshable { await refreshAll() }
         .navigationDestination(isPresented: $showAiSettings) {
             AiSettingsView(aiClient: aiClient)
+        }
+        // 点了某一行的评分：说明怎么算的（整页的评分共用这一个弹窗）
+        .alert("评分怎么算的", isPresented: $showRatingHelp) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("以同英雄玩家的数据百分位为主（经济、经验、击杀、助攻、补刀、输出、推塔），再加上 KDA 和胜负综合得出，满分 9.9。没有百分位数据的对局只看 KDA 和参战率。")
         }
         .task {
             aiResult = savedAnalysis?.text
@@ -377,7 +385,8 @@ struct MatchDetailView: View {
             }
             Spacer().frame(height: 4)
             ForEach(Array(players.enumerated()), id: \.element.id) { idx, p in
-                playerBlock(p, isRad: isRad, scale: scale)
+                // 这一名所在的队伍赢了还是输了：评分要用到胜负
+                playerBlock(p, isRad: isRad, win: winner, scale: scale)
                 if idx < players.count - 1 {
                     RowDivider(theme: theme)
                 }
@@ -439,20 +448,21 @@ struct MatchDetailView: View {
         ]
     }
 
-    /// 一位玩家：名字和 KDA、出装，其余数据都用横条 / 一句话表示，不写成行的文字
-    private func playerBlock(_ p: MatchPlayerDetail, isRad: Bool, scale: Scale) -> some View {
+    /// 一位玩家：名字、评分和 KDA、出装，其余数据都用横条 / 一句话表示，不写成行的文字。
+    /// win：这名玩家所在的队伍是否赢了（评分要用到胜负）
+    private func playerBlock(_ p: MatchPlayerDetail, isRad: Bool, win: Bool, scale: Scale) -> some View {
         let teamColor = isRad ? theme.green : theme.red
         let tags = relationTags(p)
         let bench = benchmarkParts(p.benchmarks)
         return VStack(alignment: .leading, spacing: 6) {
-            // 点名字那一行进入玩家主页
+            // 点名字那一行进入玩家主页（KDA 下面的评分除外：点它只弹评分说明）
             if p.isPublic, let accId = p.accountId {
                 NavigationLink(value: AppNavDest.player(accId)) {
-                    playerHeader(p, tags: tags)
+                    playerHeader(p, tags: tags, win: win)
                 }
                 .buttonStyle(.plain)
             } else {
-                playerHeader(p, tags: tags)
+                playerHeader(p, tags: tags, win: win)
             }
 
             if viewTab == "overview" {
@@ -480,8 +490,22 @@ struct MatchDetailView: View {
         .padding(.vertical, 8)
     }
 
-    private func playerHeader(_ p: MatchPlayerDetail, tags: [(String, String)]) -> some View {
-        HStack(spacing: 8) {
+    /// 玩家一行：英雄图、名字和标记、右边的 KDA 与这一局的评分
+    private func playerHeader(_ p: MatchPlayerDetail, tags: [(String, String)], win: Bool) -> some View {
+        // 这一局的评分（满分 9.9）：在界面里现算，不存进数据模型
+        let rated = DotaMeta.ratePerformance(
+            kills: p.kills, deaths: p.deaths, assists: p.assists,
+            benchmarks: p.benchmarks, killParticipation: p.killParticipation, win: win
+        )
+        var scoreText = "--"
+        var scoreColor = theme.text4
+        if let r = rated {
+            scoreText = DotaMeta.fmt1(r.rating)
+            scoreColor = ratingColor(r.tier)
+        }
+        // 名字下面那一行：英雄 · 段位 · 等级（没有段位就不写段位）
+        let subLine = p.rankShort.isEmpty ? "\(p.heroName) · Lv.\(p.level)" : "\(p.heroName) · \(p.rankShort) · Lv.\(p.level)"
+        return HStack(spacing: 8) {
             HeroTileView(short: p.heroShort, colorHex: p.heroColorHex, iconUrl: p.heroIconUrl)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -494,12 +518,15 @@ struct MatchDetailView: View {
                         ArcoTagView(text: b, tone: badgeTone(b), theme: theme)
                     }
                 }
-                // 英雄、段位、开黑分组、与我的关系：看战报时一眼认出熟人
+                // 英雄、段位、等级、开黑分组、与我的关系：看战报时一眼认出熟人
+                // （等级原来在右边 KDA 的下面，那一行现在是评分，所以挪到这里）
                 HStack(spacing: 4) {
-                    Text(p.rankShort.isEmpty ? p.heroName : "\(p.heroName) · \(p.rankShort)")
+                    Text(subLine)
                         .font(.system(size: 12))
                         .foregroundColor(theme.text3)
-                        .lineLimit(1)
+                        // 比原来长了"· Lv.等级"：窄屏上带着开黑 / 关系标签放不下时折到第二行，不截成"L…"
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                     if p.partySize > 1 { ArcoTagView(text: "开黑 \(p.partySize)", tone: "orange", theme: theme) }
                     ForEach(Array(tags.enumerated()), id: \.offset) { _, tag in
                         ArcoTagView(text: tag.0, tone: tag.1, theme: theme)
@@ -509,8 +536,32 @@ struct MatchDetailView: View {
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(p.kills) / \(p.deaths) / \(p.assists)").font(.system(size: 15, weight: .bold)).foregroundColor(theme.text1).lineLimit(1)
-                Text("Lv.\(p.level)").font(.system(size: 12)).foregroundColor(theme.text3)
+                // 第二行：这一局的评分 + "评分"两个字，首行基线对齐。15pt 的文字本身有 18pt 高，
+                // 压到 14pt（和原来 "Lv.x" 那一行差不多高），这一列不会变高
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(scoreText).font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundColor(scoreColor).lineLimit(1)
+                    Text("评分").font(.system(size: 11)).foregroundColor(theme.text3).lineLimit(1)
+                }
+                .frame(height: 14)
+                .contentShape(Rectangle())
+                // 评分这一行只有 14pt 高：点按区域向下延伸 8pt（落在这一位的下边距里，不遮别的可点内容）
+                .overlay(alignment: .top) {
+                    Color.clear.contentShape(Rectangle()).frame(height: 22)
+                }
+                // 这一块的点击优先于外层的 NavigationLink：只弹评分说明，不进入玩家主页
+                .highPriorityGesture(TapGesture().onEnded { showRatingHelp = true })
             }
+        }
+    }
+
+    /// 评分的颜色按档位：gold 金、green 绿、normal 常规灰、orange 橙、red 红
+    private func ratingColor(_ tier: String) -> Color {
+        switch tier {
+        case "gold": return theme.goldText
+        case "green": return theme.textGreen
+        case "orange": return theme.textOrange
+        case "red": return theme.textRed
+        default: return theme.text2
         }
     }
 

@@ -21,6 +21,12 @@ struct RankReference: Identifiable {
     let tag: String
 }
 
+/// 一名玩家在一局里的评分（见 DotaMeta.ratePerformance）：rating 保留一位小数，满分 9.9；tier 是档位，决定界面上的颜色
+struct PerformanceRating: Equatable {
+    let rating: Double
+    let tier: String
+}
+
 enum DotaMeta {
     static let steam64Base: UInt64 = 76561197960265728
 
@@ -263,6 +269,66 @@ enum DotaMeta {
         default:
             return RankInfo(rankName: "未定级", rankShort: "未定级", tag: "gray", estimatedMmr: nil)
         }
+    }
+
+    // ---- 单局评分 ----
+
+    /// 评分满分
+    static let ratingMax = 9.9
+
+    /// 各项 benchmark 的权重：经济 15 / 经验 15 / 击杀 15 / 助攻 10 / 补刀 10 / 输出 20 / 推塔 15。
+    /// 按这个固定顺序累加而不是遍历字典：累加顺序会影响浮点数的最后几位，要和服务器逐位一致
+    private static let ratingWeights: [(key: String, weight: Double)] = [
+        ("gold_per_min", 15), ("xp_per_min", 15), ("kills_per_min", 15), ("assists_per_min", 10),
+        ("last_hits_per_min", 10), ("hero_damage_per_min", 20), ("tower_damage", 15)
+    ]
+
+    /// 评分的档位，决定界面上的颜色：red / orange / normal / green / gold
+    static func ratingTier(_ rating: Double) -> String {
+        if rating >= 8.5 { return "gold" }
+        if rating >= 7 { return "green" }
+        if rating >= 5.5 { return "normal" }
+        if rating >= 4 { return "orange" }
+        return "red"
+    }
+
+    /// 一名玩家在一局里的表现分（对局战报里的"评分"，参考 MAX+），满分 9.9。
+    ///
+    /// 以 OpenDota 的 benchmarks 为主：benchmarks 的每一项是"同英雄玩家里该数据的百分位"（0~100，见 MatchPlayerDetail.benchmarks），
+    /// 所以辅助不会因为经济低而吃亏；再看 KDA（体现阵亡多少）和胜负。步骤：
+    /// - `kda = (击杀 + 助攻) / max(阵亡, 1)`，`kScore = kda / 8 * 100`（封顶 100）
+    /// - benchSum / benchW：字典里有百分位的那些项的加权和 / 权重和（缺的项两边都不算）
+    /// - 权重和 ≥ 40：`base = 0.75 * (benchSum / benchW) + 0.25 * kScore`
+    /// - 否则有击杀 / 阵亡 / 助攻数据：`base = 0.7 * kScore + 0.3 * 参战率`（没有百分位数据的对局只看 KDA 和参战率）
+    /// - 都没有：返回 nil，界面显示 "--"
+    /// - 胜 +8 / 负 -8 后夹到 0 ~ 107.4，`评分 = 2.6 + 0.068 * 该值`，夹到 1 ~ 9.9 并四舍五入到一位小数
+    ///
+    /// 服务器（server/src/services/analytics.js 的 ratePerformance）和 Android 的 DotaMeta.ratePerformance 是同一份公式，
+    /// 三端的结果要精确到小数点后一位完全一致：运算顺序、取整方式（四舍五入，不是银行家舍入）都不要改，公式改动时三端同步。
+    static func ratePerformance(kills: Int, deaths: Int, assists: Int, benchmarks: [String: Int], killParticipation: Double, win: Bool) -> PerformanceRating? {
+        let kda = Double(kills + assists) / Double(max(deaths, 1))
+        let kScore = clamp((kda / 8.0) * 100.0, 0, 100)
+        var benchSum = 0.0
+        var benchW = 0.0
+        for (key, weight) in ratingWeights {
+            // OpenDota 常常只给出其中几项：缺的项不计入分子也不计入分母
+            guard let pct = benchmarks[key] else { continue }
+            benchSum += weight * clamp(Double(pct), 0, 100)
+            benchW += weight
+        }
+        let base: Double
+        if benchW >= 40 {
+            base = 0.75 * (benchSum / benchW) + 0.25 * kScore
+        } else if kills + deaths + assists > 0 {
+            // 参战率先四舍五入到一位小数：服务器是整理对局时取整好再传进来的，这里传的是原始值
+            let kp = killParticipation.isFinite ? killParticipation : 0
+            base = 0.7 * kScore + 0.3 * clamp(round1(kp), 0, 100)
+        } else {
+            return nil
+        }
+        let adjusted = clamp(base + (win ? 8.0 : -8.0), 0, 107.4)
+        let rating = round1(clamp(2.6 + 0.068 * adjusted, 1, ratingMax))
+        return PerformanceRating(rating: rating, tier: ratingTier(rating))
     }
 
     static func formatDuration(_ seconds: Int) -> String {
