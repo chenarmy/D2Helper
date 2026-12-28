@@ -1,6 +1,7 @@
 const api = require('../../utils/api');
 const icons = require('../../utils/icons');
 const esports = require('../../utils/esports');
+const imageCache = require('../../utils/imageCache');
 
 // 本页用到的接口都在这个前缀下，"刷新失败、正在显示本地缓存"的提示按前缀取
 const STALE_PREFIX = '/api/esports/';
@@ -28,12 +29,15 @@ Page({
   },
 
   onLoad() {
+    // 英雄图下载过一次就用本地文件（见 utils/imageCache.js）
+    imageCache.attach(this);
     this.applyTheme();
     this.load();
   },
 
   onShow() {
     // onLoad 已经加载过就不再重复请求；只调用 onShow 的运行环境也能把数据拉出来
+    imageCache.attach(this);
     this.applyTheme();
     if (!this._req) this.load();
   },
@@ -189,9 +193,8 @@ Page({
   // 弹层里的触摸不透到页面（catchtouchmove 需要一个处理函数）
   noop() {},
 
-  // 图片加载失败：清掉地址，格子里留英雄缩写
+  // 图片加载失败：本地缓存文件丢了就换回网络地址重试，网络图也失败就清掉地址，格子里留英雄缩写
   onImgError(e) {
-    const path = e.currentTarget.dataset.path;
-    if (path) this.setData({ [path]: '' });
+    imageCache.imgError(this, e.currentTarget.dataset.path);
   }
 });

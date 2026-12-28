@@ -1,5 +1,6 @@
 const api = require('../../utils/api');
 const icons = require('../../utils/icons');
+const imageCache = require('../../utils/imageCache');
 
 // 同英雄对比（OpenDota benchmarks 的百分位）：[字段, 显示名]。界面上写成"前 x%"，比没有刻度的小柱子看得懂
 const BENCH_LABELS = [['gold_per_min', '经济'], ['hero_damage_per_min', '输出'], ['last_hits_per_min', '补刀'], ['xp_per_min', '经验']];
@@ -33,6 +34,8 @@ Page({
   },
 
   onLoad(options) {
+    // 英雄图 / 装备图标下载过一次就用本地文件（见 utils/imageCache.js）
+    imageCache.attach(this);
     const theme = getApp().globalData.theme || 'light';
     this.setData({
       theme,
@@ -211,11 +214,12 @@ Page({
     };
   },
 
-  // 装备图标加载失败时回退为文字（例如图标域名尚未加入小程序后台的 downloadFile 白名单）。
+  // 装备图标加载失败：本地缓存文件丢了就换回网络地址重试，网络图也失败就回退为文字
+  // （例如图标域名尚未加入小程序后台的 downloadFile 白名单）。
   // 玩家数据在 detail.radiant / detail.dire 下面，路径要从 detail 写起
   onItemImgError(e) {
     const { team, p, i } = e.currentTarget.dataset;
-    this.setData({ [`detail.${team}[${p}].items[${i}].iconUrl`]: '' });
+    imageCache.imgError(this, `detail.${team}[${p}].items[${i}].iconUrl`);
   },
 
   // 点一下装备图标提示名称（图标上不写文字，浅色图标在小尺寸下不容易认出来）；

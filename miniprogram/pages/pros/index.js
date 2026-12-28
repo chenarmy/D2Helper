@@ -1,5 +1,6 @@
 const icons = require('../../utils/icons');
 const pros = require('../../utils/pros');
+const imageCache = require('../../utils/imageCache');
 
 // 职业选手榜：按队伍分组，可按选手或队伍搜索。名单由服务端每天同步，见 utils/pros.js
 Page({
@@ -13,6 +14,8 @@ Page({
   },
 
   onLoad() {
+    // 队标 / 头像下载过一次就用本地文件（见 utils/imageCache.js）
+    imageCache.attach(this);
     const theme = getApp().globalData.theme || 'light';
     this.setData({ theme, icons: icons[theme] || icons.light });
     this.load();
@@ -40,10 +43,9 @@ Page({
     this.setData({ query: '', cards: pros.teamCards(this._scene, '') });
   },
 
-  // 图片加载失败：清掉地址（队标换成缩写，头像换成缩写）
+  // 图片加载失败：本地缓存文件丢了就换回网络地址重试，网络图也失败就清掉地址（队标换成缩写，头像换成缩写）
   onImgError(e) {
-    const path = e.currentTarget.dataset.path;
-    if (path) this.setData({ [path]: '' });
+    imageCache.imgError(this, e.currentTarget.dataset.path);
   },
 
   goPlayer(e) {

@@ -1,6 +1,7 @@
 const api = require('../../utils/api');
 const icons = require('../../utils/icons');
 const pros = require('../../utils/pros');
+const imageCache = require('../../utils/imageCache');
 
 const initialsOf = (name) => String(name || 'D2').slice(0, 2);
 
@@ -29,6 +30,8 @@ Page({
   },
 
   onShow() {
+    // 头像 / 英雄图下载过一次就用本地文件（见 utils/imageCache.js）
+    imageCache.attach(this);
     const app = getApp();
     const theme = app.globalData.theme || 'light';
     this.setData({ theme, icons: icons[theme] || icons.light });
@@ -219,10 +222,9 @@ Page({
     });
   },
 
-  // 图片加载失败：清掉地址，格子里留缩写文字
+  // 图片加载失败：本地缓存文件丢了就换回网络地址重试，网络图也失败就清掉地址，格子里留缩写文字
   onImgError(e) {
-    const path = e.currentTarget.dataset.path;
-    if (path) this.setData({ [path]: '' });
+    imageCache.imgError(this, e.currentTarget.dataset.path);
   },
 
   goPlayer(e) {

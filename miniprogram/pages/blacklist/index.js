@@ -1,10 +1,13 @@
 const api = require('../../utils/api');
 const icons = require('../../utils/icons');
+const imageCache = require('../../utils/imageCache');
 
 Page({
   data: { theme: 'light', icons: icons.light, list: [] },
 
   onShow() {
+    // 头像下载过一次就用本地文件（见 utils/imageCache.js）
+    imageCache.attach(this);
     const theme = getApp().globalData.theme || 'light';
     this.setData({ theme, icons: icons[theme] || icons.light });
     this.loadList();

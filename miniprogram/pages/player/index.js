@@ -1,5 +1,6 @@
 const api = require('../../utils/api');
 const icons = require('../../utils/icons');
+const imageCache = require('../../utils/imageCache');
 
 // 对局列表的筛选选项：0 表示不限
 const DAY_OPTIONS = [0, 7, 30, 90, 365];
@@ -61,6 +62,8 @@ Page({
   },
 
   onLoad(options) {
+    // 头像 / 英雄图下载过一次就用本地文件（见 utils/imageCache.js）
+    imageCache.attach(this);
     const theme = getApp().globalData.theme || 'light';
     this.setData({
       theme,
@@ -286,10 +289,9 @@ Page({
     this.loadMatchList(false);
   },
 
-  // 图片加载失败：清掉地址，格子里留英雄缩写
+  // 图片加载失败：本地缓存文件丢了就换回网络地址重试，网络图也失败就清掉地址，格子里留英雄缩写
   onImgError(e) {
-    const path = e.currentTarget.dataset.path;
-    if (path) this.setData({ [path]: '' });
+    imageCache.imgError(this, e.currentTarget.dataset.path);
   },
 
   heroNameOf(heroId) {

@@ -2,6 +2,7 @@ const api = require('../../utils/api');
 const icons = require('../../utils/icons');
 const pros = require('../../utils/pros');
 const esports = require('../../utils/esports');
+const imageCache = require('../../utils/imageCache');
 
 // 胜率榜默认只摆前 12 个（4 行），其余的按一下再展开
 const DEFAULT_SHOWN = 12;
@@ -25,6 +26,8 @@ Page({
   },
 
   onShow() {
+    // 英雄图 / 头像下载过一次就用本地文件（见 utils/imageCache.js）
+    imageCache.attach(this);
     const theme = getApp().globalData.theme || 'light';
     this.setData({ theme, icons: icons[theme] || icons.light });
     if (!this.data.heroes.length) this.loadMeta();
@@ -86,10 +89,9 @@ Page({
     });
   },
 
-  // 图片加载失败：清掉地址（格子留底色和文字，头像留缩写）
+  // 图片加载失败：本地缓存文件丢了就换回网络地址重试，网络图也失败就清掉地址（格子留底色和文字，头像留缩写）
   onImgError(e) {
-    const path = e.currentTarget.dataset.path;
-    if (path) this.setData({ [path]: '' });
+    imageCache.imgError(this, e.currentTarget.dataset.path);
   },
 
   // 赛事中心入口卡的副标题：本地缓存先给出来，再后台校验。拿不到就保持默认文案，不弹提示
