@@ -27,7 +27,7 @@ struct CachedAsyncImage<Content: View>: View {
     private var phase: AsyncImagePhase {
         guard let url = url else { return .empty }
         if let loaded = loaded, loaded.url == url { return loaded.phase }
-        if let hit = ImageStore.shared.cached(url) { return .success(hit) }
+        if let hit = ImageStore.shared.cached(url) { return .success(Image(uiImage: hit)) }
         return .empty
     }
 
@@ -40,8 +40,9 @@ struct CachedAsyncImage<Content: View>: View {
         loaded = nil
         let image = await ImageStore.shared.image(for: url)
         guard !Task.isCancelled, self.url == url else { return }
+        // AsyncImagePhase 和 SwiftUI 的 AsyncImage 一样给的是 SwiftUI.Image
         let phase: AsyncImagePhase
-        if let image = image { phase = .success(image) } else { phase = .failure(ImageLoadError()) }
+        if let image = image { phase = .success(Image(uiImage: image)) } else { phase = .failure(ImageLoadError()) }
         loaded = Loaded(url: url, phase: phase)
     }
 }
