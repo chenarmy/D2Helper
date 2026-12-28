@@ -329,7 +329,7 @@ struct MatchDetailView: View {
             theme.fill2
             if !e.heroIconUrl.isEmpty {
                 GeometryReader { geo in
-                    AsyncImage(url: URL(string: e.heroIconUrl)) { phase in
+                    CachedAsyncImage(url: URL(string: e.heroIconUrl)) { phase in
                         if case .success(let img) = phase {
                             img.resizable()
                                 .scaledToFill()

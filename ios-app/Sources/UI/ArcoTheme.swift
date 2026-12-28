@@ -149,7 +149,7 @@ struct HeroTileView: View {
                 .lineLimit(1)
             if !iconUrl.isEmpty, let url = URL(string: iconUrl) {
                 GeometryReader { geo in
-                    AsyncImage(url: url) { phase in
+                    CachedAsyncImage(url: url) { phase in
                         if case .success(let img) = phase {
                             img.resizable()
                                 .scaledToFill()
@@ -214,7 +214,7 @@ struct ItemIconView: View {
                 .foregroundColor(theme.text3)
                 .lineLimit(1)
             if !item.iconUrl.isEmpty, let url = URL(string: item.iconUrl) {
-                AsyncImage(url: url) { phase in
+                CachedAsyncImage(url: url) { phase in
                     if case .success(let img) = phase {
                         img.resizable().scaledToFit()
                     }
@@ -647,7 +647,7 @@ struct HeroPickerSheet: View {
                     Text(short).font(.system(size: 12, weight: .bold)).foregroundColor(.white)
                     if !iconUrl.isEmpty, let url = URL(string: iconUrl) {
                         GeometryReader { geo in
-                            AsyncImage(url: url) { phase in
+                            CachedAsyncImage(url: url) { phase in
                                 if case .success(let img) = phase {
                                     img.resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped()
                                 }

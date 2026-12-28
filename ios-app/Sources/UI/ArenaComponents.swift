@@ -14,7 +14,7 @@ struct FillImage: View {
     var body: some View {
         GeometryReader { geo in
             if !url.isEmpty, let u = URL(string: url) {
-                AsyncImage(url: u) { phase in
+                CachedAsyncImage(url: u) { phase in
                     if case .success(let img) = phase {
                         img.resizable()
                             .scaledToFill()
@@ -37,7 +37,7 @@ struct FitImage: View {
 
     var body: some View {
         if !url.isEmpty, let u = URL(string: url) {
-            AsyncImage(url: u) { phase in
+            CachedAsyncImage(url: u) { phase in
                 if case .success(let img) = phase {
                     img.resizable().scaledToFit()
                 } else {
@@ -967,7 +967,7 @@ struct TeamLogoView: View {
         ZStack {
             LinearGradient(colors: [Color(hex: 0xFFFFFF), Color(hex: 0xC4BEB5)], startPoint: .topLeading, endPoint: .bottomTrailing)
             if !team.logoUrl.isEmpty, let u = URL(string: team.logoUrl) {
-                AsyncImage(url: u) { phase in
+                CachedAsyncImage(url: u) { phase in
                     if case .success(let img) = phase {
                         img.resizable().scaledToFit().padding(3)
                     } else {
