@@ -20,7 +20,8 @@ function summarize(rows) {
     games += Number(r.games) || 0;
     wins += Number(r.wins) || 0;
   }
-  return { games, wins, winRate: games ? Math.round((wins / games) * 1000) / 10 : 0 };
+  // 消耗品 / 配方这类不会出现在出装时段统计里：没有样本就是没有，别显示成 0%
+  return games ? { games, wins, winRate: Math.round((wins / games) * 1000) / 10 } : null;
 }
 
 /** 缓存里有的胜率（不发请求） */
@@ -47,11 +48,8 @@ let warmedAt = 0;
  */
 export function warmItemRates() {
   if (warming || Date.now() - warmedAt < RATE_TTL) return;
-  const all = Object.values(ITEM_INFO).filter((i) => i.key);
-  const todo = all.filter((i) => {
-    const rows = odPeek(ratePath(i.key), rateQuery(i.key));
-    return !rows || true; // odWarm 自己判断磁盘上的数据是否还新鲜
-  });
+  // 消耗品不会出现在出装统计里，不用请求
+  const todo = Object.values(ITEM_INFO).filter((i) => i.key && i.category !== 'consumable');
   if (!todo.length) { warmedAt = Date.now(); return; }
   warming = true;
   warmedAt = Date.now();
@@ -86,6 +84,7 @@ export function listItems() {
   warmItemRates();
   const all = Object.values(ITEM_INFO);
   const ratesOf = new Map(all.map((i) => [i.id, cachedItemRates(i.id)]));
+  const rated = all.filter((i) => i.category !== 'consumable');
   const maxGames = Math.max(0, ...[...ratesOf.values()].filter(Boolean).map((r) => r.games));
   const items = all.map((i) => withRates(i, ratesOf.get(i.id), maxGames));
   const by = (category) => items.filter((i) => i.category === category).sort((a, b) => a.cost - b.cost || a.id - b.id);
@@ -100,7 +99,7 @@ export function listItems() {
       { key: 'upgrade', label: '升级物品', sections: [{ key: 'upgrade', label: '升级物品', items: by('upgrade') }] },
       { key: 'neutral', label: '中立物品', sections: [1, 2, 3, 4, 5].map((t) => ({ key: `tier${t}`, label: `${t} 级`, items: neutral.filter((i) => i.tier === t) })).filter((s) => s.items.length) }
     ],
-    ratesReady: all.every((i) => ratesOf.get(i.id)),
+    ratesReady: rated.every((i) => ratesOf.get(i.id)),
     maxGames
   };
 }

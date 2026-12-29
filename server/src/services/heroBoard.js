@@ -37,9 +37,11 @@ export async function getPositionMap(heroRows) {
         if (!HERO_SLUG_MAP[id]) continue;
         let rows = odPeek(laneRolePath(id), laneRoleQuery(id));
         if (!rows) {
-          rows = await odGet(laneRolePath(id), laneRoleQuery(id), POS_TTL).catch(() => null);
+          rows = await odGet(laneRolePath(id), laneRoleQuery(id), POS_TTL).catch((err) => (err && err.statusCode === 429 ? 'rate' : null));
+          if (rows === 'rate') { await new Promise((r) => setTimeout(r, 60_000)); continue; }
           if (!rows) continue;
-          await new Promise((r) => setTimeout(r, 1100));
+          // 慢慢来（约 24 次 / 分钟）：别把 OpenDota 每分钟 60 次的额度占满，留给页面上的请求
+          await new Promise((r) => setTimeout(r, 2500));
         }
         const games = {};
         for (const r of Array.isArray(rows) ? rows : []) games[r.lane_role] = (games[r.lane_role] || 0) + (Number(r.games) || 0);

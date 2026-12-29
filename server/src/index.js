@@ -172,6 +172,9 @@ app.get('/api/accounts', cacheAware(async (req) => {
         rankName: rank.rankName,
         rankShort: rank.rankShort,
         rankTag: rank.tag,
+        // 段位图片：tier 1~8（0 = 未定级）+ 星数 + 冠绝的名次
+        rankTier: profile?.rank_tier || null,
+        leaderboardRank: profile?.leaderboard_rank || null,
         displayMmr: mmr.mmr,
         mmrSource: mmr.source,
         mmrSample: mmr.sample,
@@ -248,7 +251,9 @@ app.get('/api/relations', cacheAware(async (req) => {
         personaName: profile?.profile?.personaname || `玩家 ${r.accountId}`,
         avatarUrl: profile?.profile?.avatarfull || profile?.profile?.avatarmedium || '',
         rankShort: rank.rankShort,
-        rankTag: rank.tag
+        rankTag: rank.tag,
+        rankTier: profile?.rank_tier || null,
+        leaderboardRank: profile?.leaderboard_rank || null
       };
     })
   );
@@ -296,6 +301,8 @@ app.get('/api/search', async (req) => {
         personaName: profile?.profile?.personaname || `玩家 ${directId}`,
         avatarUrl: profile?.profile?.avatarfull || profile?.profile?.avatarmedium || '',
         rankShort: rank.rankShort,
+        rankTier: profile?.rank_tier || null,
+        leaderboardRank: profile?.leaderboard_rank || null,
         exact: true
       }]
     };

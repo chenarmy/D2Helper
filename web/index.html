@@ -1063,6 +1063,154 @@
   .loading-box { color: var(--text-3); }
   .spinner { border-top-color: var(--accent-fill); }
 </style>
+<style>
+/* ---- v1.5.0 英雄资料 / 物品资料 / 段位图片 ---- */
+.medal { display: inline-flex; flex-direction: column; align-items: center; justify-content: flex-start; line-height: 0; vertical-align: middle; }
+.medal > img { width: var(--medal, 22px); height: var(--medal, 22px); display: block; image-rendering: auto; }
+.medal-stars { display: flex; gap: 0; margin-top: -2px; }
+.medal-stars img { width: calc(var(--medal, 22px) * 0.42); height: calc(var(--medal, 22px) * 0.42); display: block; }
+.medal-rank { font-size: 10px; font-weight: 700; color: var(--text-red); line-height: 1; margin-top: 1px; }
+.medal-row { display: inline-flex; align-items: center; gap: 6px; }
+.hb-toolbar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.hb-search { display: flex; align-items: center; gap: 8px; background: var(--bg-card); border: 1px solid var(--border-2); border-radius: 12px; padding: 8px 12px; }
+.hb-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text-1); font-size: 14px; }
+.hb-search svg { width: 16px; height: 16px; flex: 0 0 auto; color: var(--text-3); }
+.hb-search input { height: 22px; }
+.hb-hero { width: 40px; height: 24px; flex: 0 0 auto; }
+.hb-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.hb-chips::-webkit-scrollbar { display: none; }
+.hb-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border-2); background: var(--bg-card); color: var(--text-2); font-size: 12px; white-space: nowrap; cursor: pointer; }
+.hb-chip.active { background: var(--arcoblue-1); color: var(--text-blue); border-color: var(--arcoblue-5); font-weight: 600; }
+.hb-chip .medal > img { width: 16px; height: 16px; }
+.hb-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--bg-card); border-bottom: 1px solid var(--border-1); cursor: pointer; }
+.hb-row:active { background: var(--fill-1); }
+.hb-tier { flex: 0 0 30px; text-align: center; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 3px 0; background: var(--fill-2); color: var(--text-3); }
+.hb-tier.T0 { background: var(--orange-1); color: #B25000; }
+.hb-tier.T1 { background: var(--arcoblue-1); color: var(--text-blue); }
+.hb-tier.T2 { background: var(--green-1); color: var(--text-green); }
+.hb-name { flex: 1; min-width: 0; }
+.hb-name b { display: block; font-size: 14px; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hb-name small { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hb-rate { flex: 0 0 92px; }
+.hb-rate .v { font-size: 14px; font-weight: 700; color: var(--text-1); display: flex; justify-content: space-between; align-items: baseline; }
+.hb-rate .v small { font-size: 10px; font-weight: 600; }
+.hb-rate .v small.up { color: var(--text-green); }
+.hb-rate .v small.down { color: var(--text-red); }
+.hb-bar { height: 4px; border-radius: 2px; background: var(--fill-2); margin-top: 4px; overflow: hidden; }
+.hb-bar i { display: block; height: 100%; border-radius: 2px; background: var(--arcoblue-6); }
+.hb-bar i.win { background: var(--text-green); }
+.hb-bar i.low { background: var(--text-red); }
+.hi-head { position: relative; border-radius: 16px; overflow: hidden; background: var(--bg-card); margin-bottom: 12px; }
+.hi-bg { position: absolute; inset: 0; background-size: cover; background-position: center 20%; filter: blur(18px) saturate(1.1); opacity: .55; transform: scale(1.3); }
+.hi-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 20%, var(--bg-card) 100%); }
+.hi-body { position: relative; display: flex; gap: 12px; padding: 16px 14px 12px; }
+.hi-portrait { width: 92px; height: 52px; border-radius: 8px; object-fit: cover; background: var(--fill-2); flex: 0 0 auto; }
+.hi-title { flex: 1; min-width: 0; }
+.hi-title h1 { margin: 0; font-size: 22px; color: var(--text-1); line-height: 1.2; }
+.hi-title .sub { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.hi-stats { display: flex; gap: 18px; padding: 0 14px 12px; position: relative; }
+.hi-stats div { font-size: 12px; color: var(--text-3); }
+.hi-stats b { font-size: 15px; color: var(--text-1); margin-right: 4px; }
+.hi-stats b.up { color: var(--text-green); }
+.hi-stats b.down { color: var(--text-red); }
+.hi-tabs { display: flex; background: var(--bg-card); border-radius: 12px; padding: 4px; margin-bottom: 12px; }
+.hi-tabs button { flex: 1; border: 0; background: transparent; color: var(--text-3); font-size: 14px; font-weight: 600; padding: 8px 0; border-radius: 9px; cursor: pointer; }
+.hi-tabs button.active { background: var(--arcoblue-1); color: var(--text-blue); }
+.hi-lv { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; }
+.hi-lv b { font-size: 20px; color: var(--text-1); min-width: 26px; text-align: center; }
+.hi-lv button { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--border-2); background: var(--fill-1); color: var(--text-2); font-size: 16px; cursor: pointer; }
+.hi-lv input[type=range] { flex: 1; accent-color: var(--arcoblue-6); }
+.attr-bar { display: grid; grid-template-columns: 52px 1fr 44px; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; color: var(--text-3); }
+.attr-bar b { text-align: right; color: var(--text-1); font-size: 13px; }
+.attr-bar .tr { height: 8px; border-radius: 4px; background: var(--fill-2); overflow: hidden; position: relative; }
+.attr-bar .tr i { display: block; height: 100%; border-radius: 4px; background: var(--arcoblue-5); transition: width .15s; }
+.attr-bar .tr i::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.6); }
+.attr-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.attr-card { background: var(--fill-1); border-radius: 10px; padding: 10px 8px; text-align: center; position: relative; }
+.attr-card.main { background: var(--arcoblue-1); }
+.attr-card .n { font-size: 20px; font-weight: 800; color: var(--text-1); }
+.attr-card .n small { font-size: 11px; color: var(--text-green); font-weight: 600; margin-left: 3px; }
+.attr-card .l { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+.attr-card .m { position: absolute; top: 6px; right: 6px; font-size: 10px; color: var(--text-blue); font-weight: 700; }
+.stat-grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 14px; font-size: 13px; margin-top: 8px; }
+.stat-grid2 div { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border-2); padding: 4px 0; }
+.stat-grid2 span { color: var(--text-3); }
+.stat-grid2 b { color: var(--text-1); font-weight: 600; }
+.ab-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
+.ab-icon { width: 46px; height: 46px; border-radius: 10px; border: 2px solid transparent; overflow: hidden; background: var(--fill-2); cursor: pointer; position: relative; }
+.ab-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ab-icon.active { border-color: var(--arcoblue-6); }
+.ab-icon.sub { width: 38px; height: 38px; opacity: .9; }
+.ab-icon .k { position: absolute; right: 2px; bottom: 1px; font-size: 10px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+.ab-detail { background: var(--fill-1); border-radius: 12px; padding: 12px; }
+.ab-detail h3 { margin: 0 0 4px; font-size: 16px; color: var(--text-1); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ab-detail .desc { font-size: 13px; line-height: 1.6; color: var(--text-2); margin: 6px 0; white-space: pre-line; }
+.ab-detail .lore { font-size: 12px; color: var(--text-3); font-style: italic; margin-top: 8px; }
+.ab-vals { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
+.ab-vals th, .ab-vals td { text-align: center; padding: 4px 2px; color: var(--text-2); border-bottom: 1px solid var(--border-1); }
+.ab-vals th { color: var(--text-3); font-weight: 500; }
+.ab-vals td:first-child, .ab-vals th:first-child { text-align: left; color: var(--text-1); }
+.ab-vals td.lv { color: var(--arcoblue-6); font-weight: 700; }
+.ab-vals th.lv { color: var(--arcoblue-6); }
+.ab-notes { margin: 6px 0 0; padding-left: 16px; font-size: 12px; color: var(--text-2); line-height: 1.6; }
+.ab-extra { font-size: 12px; color: var(--text-2); line-height: 1.6; margin-top: 6px; }
+.ab-extra b { color: var(--gold-text, #8A6A16); }
+.talents { display: grid; grid-template-columns: 1fr 44px 1fr; gap: 6px 8px; align-items: center; margin-top: 6px; }
+.talents .lv { text-align: center; font-size: 12px; font-weight: 700; color: var(--arcoblue-6); }
+.talent { background: var(--fill-1); border-radius: 10px; padding: 8px 10px; font-size: 12px; color: var(--text-1); line-height: 1.4; }
+.ctr-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.ctr-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--fill-1); border-radius: 10px; }
+.ctr-row .nm { flex: 1; min-width: 0; font-size: 13px; color: var(--text-1); }
+.ctr-row .nm small { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; }
+.ctr-row .rt { font-size: 14px; font-weight: 700; }
+.ctr-row .rt.good { color: var(--text-green); }
+.ctr-row .rt.bad { color: var(--text-red); }
+.stage { margin-top: 10px; }
+.stage h4 { margin: 0 0 6px; font-size: 13px; color: var(--text-2); display: flex; justify-content: space-between; }
+.stage-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.stage-item { display: flex; align-items: center; gap: 6px; background: var(--fill-1); border-radius: 999px; padding: 4px 10px 4px 4px; font-size: 12px; color: var(--text-1); cursor: pointer; }
+.stage-item img { width: 26px; height: 20px; border-radius: 4px; object-fit: cover; background: var(--fill-3); }
+.stage-item small { color: var(--text-3); }
+.dur-row { display: grid; grid-template-columns: 56px 1fr 46px; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); margin: 5px 0; }
+.dur-row b { text-align: right; color: var(--text-1); }
+.dur-row .tr { height: 6px; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+.dur-row .tr i { display: block; height: 100%; background: var(--arcoblue-5); }
+.changes { display: flex; flex-direction: column; gap: 10px; }
+.change { background: var(--bg-card); border-radius: 12px; padding: 12px; }
+.change .hd { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.change .hd b { font-size: 16px; color: var(--text-1); }
+.change .hd span { font-size: 12px; color: var(--text-3); }
+.change .ab { margin-top: 6px; }
+.change .ab b { font-size: 13px; color: var(--arcoblue-6); display: block; }
+.change .ab ul { margin: 2px 0 0; padding-left: 16px; font-size: 13px; color: var(--text-2); line-height: 1.6; }
+.it-tabs { display: flex; background: var(--bg-card); border-radius: 12px; padding: 4px; margin-bottom: 10px; }
+.it-tabs button { flex: 1; border: 0; background: transparent; color: var(--text-3); font-size: 14px; font-weight: 600; padding: 8px 0; border-radius: 9px; cursor: pointer; }
+.it-tabs button.active { background: var(--arcoblue-1); color: var(--text-blue); }
+.it-sec { margin: 12px 0 4px; font-size: 13px; font-weight: 700; color: var(--text-2); }
+.it-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.it-card { background: var(--bg-card); border-radius: 12px; padding: 8px 6px 7px; text-align: center; cursor: pointer; position: relative; }
+.it-card img { width: 44px; height: 33px; object-fit: cover; border-radius: 6px; background: var(--fill-2); }
+.it-card .nm { font-size: 11px; color: var(--text-1); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.it-card .cost { font-size: 11px; color: #B25000; font-weight: 600; margin-top: 1px; }
+.it-card .cost::before { content: '● '; font-size: 8px; vertical-align: 1px; color: #FF7D00; }
+.it-card .rate { font-size: 10px; color: var(--text-3); margin-top: 2px; }
+.it-card .rate b { color: var(--text-green); font-weight: 600; }
+.it-card .rate b.low { color: var(--text-red); }
+.it-card .sug { position: absolute; top: 6px; left: 6px; font-size: 9px; background: var(--arcoblue-1); color: var(--text-blue); border-radius: 4px; padding: 1px 4px; font-weight: 700; }
+.it-head { display: flex; gap: 14px; align-items: center; background: var(--bg-card); border-radius: 12px; padding: 14px; }
+.it-head img { width: 76px; height: 58px; border-radius: 10px; object-fit: cover; background: var(--fill-2); }
+.it-head h1 { margin: 0; font-size: 20px; color: var(--text-1); }
+.it-head .sub { font-size: 12px; color: var(--text-3); margin-top: 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.it-head .cost { color: #B25000; font-weight: 700; }
+.it-desc { font-size: 13px; line-height: 1.7; color: var(--text-2); white-space: pre-line; }
+.it-vals { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 12px; margin-top: 8px; font-size: 13px; }
+.it-vals div { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border-2); padding: 3px 0; }
+.it-vals span { color: var(--text-3); }
+.it-vals b { color: var(--text-1); }
+.rel-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.rel-items .stage-item { cursor: pointer; }
+@media (max-width: 360px) { .it-grid { grid-template-columns: repeat(3, 1fr); } .attr-cards { gap: 6px; } .attr-card .n { font-size: 18px; } }
+</style>
 </head>
 <body>
 <div class="app-shell">
@@ -1378,7 +1526,7 @@ function staleBannerHtml() {
   const own = (path) => {
     if (r.page === 'player') return path.startsWith(`/api/players/${encodeURIComponent(r.id)}/`);
     if (r.page === 'matchDetail') return path === `/api/matches/${encodeURIComponent(r.matchId)}`;
-    if (r.page === 'explore' || r.page === 'pros') return path.startsWith('/api/meta/');
+    if (r.page === 'explore' || r.page === 'pros' || r.page === 'heroBoard' || r.page === 'hero' || r.page === 'items' || r.page === 'item') return path.startsWith('/api/meta/');
     if (r.page === 'esports' || r.page === 'league') return path.startsWith('/api/esports/');
     // 首页 / 我的 / 好友 / 黑名单：账号、关系、浏览记录、主号队友
     return path === '/api/accounts' || path.startsWith('/api/relations') || path === '/api/history' || path.startsWith('/api/players/');
@@ -1568,7 +1716,8 @@ function itemHtml(it, extraClass = '') {
   const item = normalizeItem(it);
   if (!item.name) return '';
   const name = escapeHtml(item.name);
-  const tap = 'event.stopPropagation();showMessage(this.title);';
+  // 点一下图标打开物品资料（旧缓存里没有编号的只提示名称）
+  const tap = item.id ? `event.stopPropagation();openItem(${Number(item.id)});` : 'event.stopPropagation();showMessage(this.title)';
   if (item.iconUrl) {
     return `<span class="item-icon ${extraClass}" title="${name}" onclick="${tap}"><img src="${escapeHtml(item.iconUrl)}" alt="${name}" loading="lazy" onerror="onItemImgError(this)"/></span>`;
   }
@@ -2051,6 +2200,32 @@ function openPartyPicker() {
   `);
 }
 // ==================== RENDER ====================
+// ==================== v1.5.0 段位图片 / 英雄资料 / 物品资料 ====================
+// 段位图片在 /assets/rank（小程序 / Android / iOS 内置同名资源）：tier 1~8 对应先锋 ~ 冠绝，星数叠在下面
+const BRACKET_LABELS = { all: '全部段位', 1: '先锋', 2: '卫士', 3: '中军', 4: '统帅', 5: '传奇', 6: '万古', 7: '超凡', 8: '冠绝' };
+const ROMAN_NUM = ['', 'I', 'II', 'III', 'IV', 'V'];
+const POSITION_LABELS = { 1: '优势路', 2: '中路', 3: '劣势路', 4: '半辅助', 5: '纯辅助' };
+
+// rankTier：段位编号（74 = 超凡 IV；< 10 未定级）。size：徽章边长（px）
+function medalHtml(rankTier, leaderboardRank = null, size = 22) {
+  const t = Number(rankTier) || 0;
+  if (t < 10) return '';
+  const tier = Math.min(8, Math.floor(t / 10));
+  const star = tier === 8 ? 0 : (t % 10);
+  const label = tier === 8 ? `冠绝${leaderboardRank ? ' #' + leaderboardRank : ''}` : `${BRACKET_LABELS[tier]} ${ROMAN_NUM[star] || ''}`.trim();
+  const stars = tier === 8
+    ? (leaderboardRank ? `<span class="medal-rank">#${escapeHtml(String(leaderboardRank))}</span>` : '')
+    : `<span class="medal-stars">${'<img src="/assets/rank/rank_star.png" alt="★">'.repeat(star)}</span>`;
+  return `<span class="medal" style="--medal:${Number(size) || 22}px" title="${escapeHtml(label)}"><img src="/assets/rank/rank_${tier}.png" alt="${escapeHtml(label)}">${stars}</span>`;
+}
+
+// 徽章 + 文字（资料卡、对局行里用）
+function medalRowHtml(rankTier, leaderboardRank, text, size = 22) {
+  const label = text || '';
+  return `<span class="medal-row">${medalHtml(rankTier, leaderboardRank, size)}<span>${escapeHtml(label)}</span></span>`;
+}
+
+
 function render() {
   const r = curRoute();
   const isRoot = state.stack.length === 1 && ['home','explore','mine'].includes(r.page);
@@ -2097,6 +2272,18 @@ function render() {
   } else if (r.page === 'league') {
     navTitle.textContent = '赛事详情';
     main.innerHTML = renderLeague();
+  } else if (r.page === 'heroBoard') {
+    navTitle.textContent = '英雄';
+    main.innerHTML = renderHeroBoard();
+  } else if (r.page === 'hero') {
+    navTitle.textContent = (state.heroInfo[r.id] && state.heroInfo[r.id].info && state.heroInfo[r.id].info.name) || '英雄';
+    main.innerHTML = renderHero();
+  } else if (r.page === 'items') {
+    navTitle.textContent = '物品';
+    main.innerHTML = renderItems();
+  } else if (r.page === 'item') {
+    navTitle.textContent = (state.itemDetail[r.id] && state.itemDetail[r.id].data && state.itemDetail[r.id].data.name) || '物品';
+    main.innerHTML = renderItem();
   }
 
   // 有接口刷新失败、页面正显示本地缓存时，在最上面给出提示
@@ -2149,7 +2336,7 @@ function skeletonHtml(kind) {
   const baseRender = render;
   let lastView = null;
   // 同一个"视图"内的数据刷新不重播进场动效；换了页面或页签才播
-  const viewKey = (r) => [r.page, r.id || '', r.matchId || '', state.playerMode, state.playerSubTab, state.matchViewTab, state.socialTab, state.metaRole, state.metaExpanded, state.homeFilter, state.manageAccounts, state.esportsTab, state.esportsExpanded, r.leagueId || ''].join('|');
+  const viewKey = (r) => [r.page, r.id || '', r.matchId || '', state.playerMode, state.playerSubTab, state.matchViewTab, state.socialTab, state.metaRole, state.metaExpanded, state.homeFilter, state.manageAccounts, state.esportsTab, state.esportsExpanded, r.leagueId || '', r.page === 'hero' ? ((state.heroInfo[r.id] || {}).tab || '') : '', r.page === 'items' ? state.itemsTab : ''].join('|');
 
   function setupCompactTitle(r) {
     const nav = document.querySelector('.top-nav');
@@ -2266,7 +2453,7 @@ function renderHome() {
         ${avatarHtml(a.avatarUrl, a.personaName)}
         <div class="week-id">
           <div class="week-name">${escapeHtml(a.personaName)}${a.alias ? `<span class="a-tag ${a.isPrimary ? 'a-tag-blue' : 'a-tag-gray'}">${escapeHtml(a.alias)}</span>` : ''}</div>
-          <div class="week-sub"><span class="t-gold">${escapeHtml(a.rankShort || '未定级')}</span>${a.displayMmr != null ? `<span class="dot">·</span><span>≈${a.displayMmr} 分</span>` : ''}</div>
+          <div class="week-sub">${medalRowHtml(a.rankTier, a.leaderboardRank, a.rankShort || '未定级', 20)}${a.displayMmr != null ? `<span class="dot">·</span><span>≈${a.displayMmr} 分</span>` : ''}</div>
         </div>
         <div class="week-wl"><span class="t-win">${a.weekWin} 胜</span> <span class="t-dim">/</span> <span class="t-loss">${a.weekLose} 负</span></div>
         <span class="row-chev">${icon('chevron')}</span>
@@ -2282,7 +2469,7 @@ function renderHome() {
       ${avatarHtml(a.avatarUrl, a.personaName)}
       <div class="mini-acct-main">
         <div class="week-name"><span class="wn">${escapeHtml(a.personaName)}</span>${a.alias ? `<span class="a-tag a-tag-gray">${escapeHtml(a.alias)}</span>` : ''}</div>
-        <div class="week-sub"><span class="t-gold">${escapeHtml(a.rankShort || '未定级')}</span>${a.displayMmr != null ? `<span class="dot">·</span><span>≈${a.displayMmr} 分</span>` : ''}</div>
+        <div class="week-sub">${medalRowHtml(a.rankTier, a.leaderboardRank, a.rankShort || '未定级', 20)}${a.displayMmr != null ? `<span class="dot">·</span><span>≈${a.displayMmr} 分</span>` : ''}</div>
       </div>
       <div class="week-wl"><span class="t-win">${a.weekWin} 胜</span> <span class="t-dim">/</span> <span class="t-loss">${a.weekLose} 负</span></div>
       <span class="row-chev">${icon('chevron')}</span>
@@ -2912,7 +3099,7 @@ function renderPlayer() {
         ${avatarHtml(p.avatarUrl, p.personaName, '', 'width:64px;height:64px;font-size:20px;')}
         <div class="hero-id">
           <div class="hero-name">${escapeHtml(p.personaName)}</div>
-          <div class="hero-sub" onclick="openRankDrawer()"><span class="t-gold">${escapeHtml(p.rankName)}</span><span>·</span><span onclick="event.stopPropagation();copyText('${d.accountId}')">ID ${d.accountId}</span></div>
+          <div class="hero-sub" onclick="openRankDrawer()">${medalRowHtml(p.rankTier, p.leaderboardRank, p.rankName, 26)}<span>·</span><span onclick="event.stopPropagation();copyText('${d.accountId}')">ID ${d.accountId}</span></div>
         </div>
         <button class="icon-btn ghost" title="刷新数据" onclick="triggerRefresh('${d.accountId}')">${icon('refresh')}</button>
       </div>
@@ -3095,7 +3282,7 @@ function renderMatchDetail() {
     // 开黑分组：partySize 是该玩家所在组的人数（1 = 单排）；旧缓存没有这个字段时按组号现算（组号 0 也是合法组号）
     const groupSize = Number(pl.partySize) || allPlayers.filter((x) => x.partyId === pl.partyId).length;
     const partyHtml = groupSize > 1 ? smallTag(`开黑 ${groupSize}`, 'a-tag-orange', '这些人是一起排进来的') : '';
-    const rankHtml = pl.rankShort ? `<span class="dp-dot">·</span>${escapeHtml(pl.rankShort)}` : '';
+    const rankHtml = pl.rankShort ? `<span class="dp-dot">·</span>${medalHtml(pl.rankTier, pl.leaderboardRank, 18)}<span>${escapeHtml(pl.rankShort)}</span>` : '';
     const benchHtml = benchLineHtml(pl.benchmarks || {});
     // 横条统一用队伍色：绿 = 天辉、红 = 夜魇，不再每种数据一个颜色
     const barColor = team === 'radiant' ? 'var(--green-6)' : 'var(--red-6)';
@@ -3144,7 +3331,7 @@ function renderMatchDetail() {
               ${badgesHtml}
             </div>
             <div class="dp-sub">
-              <span>${escapeHtml(pl.heroName)}</span>
+              <span style="text-decoration:underline dotted;text-underline-offset:2px;" onclick="event.stopPropagation();openHero(${pl.heroId})">${escapeHtml(pl.heroName)}</span>
               ${rankHtml}<span class="dp-dot">·</span><span>Lv.${pl.level || 1}</span>
               ${partyHtml}
               ${relHtml}
@@ -3221,6 +3408,17 @@ function renderExplore() {
   const es = state.esports;
   const esSub = !es ? '进行中的比赛 · 近期赛果 · 赛事' : (es.live.length ? `${es.live.length} 场职业比赛进行中 · 近期赛果` : '近期赛果 · 赛事列表');
   return `
+    <div class="a-card es-entry" onclick="openHeroBoard()">
+      <span class="qico" style="color:var(--arcoblue-6);">${icon('chart')}</span>
+      <div style="flex:1;min-width:0;"><div style="font-weight:700;">英雄资料库</div><div class="t-dim" style="font-size:12px;">全部英雄 · 按段位 / 位置看胜率 · 技能 / 天赋 / 改动</div></div>
+      <span class="row-chev">${icon('chevron')}</span>
+    </div>
+    <div class="a-card es-entry" onclick="openItems()">
+      <span class="qico" style="color:var(--text-orange);">${icon('plus')}</span>
+      <div style="flex:1;min-width:0;"><div style="font-weight:700;">物品资料库</div><div class="t-dim" style="font-size:12px;">基础 / 升级 / 中立物品 · 属性 / 合成 / 胜率</div></div>
+      <span class="row-chev">${icon('chevron')}</span>
+    </div>
+
     <div class="a-card es-entry" onclick="openEsports()">
       <span class="qico" style="color:var(--text-red);">${icon('live')}</span>
       <div style="flex:1;min-width:0;"><div style="font-weight:700;">赛事中心</div><div class="t-dim" style="font-size:12px;">${esSub}</div></div>
@@ -3230,7 +3428,7 @@ function renderExplore() {
     <div class="sec"><h2>职业选手</h2><button class="a-link" onclick="navigate({page:'pros'})">${state.proScene && state.proScene.total ? `全部 ${state.proScene.total} 人 ›` : '全部 ›'}</button></div>
     ${proStripHtml(10)}
 
-    <div class="sec"><h2>版本英雄胜率榜</h2><span class="sec-aside"><span class="a-tag a-tag-blue">超凡段位</span></span></div>
+    <div class="sec"><h2>版本英雄胜率榜</h2><span class="sec-aside"><span class="a-tag a-tag-blue">超凡段位</span><button class="a-link" onclick="openHeroBoard()">全部英雄 ›</button></span></div>
     <div class="a-segmented" style="margin-bottom:8px;">
       ${[['all','全部'],['core','核心'],['support','辅助']].map(([k,l]) => `
         <button class="a-seg-item ${state.metaRole===k?'active':''}" onclick="state.metaRole='${k}';state.metaExpanded=false;loadMetaHeroes();">${l}</button>
@@ -3347,7 +3545,7 @@ function renderSocial() {
         <div class="list-row" onclick="openPlayer('${f.accountId}')">
           ${avatarHtml(f.avatarUrl, f.personaName, 'circle', 'width:44px;height:44px;font-size:14px;')}
           <div class="row-main">
-            <div class="row-title">${escapeHtml(f.personaName)}<span class="a-tag ${tagClass(f.rankTag)}">${escapeHtml(f.rankShort)}</span></div>
+            <div class="row-title">${escapeHtml(f.personaName)}${medalRowHtml(f.rankTier, f.leaderboardRank, f.rankShort || '未定级', 18)}</div>
             <div class="row-sub">${escapeHtml(f.remark || `ID ${f.accountId}`)}</div>
           </div>
           <div class="row-end"><button class="a-btn a-btn-secondary a-btn-sm" onclick="event.stopPropagation();removeRelation('${tab}','${f.accountId}')">移除</button></div>
@@ -4052,6 +4250,455 @@ document.addEventListener('visibilitychange', () => {
   if (r.page === 'home' || r.page === 'mine') loadDashboardData();
   else if (r.page === 'player') loadPlayerOverview(r.id, state.playerMode);
 });
+</script>
+<script>
+// ==================== v1.5.0 英雄榜 / 英雄资料 / 物品资料（段位图片的辅助函数在第一个脚本里） ====================
+Object.assign(state, {
+  // 英雄榜
+  hbBracket: 'all', hbPos: 0, hbSort: 'win', hbQuery: '', heroBoard: null, hbLoading: false, hbError: '',
+  // 英雄详情：每个英雄一份 { info, tab, counters, builds, changes, loadingInfo, loading: {tab: bool}, error }
+  heroInfo: {}, heroLevel: 1, heroAbility: 0,
+  // 物品
+  itemsData: null, itemsLoading: false, itemsError: '', itemsTab: 'basic', itemsQuery: '', itemDetail: {}
+});
+
+const trendHtml = (v) => (v === null || v === undefined || Number(v) === 0 ? '' : `<small class="${Number(v) > 0 ? 'up' : 'down'}">${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(1)}%</small>`);
+const num1 = (v) => { const n = Number(v); return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10); };
+
+// 等级 1~30 的属性（和服务端 statsAtLevel 同一套公式）
+function statsAtLevel(base, level) {
+  const lv = Math.max(1, Math.min(30, Math.floor(Number(level) || 1)));
+  const k = lv - 1;
+  const str = base.str + base.strGain * k;
+  const agi = base.agi + base.agiGain * k;
+  const int = base.int + base.intGain * k;
+  const primary = base.primaryAttr === 'str' ? str : base.primaryAttr === 'agi' ? agi : int;
+  const primaryBase = base.primaryAttr === 'str' ? base.str : base.primaryAttr === 'agi' ? base.agi : base.int;
+  const bonus = primary - primaryBase;
+  const bonusAs = agi - base.agi;
+  const r1 = (n) => Math.round(n * 10) / 10;
+  return {
+    level: lv, str: r1(str), agi: r1(agi), int: r1(int),
+    health: Math.round(base.health + (str - base.str) * 22),
+    healthRegen: r1(base.healthRegen + (str - base.str) * 0.1),
+    mana: Math.round(base.mana + (int - base.int) * 12),
+    manaRegen: r1(base.manaRegen + (int - base.int) * 0.05),
+    damageMin: Math.round(base.damageMin + bonus),
+    damageMax: Math.round(base.damageMax + bonus),
+    armor: r1(base.armor + bonusAs / 6),
+    magicResist: base.magicResist,
+    attackPerSec: Math.round((1 / base.attackRate) * (1 + bonusAs / 100) * 100) / 100,
+    moveSpeed: base.moveSpeed
+  };
+}
+
+// 按选中的等级把描述里的 %key% 换成数值
+function resolveDescLevel(template, special, level) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  const list = (special || []).map((s) => [String(s.key || '').toLowerCase(), s]);
+  return String(template || '').replace(/%([a-zA-Z_0-9]+)%/g, (m, key) => {
+    const hit = list.find(([k]) => k === key.toLowerCase());
+    if (!hit) return m;
+    const vals = hit[1].values || [];
+    return vals.length ? vals[Math.min(lv, vals.length) - 1] : m;
+  });
+}
+
+// ==================== 英雄榜 ====================
+function openHeroBoard() { navigate({ page: 'heroBoard' }); }
+
+function setHeroBoardFilter(patch) {
+  Object.assign(state, patch);
+  state.heroBoard = null;
+  loadHeroBoard();
+}
+
+function onHeroBoardSearch(v) {
+  state.hbQuery = v;
+  const list = document.getElementById('hbList');
+  if (list && state.heroBoard) list.innerHTML = heroBoardListHtml(state.heroBoard.list);
+}
+
+function loadHeroBoard() {
+  const path = `/api/meta/hero-board?bracket=${state.hbBracket}&position=${state.hbPos}&sort=${state.hbSort}`;
+  const set = (d) => { state.heroBoard = d; state.hbLoading = false; state.hbError = ''; };
+  const fromCache = applyFromCache(path, set);
+  state.hbLoading = !fromCache;
+  state.hbError = '';
+  render();
+  revalidate(path, (d) => { set(d); scheduleRender(); })
+    .catch((e) => { state.hbLoading = false; if (!fromCache) { state.hbError = e.message || '加载失败'; scheduleRender(); } else showMessage('网络异常，当前显示本地缓存数据'); });
+}
+
+function heroBoardListHtml(list) {
+  const q = state.hbQuery.trim().toLowerCase();
+  const rows = (list || []).filter((h) => !q || String(h.name).toLowerCase().includes(q) || String(h.nameEn || '').toLowerCase().includes(q));
+  if (!rows.length) return `<div class="a-card"><div class="empty">${icon('search')}<div class="empty-t">没有匹配的英雄</div><div class="empty-s">换个名字试试</div></div></div>`;
+  const maxPick = Math.max(1, ...rows.map((h) => h.pickRate || 0));
+  return rows.map((h) => `
+    <div class="hb-row" onclick="openHero(${h.heroId})">
+      <span class="hb-tier ${h.tier || ''}">${h.tier || '—'}</span>
+      ${heroImgHtml(h.short || h.name, h.bg, h.heroIconUrl, h.heroFallbackUrl, 'hb-hero')}
+      <div class="hb-name"><b>${escapeHtml(h.name)}</b><small>${escapeHtml(h.positionLabel)} · ${(h.roles || []).slice(0, 3).map(escapeHtml).join(' · ')}</small></div>
+      <div class="hb-rate" title="胜率 ${fmtPct(h.winRate)} · 选择率 ${fmtPct(h.pickRate)} · ${h.picks} 场">
+        <div class="v"><span class="${h.winRate >= 50 ? 'up' : 'down'}">${fmtPct(h.winRate)}</span>${trendHtml(h.winTrend)}</div>
+        <div class="hb-bar"><i class="${h.winRate >= 50 ? 'win' : h.winRate < 48 ? 'low' : ''}" style="width:${Math.max(4, Math.min(100, (h.winRate - 40) * 6))}%;"></i></div>
+        <div class="v" style="margin-top:4px;"><small style="font-size:11px;color:var(--text-3);">选择 ${fmtPct(h.pickRate)}</small>${trendHtml(h.pickTrend)}</div>
+        <div class="hb-bar"><i style="width:${Math.round((h.pickRate / maxPick) * 100)}%;"></i></div>
+      </div>
+    </div>`).join('');
+}
+
+function renderHeroBoard() {
+  if (!state.heroBoard && !state.hbLoading && !state.hbError) loadHeroBoard();
+  const b = state.heroBoard;
+  const brackets = [['all', '全部'], ...Array.from({ length: 8 }, (_, i) => [String(i + 1), BRACKET_LABELS[i + 1]])];
+  const positions = [[0, '全部位置'], ...Object.entries(POSITION_LABELS).map(([k, v]) => [Number(k), v])];
+  return `
+    <div class="hb-toolbar">
+      <div class="hb-search">${icon('search')}<input id="hbSearch" placeholder="搜索英雄名字" value="${escapeHtml(state.hbQuery)}" oninput="onHeroBoardSearch(this.value)"></div>
+      <div class="hb-chips">${brackets.map(([k, l]) => `<button class="hb-chip ${String(state.hbBracket) === k ? 'active' : ''}" onclick="setHeroBoardFilter({hbBracket:'${k}'})">${k !== 'all' ? medalHtml(Number(k) * 10, null, 16) : ''}${l}</button>`).join('')}</div>
+      <div class="hb-chips">${positions.map(([k, l]) => `<button class="hb-chip ${state.hbPos === k ? 'active' : ''}" onclick="setHeroBoardFilter({hbPos:${k}})">${l}</button>`).join('')}</div>
+    </div>
+    <div class="a-segmented" style="margin-bottom:8px;">
+      ${[['win', '按胜率'], ['pick', '按选择率']].map(([k, l]) => `<button class="a-seg-item ${state.hbSort === k ? 'active' : ''}" onclick="setHeroBoardFilter({hbSort:'${k}'})">${l}</button>`).join('')}
+    </div>
+    ${state.hbLoading ? skeletonHtml('hero') : (state.hbError && !b)
+      ? `<div class="a-card"><div class="empty">${icon('chart')}<div class="empty-t">暂时拿不到英雄数据</div><div class="empty-s">${escapeHtml(state.hbError)}</div><button class="a-btn a-btn-secondary" style="margin-top:10px;" onclick="loadHeroBoard()">重试</button></div></div>`
+      : `<div class="a-card" style="padding:0;overflow:hidden;" id="hbList">${heroBoardListHtml(b && b.list)}</div>
+         ${b && b.bracket !== 'all' ? `<div class="foot-note" style="padding:8px 4px 0;">${escapeHtml(b.bracketLabel)}段位的样本；胜率变化只在"全部段位"提供</div>` : ''}`}
+  `;
+}
+
+// ==================== 英雄详情 ====================
+function openHero(heroId) {
+  navigate({ page: 'hero', id: String(heroId) });
+}
+
+function heroEntry(id) {
+  const key = String(id);
+  if (!state.heroInfo[key]) state.heroInfo[key] = { info: null, tab: 'overview', counters: null, builds: null, changes: null, loadingInfo: false, loading: {}, error: '' };
+  return state.heroInfo[key];
+}
+
+function loadHeroInfo(id, part) {
+  const key = String(id);
+  const e = heroEntry(key);
+  if (part === 'info') {
+    if (e.loadingInfo) return;
+    e.loadingInfo = true;
+    const path = `/api/meta/heroes/${key}`;
+    const set = (d) => { e.info = d; e.error = ''; };
+    const fromCache = applyFromCache(path, set);
+    render();
+    revalidate(path, (d) => { set(d); e.loadingInfo = false; scheduleRender(); })
+      .catch((err) => { e.loadingInfo = false; if (!fromCache) { e.error = err.message || '加载失败'; scheduleRender(); } })
+      .finally(() => { e.loadingInfo = false; scheduleRender(); });
+    return;
+  }
+  if (e[part] || e.loading[part]) return;
+  e.loading[part] = true;
+  render();
+  const path = `/api/meta/heroes/${key}/${part}`;
+  const apply = (d) => { e[part] = d; };
+  applyFromCache(path, apply);
+  revalidate(path, (d) => { apply(d); scheduleRender(); })
+    .catch(() => {})
+    .finally(() => { e.loading[part] = false; scheduleRender(); });
+}
+
+function setHeroTab(tab) {
+  const r = curRoute();
+  if (r.page !== 'hero') return;
+  heroEntry(r.id).tab = tab;
+  render();
+  if (tab !== 'overview') loadHeroInfo(r.id, tab);
+}
+
+function heroSetLevel(delta) {
+  state.heroLevel = Math.max(1, Math.min(30, state.heroLevel + delta));
+  heroRefreshStats();
+}
+
+function heroLevelInput(v) {
+  state.heroLevel = Math.max(1, Math.min(30, Number(v) || 1));
+  heroRefreshStats();
+}
+
+// 改等级 / 换技能只重画属性和技能两块，不整页重绘（滑块拖动时才不卡）
+function heroRefreshStats() {
+  const r = curRoute();
+  if (r.page !== 'hero') return;
+  const e = heroEntry(r.id);
+  if (!e.info) return;
+  const range = document.getElementById('heroLevelRange');
+  if (range && Number(range.value) !== state.heroLevel) range.value = String(state.heroLevel);
+  const lv = document.getElementById('heroLevelNum');
+  if (lv) lv.textContent = String(state.heroLevel);
+  const stats = document.getElementById('heroStats');
+  if (stats) stats.innerHTML = heroStatsHtml(e.info, state.heroLevel);
+  const detail = document.getElementById('abDetail');
+  const ab = e.info.abilities && e.info.abilities[state.heroAbility];
+  if (detail && ab) detail.innerHTML = abilityDetailHtml(e.info, ab, state.heroLevel);
+  document.querySelectorAll('.ab-icon').forEach((el, i) => el.classList.toggle('active', i === state.heroAbility));
+}
+
+function heroSelectAbility(i) {
+  state.heroAbility = i;
+  heroRefreshStats();
+}
+
+// 基本属性：血量 / 魔法条、三维卡片、其它属性
+function heroStatsHtml(info, level) {
+  const b = info.base;
+  const s = statsAtLevel(b, level);
+  const bar = (label, v, max) => `<div class="attr-bar"><span>${label}</span><div class="tr"><i style="width:${Math.round((v / max) * 100)}%;"></i></div><b>${v}</b></div>`;
+  const card = (label, v, gain, main) => `<div class="attr-card ${main ? 'main' : ''}">${main ? '<span class="m">主</span>' : ''}<div class="n">${num1(v)}<small>+${num1(gain)}</small></div><div class="l">${label}</div></div>`;
+  const row = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
+  return `
+    <div class="hi-lv"><span style="font-size:12px;color:var(--text-3);">等级</span><b id="heroLevelNum">${s.level}</b>
+      <button onclick="heroSetLevel(-1)" aria-label="降一级">−</button>
+      <input id="heroLevelRange" type="range" min="1" max="30" value="${s.level}" oninput="heroLevelInput(this.value)">
+      <button onclick="heroSetLevel(1)" aria-label="升一级">+</button></div>
+    ${bar('血量', s.health, 4200)}
+    ${bar('魔法', s.mana, 2400)}
+    <div class="attr-cards">${card('力量', s.str, b.strGain, b.primaryAttr === 'str')}${card('敏捷', s.agi, b.agiGain, b.primaryAttr === 'agi')}${card('智力', s.int, b.intGain, b.primaryAttr === 'int')}</div>
+    <div class="stat-grid2">
+      ${row('攻击力', `${s.damageMin}-${s.damageMax}`)}${row('护甲', num1(s.armor))}
+      ${row('魔法抗性', `${num1(s.magicResist)}%`)}${row('攻击速度', `${num1(s.attackPerSec)}/秒`)}
+      ${row('攻击距离', b.attackRange)}${row('弹道速度', b.projectileSpeed || '—')}
+      ${row('移动速度', s.moveSpeed)}${row('转身速率', num1(b.turnRate))}
+      ${row('生命恢复', `${num1(s.healthRegen)}/秒`)}${row('魔法恢复', `${num1(s.manaRegen)}/秒`)}
+      ${row('视野（昼 / 夜）', `${b.dayVision} / ${b.nightVision}`)}${row('攻击类型', info.attackType)}
+    </div>`;
+}
+
+const KEY_OF = ['Q', 'W', 'E', 'R', 'D', 'F', 'G'];
+
+function abilityDetailHtml(info, ab, level) {
+  const lv = Math.max(1, Math.min(ab.maxLevel || 1, level));
+  const levels = Math.max(1, ab.maxLevel || 1);
+  const typeTag = ab.type === 'ultimate' ? '<span class="a-tag a-tag-orange">终极技能</span>' : ab.innate ? '<span class="a-tag a-tag-green">先天技能</span>' : ab.type === 'sub' ? '<span class="a-tag a-tag-gray">次级技能</span>' : '';
+  const rows = (ab.values || []).map((v) => `<tr><td>${escapeHtml(v.header)}</td>${(v.values || []).map((x, i) => `<td class="${i === lv - 1 && levels > 1 ? 'lv' : ''}">${escapeHtml(x)}</td>`).join('')}</tr>`).join('');
+  const head = levels > 1 ? `<tr><th></th>${Array.from({ length: levels }, (_, i) => `<th class="${i === lv - 1 ? 'lv' : ''}">${i + 1}</th>`).join('')}</tr>` : '';
+  const cd = (ab.cooldowns || []).length ? `<div class="ab-extra">冷却时间：<b>${ab.cooldowns.join(' / ')}</b> 秒</div>` : '';
+  const mana = (ab.mana || []).length ? `<div class="ab-extra">魔法消耗：<b>${ab.mana.join(' / ')}</b></div>` : '';
+  const props = [ab.behavior, ab.damageType ? `${ab.damageType}伤害` : '', ab.bkbPierce ? '无视技能免疫' : '', ab.dispel === 'yes' ? '可驱散' : ab.dispel === 'no' ? '不可驱散' : ab.dispel === 'strong' ? '仅强驱散' : ''].filter(Boolean).join(' · ');
+  return `
+    <h3>${escapeHtml(ab.name)} ${typeTag}</h3>
+    ${props ? `<div style="font-size:12px;color:var(--text-3);">${escapeHtml(props)}</div>` : ''}
+    <div class="desc">${escapeHtml(resolveDescLevel(ab.descTemplate, ab.special, lv))}</div>
+    ${rows ? `<table class="ab-vals">${head}${rows}</table>` : ''}
+    ${cd}${mana}
+    ${(ab.notes || []).length ? `<ul class="ab-notes">${ab.notes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul>` : ''}
+    ${ab.scepter ? `<div class="ab-extra"><b>神杖升级：</b>${escapeHtml(ab.scepter)}</div>` : ''}
+    ${ab.shard ? `<div class="ab-extra"><b>魔晶升级：</b>${escapeHtml(ab.shard)}</div>` : ''}
+    ${ab.lore ? `<div class="lore">${escapeHtml(ab.lore)}</div>` : ''}`;
+}
+
+function renderHero() {
+  const r = curRoute();
+  const e = heroEntry(r.id);
+  if (!e.info && !e.loadingInfo && !e.error) { loadHeroInfo(r.id, 'info'); }
+  if (e.info && e.tab !== 'overview') loadHeroInfo(r.id, e.tab);
+  const info = e.info;
+  if (!info) {
+    return e.error && !e.loadingInfo
+      ? `<div class="a-card"><div class="empty">${icon('chart')}<div class="empty-t">没有这个英雄的资料</div><div class="empty-s">${escapeHtml(e.error)}</div><button class="a-btn a-btn-secondary" style="margin-top:10px;" onclick="heroEntry('${escapeHtml(r.id)}').error='';loadHeroInfo('${escapeHtml(r.id)}','info')">重试</button></div></div>`
+      : skeletonHtml('hero');
+  }
+  const st = info.stats || {};
+  const tabs = [['overview', '概况'], ['counters', '克制'], ['builds', '攻略'], ['changes', '改动']];
+  let body = '';
+  if (e.tab === 'overview') body = renderHeroOverview(info);
+  else if (e.tab === 'counters') body = e.counters ? renderHeroCounters(e.counters) : (e.loading.counters ? `<div class="a-card"><div class="empty-s">正在加载…</div></div>` : `<div class="a-card"><div class="empty-s">暂时拿不到克制数据</div><button class="a-btn a-btn-secondary" style="margin-top:8px;" onclick="heroEntry('${escapeHtml(r.id)}').loading={};render()">重试</button></div>`);
+  else if (e.tab === 'builds') body = e.builds ? renderHeroBuilds(e.builds) : (e.loading.builds ? `<div class="a-card"><div class="empty-s">正在加载…</div></div>` : `<div class="a-card"><div class="empty-s">暂时拿不到出装数据</div><button class="a-btn a-btn-secondary" style="margin-top:8px;" onclick="heroEntry('${escapeHtml(r.id)}').loading={};render()">重试</button></div>`);
+  else if (e.tab === 'changes') body = e.changes ? renderHeroChanges(e.changes) : (e.loading.changes ? `<div class="a-card"><div class="empty-s">正在加载…</div></div>` : `<div class="a-card"><div class="empty-s">暂时拿不到改动说明</div><button class="a-btn a-btn-secondary" style="margin-top:8px;" onclick="heroEntry('${escapeHtml(r.id)}').loading={};render()">重试</button></div>`);
+  return `
+    <div class="hi-head">
+      <div class="hi-bg" style="background-image:url('${escapeHtml(info.heroIconUrl)}');"></div>
+      <div class="hi-body">
+        <img class="hi-portrait" src="${escapeHtml(info.heroIconUrl)}" alt="" onerror="onHeroImgError(this,'${escapeHtml(info.heroFallbackUrl || '')}','')">
+        <div class="hi-title">
+          <h1>${escapeHtml(info.name)}</h1>
+          <div class="sub">
+            <span class="a-tag a-tag-blue">${escapeHtml(info.primaryAttrLabel)} · ${escapeHtml(info.attackType)}</span>
+            ${(info.roles || []).map((x) => `<span class="a-tag ${x.level >= 3 ? 'a-tag-orange' : 'a-tag-gray'}" title="定位等级 ${x.level}/3">${escapeHtml(x.label)}${x.level >= 3 ? ' ★' : ''}</span>`).join('')}
+            <span class="a-tag a-tag-gray">难度 ${'●'.repeat(info.complexity || 1)}${'○'.repeat(Math.max(0, 3 - (info.complexity || 1)))}</span>
+          </div>
+        </div>
+      </div>
+      <div class="hi-stats">
+        <div><b class="${st.winRate >= 50 ? 'up' : 'down'}">${fmtPct(st.winRate)}</b>胜率 ${trendHtml(st.winTrend)}</div>
+        <div><b>${fmtPct(st.pickRate)}</b>选择率 ${trendHtml(st.pickTrend)}</div>
+        <div><b>${(st.picks || 0) >= 10000 ? `${((st.picks || 0) / 10000).toFixed(1)}万` : (st.picks || 0)}</b>场次</div>
+      </div>
+    </div>
+    <div class="hi-tabs">${tabs.map(([k, l]) => `<button class="${e.tab === k ? 'active' : ''}" onclick="setHeroTab('${k}')">${l}</button>`).join('')}</div>
+    <div id="heroBody">${body}</div>`;
+}
+
+function renderHeroOverview(info) {
+  const ab = info.abilities || [];
+  const sel = ab[Math.min(state.heroAbility, ab.length - 1)];
+  const talents = info.talents || [];
+  const pairs = [];
+  for (let i = 0; i < talents.length; i += 2) pairs.push([talents[i], talents[i + 1]]);
+  return `
+    <div class="a-card">
+      <div class="a-card-head"><div class="a-card-title">基本属性</div><span class="sec-aside">${escapeHtml(info.primaryAttrLabel)}英雄 · 成长按等级计算</span></div>
+      <div id="heroStats">${heroStatsHtml(info, state.heroLevel)}</div>
+    </div>
+    <div class="a-card">
+      <div class="a-card-head"><div class="a-card-title">技能</div><span class="sec-aside">先天 / 次级技能在后面</span></div>
+      <div class="ab-row">${ab.map((a, i) => `<div class="ab-icon ${i === Math.min(state.heroAbility, ab.length - 1) ? 'active' : ''} ${a.type === 'sub' || a.innate ? 'sub' : ''}" title="${escapeHtml(a.name)}" onclick="heroSelectAbility(${i})"><img src="${escapeHtml(a.img)}" alt="" loading="lazy"><span class="k">${a.type === 'ultimate' ? 'R' : a.innate ? '先天' : a.type === 'sub' ? '' : KEY_OF[i] || ''}</span></div>`).join('')}</div>
+      <div class="ab-detail" id="abDetail">${sel ? abilityDetailHtml(info, sel, state.heroLevel) : '<div class="empty-s">没有技能数据</div>'}</div>
+    </div>
+    <div class="a-card">
+      <div class="a-card-head"><div class="a-card-title">天赋</div></div>
+      <div class="talents">${pairs.map(([l, rr]) => `<div class="talent">${escapeHtml(l ? l.name : '')}</div><div class="lv">${l ? l.level : ''}</div><div class="talent">${escapeHtml(rr ? rr.name : '')}</div>`).join('')}</div>
+    </div>
+    ${info.bio ? `<div class="a-card"><div class="a-card-head"><div class="a-card-title">背景故事</div></div><div style="font-size:13px;line-height:1.7;color:var(--text-2);">${escapeHtml(info.bio)}</div></div>` : ''}`;
+}
+
+function renderHeroCounters(c) {
+  const row = (x, cls) => `<div class="ctr-row" onclick="openHero(${x.heroId})">${heroImgHtml(x.short, x.bg, x.heroIconUrl, x.heroFallbackUrl, 'hb-hero')}<div class="nm">${escapeHtml(x.name)}<small>${x.games} 场样本</small></div><span class="rt ${cls}">${fmtPct(x.winRate)}</span></div>`;
+  return `
+    <div class="a-card"><div class="a-card-head"><div class="a-card-title">克制</div><span class="sec-aside">面对这些英雄时胜率最高</span></div><div class="ctr-list">${(c.good || []).map((x) => row(x, 'good')).join('')}</div></div>
+    <div class="a-card"><div class="a-card-head"><div class="a-card-title">被克制</div><span class="sec-aside">面对这些英雄时胜率最低</span></div><div class="ctr-list">${(c.bad || []).map((x) => row(x, 'bad')).join('')}</div></div>
+    <div class="foot-note" style="padding:4px;">数据来自 OpenDota 近期的对局统计（matchups）</div>`;
+}
+
+function itemChipHtml(it, extra = '') {
+  const name = it.name || `#${it.id}`;
+  return `<span class="stage-item" onclick="openItem(${it.id})" title="${escapeHtml(name)}"><img src="${escapeHtml(it.iconUrl || '')}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">${escapeHtml(name)}${extra}</span>`;
+}
+
+function renderHeroBuilds(b) {
+  const maxGame = Math.max(1, ...(b.durations || []).map((d) => d.games));
+  return `
+    <div class="a-card">
+      <div class="a-card-head"><div class="a-card-title">常见出装</div><span class="sec-aside">按对局时段统计</span></div>
+      ${(b.stages || []).map((s) => `<div class="stage"><h4><span>${escapeHtml(s.label)}</span><small style="color:var(--text-3);font-weight:400;">${s.items.length} 件</small></h4><div class="stage-items">${s.items.map((it) => itemChipHtml(it, `<small>${it.share >= 100 ? '最常见' : it.share + '%'}</small>`)).join('')}</div></div>`).join('')}
+    </div>
+    <div class="a-card">
+      <div class="a-card-head"><div class="a-card-title">胜率随时长</div><span class="sec-aside">什么时候最强势</span></div>
+      ${(b.durations || []).map((d) => `<div class="dur-row"><span>${Math.floor(d.from / 60)} 分钟</span><div class="tr"><i style="width:${Math.round((d.games / maxGame) * 100)}%;"></i></div><b style="color:${d.winRate >= 50 ? 'var(--text-green)' : 'var(--text-red)'};">${fmtPct(d.winRate)}</b></div>`).join('')}
+    </div>
+    <div class="foot-note" style="padding:4px;">数据来自 OpenDota 的出装统计（itemPopularity / durations）</div>`;
+}
+
+function renderHeroChanges(ch) {
+  const patches = ch.patches || [];
+  if (!patches.length) return `<div class="a-card"><div class="empty">${icon('chart')}<div class="empty-t">最近几个版本没有改动</div></div></div>`;
+  return `<div class="changes">${patches.map((p) => `
+    <div class="change">
+      <div class="hd"><b>${escapeHtml(p.version)}</b><span>${escapeHtml(p.date)}</span></div>
+      ${p.notes.map((n) => `<div class="ab"><b>${escapeHtml(n.name)}</b><ul>${n.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul></div>`).join('')}
+    </div>`).join('')}</div>`;
+}
+
+// ==================== 物品 ====================
+function openItems() { navigate({ page: 'items' }); }
+
+function openItem(id) { navigate({ page: 'item', id: String(id) }); }
+
+function loadItems() {
+  const path = '/api/meta/items';
+  const set = (d) => { state.itemsData = d; state.itemsLoading = false; state.itemsError = ''; };
+  const fromCache = applyFromCache(path, set);
+  state.itemsLoading = !fromCache;
+  render();
+  revalidate(path, (d) => { set(d); scheduleRender(); })
+    .catch((err) => { state.itemsLoading = false; if (!fromCache) { state.itemsError = err.message || '加载失败'; scheduleRender(); } else showMessage('网络异常，当前显示本地缓存数据'); });
+}
+
+function onItemsSearch(v) {
+  state.itemsQuery = v;
+  const box = document.getElementById('itemsBody');
+  if (box && state.itemsData) box.innerHTML = itemsBodyHtml(state.itemsData);
+}
+
+function itemCardHtml(it) {
+  const rate = it.rates ? `<div class="rate">胜率 <b class="${it.rates.winRate < 50 ? 'low' : ''}">${fmtPct(it.rates.winRate)}</b></div>` : `<div class="rate">胜率 --</div>`;
+  const sug = it.early ? '<span class="sug">前期</span>' : it.late ? '<span class="sug">后期</span>' : it.pregame ? '<span class="sug">出门</span>' : '';
+  return `<div class="it-card" onclick="openItem(${it.id})" title="${escapeHtml(it.name)}">${sug}<img src="${escapeHtml(it.iconUrl)}" alt="" loading="lazy"><div class="nm">${escapeHtml(it.name)}</div><div class="cost">${it.cost}</div>${rate}</div>`;
+}
+
+function itemsBodyHtml(d) {
+  const q = state.itemsQuery.trim().toLowerCase();
+  const group = (d.groups || []).find((g) => g.key === state.itemsTab) || { sections: [] };
+  const sections = group.sections
+    .map((s) => ({ ...s, items: s.items.filter((i) => !q || String(i.name).toLowerCase().includes(q) || String(i.nameEn || '').toLowerCase().includes(q)) }))
+    .filter((s) => s.items.length);
+  if (!sections.length) return `<div class="a-card"><div class="empty">${icon('search')}<div class="empty-t">没有匹配的物品</div></div></div>`;
+  return sections.map((s) => `<div class="it-sec">${escapeHtml(s.label)}<span style="font-weight:400;color:var(--text-3);font-size:12px;"> · ${s.items.length} 件</span></div><div class="it-grid">${s.items.map(itemCardHtml).join('')}</div>`).join('');
+}
+
+function renderItems() {
+  if (!state.itemsData && !state.itemsLoading && !state.itemsError) loadItems();
+  const d = state.itemsData;
+  const tabs = [['basic', '基础物品'], ['upgrade', '升级物品'], ['neutral', '中立物品']];
+  return `
+    <div class="hb-toolbar">
+      <div class="hb-search">${icon('search')}<input placeholder="请输入物品名字" value="${escapeHtml(state.itemsQuery)}" oninput="onItemsSearch(this.value)"></div>
+    </div>
+    <div class="it-tabs">${tabs.map(([k, l]) => `<button class="${state.itemsTab === k ? 'active' : ''}" onclick="state.itemsTab='${k}';render()">${l}</button>`).join('')}</div>
+    ${state.itemsLoading ? `<div class="it-grid">${'<div class="it-card sk"></div>'.repeat(8)}</div>`
+      : state.itemsError && !d ? `<div class="a-card"><div class="empty"><div class="empty-t">暂时拿不到物品数据</div><div class="empty-s">${escapeHtml(state.itemsError)}</div><button class="a-btn a-btn-secondary" style="margin-top:10px;" onclick="loadItems()">重试</button></div></div>`
+      : `<div id="itemsBody">${itemsBodyHtml(d || { groups: [] })}</div>
+         ${d && !d.ratesReady ? `<div class="foot-note" style="padding:8px 4px;">胜率来自近期天梯对局里做出这件装备的样本，后台正在统计，稍后再打开就有</div>` : ''}`}
+  `;
+}
+
+function loadItemDetail(id) {
+  const key = String(id);
+  const path = `/api/meta/items/${key}`;
+  const e = state.itemDetail[key] || (state.itemDetail[key] = { data: null, loading: false, error: '' });
+  if (e.loading) return;
+  e.loading = true;
+  const set = (d) => { e.data = d; e.error = ''; };
+  const fromCache = applyFromCache(path, set);
+  render();
+  revalidate(path, (d) => { set(d); scheduleRender(); })
+    .catch((err) => { if (!fromCache) { e.error = err.message || '加载失败'; scheduleRender(); } })
+    .finally(() => { e.loading = false; scheduleRender(); });
+}
+
+function renderItem() {
+  const r = curRoute();
+  const e = state.itemDetail[r.id] || (state.itemDetail[r.id] = { data: null, loading: false, error: '' });
+  if (!e.data && !e.loading && !e.error) loadItemDetail(r.id);
+  const it = e.data;
+  if (!it) {
+    return e.error && !e.loading
+      ? `<div class="a-card"><div class="empty"><div class="empty-t">没有这件物品</div><div class="empty-s">${escapeHtml(e.error)}</div><button class="a-btn a-btn-secondary" style="margin-top:10px;" onclick="state.itemDetail['${escapeHtml(r.id)}'].error='';loadItemDetail('${escapeHtml(r.id)}')">重试</button></div></div>`
+      : `<div class="a-card sk-card"><div class="sk sk-sq"></div><div class="sk sk-line" style="width:60%;"></div></div>`;
+  }
+  const vals = (it.values || []).map((v) => `<div><span>${escapeHtml(v.header)}</span><b>${escapeHtml((v.values || []).join(' / '))}</b></div>`).join('');
+  const comps = (it.components || []);
+  const total = comps.reduce((n, c) => n + (c.cost || 0), 0);
+  const rel = (list) => `<div class="rel-items">${list.map((x) => itemChipHtml(x)).join('')}</div>`;
+  const changes = (it.changes || []);
+  return `
+    <div class="it-head">
+      <img src="${escapeHtml(it.iconUrl)}" alt="" onerror="this.style.visibility='hidden'">
+      <div><h1>${escapeHtml(it.name)}</h1>
+        <div class="sub"><span class="a-tag a-tag-blue">${escapeHtml(it.categoryLabel)}</span>${it.tier ? `<span class="a-tag a-tag-gray">${it.tier} 级中立</span>` : ''}<span class="cost">${it.cost ? `${it.cost} 金币` : '不可购买'}</span>${it.rates ? `<span>胜率 <b style="color:${it.rates.winRate >= 50 ? 'var(--text-green)' : 'var(--text-red)'};">${fmtPct(it.rates.winRate)}</b></span>` : ''}</div>
+        ${it.nameEn ? `<div style="font-size:11px;color:var(--text-3);margin-top:2px;">${escapeHtml(it.nameEn)}</div>` : ''}
+      </div>
+    </div>
+    <div class="a-card">
+      ${it.desc ? `<div class="it-desc">${escapeHtml(it.desc)}</div>` : ''}
+      ${vals ? `<div class="it-vals">${vals}</div>` : ''}
+      ${(it.cooldown && it.cooldown !== '0') || (it.mana && it.mana !== '0') ? `<div style="font-size:12px;color:var(--text-3);margin-top:8px;">${it.cooldown && it.cooldown !== '0' ? `冷却 ${escapeHtml(it.cooldown)} 秒` : ''}${it.mana && it.mana !== '0' ? ` · 魔法消耗 ${escapeHtml(it.mana)}` : ''}${it.behavior ? ` · ${escapeHtml(it.behavior)}` : ''}</div>` : ''}
+      ${it.lore ? `<div style="font-size:12px;color:var(--text-3);font-style:italic;margin-top:10px;">${escapeHtml(it.lore)}</div>` : ''}
+    </div>
+    ${comps.length ? `<div class="a-card"><div class="a-card-head"><div class="a-card-title">合成需要</div><span class="sec-aside">${comps.some((c) => c.cost > 0) ? `配件合计 ${total} 金币` : ''}</span></div>${rel(comps)}</div>` : ''}
+    ${(it.builds || []).length ? `<div class="a-card"><div class="a-card-head"><div class="a-card-title">可以合成</div></div>${rel(it.builds)}</div>` : ''}
+    ${changes.length ? `<div class="a-card"><div class="a-card-head"><div class="a-card-title">改动</div></div><div class="changes" style="gap:8px;">${changes.map((c) => `<div class="ab"><b style="color:var(--arcoblue-6);">${escapeHtml(c.version)} · ${escapeHtml(c.date)}</b><ul class="ab-notes" style="margin-top:2px;">${c.notes.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul></div>`).join('')}</div></div>` : ''}`;
+}
+
 </script>
 </body>
 </html>
