@@ -1255,6 +1255,16 @@
 .ev-match .nm { flex: 1; min-width: 0; }
 .ev-match .nm b { display: block; font-size: 14px; color: var(--text-1); }
 .ev-match .nm small { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; }
+/* ---- v1.5.2 Steam 库存 ---- */
+.st-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.st-card { background: var(--bg-card); border-radius: 12px; padding: 8px 8px 9px; position: relative; overflow: hidden; }
+.st-card img { width: 100%; aspect-ratio: 1 / 1; object-fit: contain; display: block; border-radius: 8px; background: radial-gradient(circle at 50% 40%, var(--fill-2), transparent 70%); }
+.st-noimg { width: 100%; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--text-3); background: var(--fill-2); border-radius: 8px; }
+.st-rarity { height: 3px; border-radius: 2px; margin: 6px 0 4px; }
+.st-name { font-size: 11px; line-height: 1.35; color: var(--text-1); height: 2.7em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.st-sub { font-size: 10px; color: var(--text-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 360px) { .st-grid { grid-template-columns: repeat(2, 1fr); } }
+
 
 </style>
 </head>
@@ -1572,6 +1582,7 @@ function staleBannerHtml() {
   const own = (path) => {
     if (r.page === 'player' || r.page === 'weekly' || r.page === 'event') return path.startsWith(`/api/players/${encodeURIComponent(r.id)}/`);
     if (r.page === 'matchDetail') return path === `/api/matches/${encodeURIComponent(r.matchId)}`;
+    if (r.page === 'steam') return path.startsWith('/api/settings/steam') || path.startsWith('/api/steam/');
     if (r.page === 'explore' || r.page === 'pros' || r.page === 'heroBoard' || r.page === 'hero' || r.page === 'items' || r.page === 'item') return path.startsWith('/api/meta/');
     if (r.page === 'esports' || r.page === 'league') return path.startsWith('/api/esports/');
     // 首页 / 我的 / 好友 / 黑名单：账号、关系、浏览记录、主号队友
@@ -2336,6 +2347,9 @@ function render() {
   } else if (r.page === 'event') {
     navTitle.textContent = '迷乱奇境';
     main.innerHTML = renderEvent();
+  } else if (r.page === 'steam') {
+    navTitle.textContent = 'Steam 库存';
+    main.innerHTML = renderSteam();
   }
 
   // 有接口刷新失败、页面正显示本地缓存时，在最上面给出提示
@@ -3504,6 +3518,7 @@ function renderMine() {
   const aiOn = Boolean(ai.apiKey);
   const manage = Boolean(state.manageAccounts);
   const rowIco = (name, cls) => `<span class="row-ico ${cls}">${icon(name)}</span>`;
+  if (!state.steamSettings) loadSteamSettings();
   const chev = `<span class="row-chev">${icon('chevron')}</span>`;
   const stat = (label, value, cls, action) => `
     <div class="ms-item" ${action ? `onclick="${action}"` : ''}><b class="${cls}">${value}</b><span>${label}</span></div>`;
@@ -3558,6 +3573,18 @@ function renderMine() {
         ${rowIco('moon', 'orange')}
         <div class="row-main"><div class="row-title">深色模式</div></div>
         <div class="row-end"><span class="a-switch ${state.theme === 'dark' ? 'on' : ''}"></span></div>
+      </div>
+    </div>
+
+    <div class="sec"><h2>Steam</h2></div>
+    <div class="a-card list">
+      <div class="list-row" onclick="navigate({page:'steam'})">
+        ${rowIco('plus', 'green')}
+        <div class="row-main">
+          <div class="row-title">Steam 物品库存</div>
+          <div class="row-sub">${state.steamSettings ? (state.steamSettings.hasKey ? '已配置 Key ' + escapeHtml(state.steamSettings.masked) : '还没有填写 Steam Web API Key') : '饰品 / 信使 / 守卫'}</div>
+        </div>
+        ${chev}
       </div>
     </div>
 
@@ -4910,6 +4937,125 @@ function renderEvent() {
         <span class="a-tag ${m.win ? 'a-tag-green' : 'a-tag-red'}">${m.win ? '通关' : '失败'}</span>
       </div>`).join('')}` : `<div class="a-card"><div class="empty"><div class="empty-t">还没有参加过${escapeHtml(ev.name)}</div><div class="empty-s">活动对局解析出来后会显示在这里</div></div></div>`}
     <div class="foot-note" style="padding:8px 4px;">数据来自 OpenDota 的活动模式对局（game_mode 19）；肉山解锁、赛后成就等进度只有完美世界电竞 App 能看到</div>`;
+}
+
+
+// ==================== v1.5.2 Steam 物品库存 ====================
+// Steam 只允许用自己的 Steam Web API Key 读库存；Key 存在服务端（按用户），接口 /api/settings/steam 和 /api/steam/inventory/:id
+Object.assign(state, { steamSettings: null, steamAccountId: '', steamInv: {}, steamQuery: '', steamCat: 'all', steamKeyInput: '', steamSaving: false });
+
+function loadSteamSettings() {
+  const path = '/api/settings/steam';
+  applyFromCache(path, (d) => { state.steamSettings = d; });
+  revalidate(path, (d) => { state.steamSettings = d; scheduleRender(); }).catch(() => {});
+}
+
+async function saveSteamKey() {
+  if (state.steamSaving) return;
+  state.steamSaving = true;
+  try {
+    const d = await api('/api/settings/steam', { method: 'PUT', body: JSON.stringify({ apiKey: state.steamKeyInput.trim() }) });
+    state.steamSettings = { hasKey: d.hasKey, masked: d.masked };
+    state.steamKeyInput = '';
+    state.steamInv = {};
+    showMessage(d.hasKey ? 'Steam Key 已保存' : 'Steam Key 已清除');
+  } catch (e) {
+    showMessage(e.message || '保存失败');
+  } finally {
+    state.steamSaving = false;
+    render();
+  }
+}
+
+function steamEntry(accountId) {
+  const key = String(accountId);
+  if (!state.steamInv[key]) state.steamInv[key] = { data: null, loading: false, error: '' };
+  return state.steamInv[key];
+}
+
+function loadSteamInventory(accountId) {
+  const e = steamEntry(accountId);
+  if (e.loading) return;
+  e.loading = true;
+  const path = `/api/steam/inventory/${encodeURIComponent(accountId)}`;
+  const fromCache = applyFromCache(path, (d) => { e.data = d; e.error = ''; });
+  render();
+  revalidate(path, (d) => { e.data = d; e.error = ''; })
+    .catch((err) => { if (!fromCache) { e.data = null; e.error = err.message || 'Steam 库存暂时拿不到'; } })
+    .finally(() => { e.loading = false; scheduleRender(); });
+}
+
+function onSteamSearch(v) {
+  state.steamQuery = v;
+  const box = document.getElementById('steamGrid');
+  if (box) box.innerHTML = steamGridHtml(steamEntry(state.steamAccountId).data);
+}
+
+const STEAM_CATS = [['all', '全部'], ['hero', '英雄饰品'], ['courier', '信使'], ['ward', '守卫'], ['other', '其它']];
+
+function steamGridHtml(data) {
+  const q = state.steamQuery.trim().toLowerCase();
+  const items = ((data && data.items) || []).filter((it) => (state.steamCat === 'all' || it.category === state.steamCat) && (!q || String(it.name).toLowerCase().includes(q) || String(it.heroName || '').includes(q)));
+  if (!items.length) return `<div class="a-card"><div class="empty">${icon('search')}<div class="empty-t">${q ? '没有匹配的物品' : '这个分类下没有物品'}</div></div></div>`;
+  const groups = {};
+  for (const it of items) (groups[it.category] = groups[it.category] || []).push(it);
+  const label = { hero: '英雄饰品', courier: '信使', ward: '守卫', other: '其它' };
+  return Object.entries(groups).map(([cat, list]) => `
+    <div class="it-sec">${label[cat] || cat}<span style="font-weight:400;color:var(--text-3);font-size:12px;"> · ${list.length} 件</span></div>
+    <div class="st-grid">${list.map((it) => `
+      <div class="st-card" title="${escapeHtml(it.name)}${it.rarity ? ' · ' + escapeHtml(it.rarity) : ''}">
+        ${it.iconUrl ? `<img src="${escapeHtml(it.iconUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<div class="st-noimg">无图标</div>`}
+        <div class="st-rarity" style="background:#${escapeHtml(/^\w{6}$/.test(it.rarityColor || '') ? it.rarityColor : '86909c')};"></div>
+        <div class="st-name">${escapeHtml(it.name)}</div>
+        <div class="st-sub">${it.heroName ? escapeHtml(it.heroName) : escapeHtml(it.type || '')}${it.count > 1 ? ` ×${it.count}` : ''}</div>
+      </div>`).join('')}</div>`).join('');
+}
+
+function renderSteam() {
+  if (!state.steamSettings) loadSteamSettings();
+  const settings = state.steamSettings;
+  if (!settings) return skeletonHtml('hero');
+  if (!settings.hasKey) {
+    return `
+      <div class="a-card">
+        <div class="card-head"><div class="card-title">Steam 物品库存</div></div>
+        <div style="font-size:13px;line-height:1.7;color:var(--text-2);">Steam 已经不允许匿名读取库存，需要用你自己的 Steam Web API Key（只能看 Key 所属账号的库存）。</div>
+        <ol style="font-size:13px;line-height:1.8;color:var(--text-2);padding-left:18px;margin:8px 0 10px;">
+          <li>登录 Steam 后打开 <b>steamcommunity.com/dev/apikey</b></li>
+          <li>域名随便填一个（例如 localhost），拿到 32 位的 Key</li>
+          <li>把 Key 填在下面保存</li>
+        </ol>
+        <div class="hb-search" style="margin-bottom:8px;">${icon('search')}<input placeholder="32 位的 Steam Web API Key" value="${escapeHtml(state.steamKeyInput)}" oninput="state.steamKeyInput=this.value"></div>
+        <button class="a-btn a-btn-primary a-btn-block" onclick="saveSteamKey()">${state.steamSaving ? '保存中…' : '保存 Key'}</button>
+        <div class="foot-note" style="padding:8px 4px 0;">Key 只保存在你自己的服务端数据里，不会显示给别的用户</div>
+      </div>`;
+  }
+  const accounts = (state.accounts || []).map((a) => ({ id: String(a.accountId), name: a.personaName || a.alias || a.accountId }));
+  if (!state.steamAccountId && accounts.length) state.steamAccountId = (accounts.find((a) => a.isPrimary) || accounts[0]).id;
+  const acc = state.steamAccountId;
+  if (acc && !steamEntry(acc).data && !steamEntry(acc).loading && !steamEntry(acc).error) loadSteamInventory(acc);
+  const e = acc ? steamEntry(acc) : null;
+  const cats = (e && e.data && e.data.byCategory) || {};
+  return `
+    <div class="a-card">
+      <div class="card-head"><div class="card-title">Steam 物品库存</div><span class="card-aside"><span class="a-tag a-tag-green">Key ${escapeHtml(settings.masked || '')}</span></span></div>
+      ${accounts.length ? `<div class="hb-chips" style="margin-top:4px;">${accounts.map((a) => `<button class="hb-chip ${a.id === acc ? 'active' : ''}" onclick="state.steamAccountId='${escapeHtml(a.id)}';state.steamCat='all';state.steamQuery='';loadSteamInventory('${escapeHtml(a.id)}');render()">${escapeHtml(a.name)}</button>`).join('')}</div>`
+        : `<div class="foot-note" style="padding:6px 0;">先在「战绩」页绑定账号，才能看它的库存</div>`}
+    </div>
+    ${e && e.data ? `
+      <div class="hb-toolbar">
+        <div class="hb-search">${icon('search')}<input placeholder="搜索物品 / 英雄" value="${escapeHtml(state.steamQuery)}" oninput="onSteamSearch(this.value)"></div>
+        <div class="hb-chips">${STEAM_CATS.map(([k, l]) => `<button class="hb-chip ${state.steamCat === k ? 'active' : ''}" onclick="state.steamCat='${k}';render()">${l}${k !== 'all' && cats[k] ? ` ${cats[k]}` : ''}</button>`).join('')}</div>
+      </div>
+      <div id="steamGrid">${steamGridHtml(e.data)}</div>
+      <div class="foot-note" style="padding:8px 4px;">共 ${e.data.total} 件（背包 ${e.data.slots} 格）· Key 只能查看它自己所属账号的库存 <span class="a-link" onclick="state.steamInv={};loadSteamInventory(state.steamAccountId)">刷新</span></div>`
+      : e && e.error ? `<div class="a-card"><div class="empty"><div class="empty-t">库存拿不到</div><div class="empty-s">${escapeHtml(e.error)}</div><button class="a-btn a-btn-secondary" style="margin-top:10px;" onclick="steamEntry(state.steamAccountId).error='';loadSteamInventory(state.steamAccountId)">重试</button></div></div>`
+      : `<div class="it-grid">${'<div class="it-card sk"></div>'.repeat(6)}</div>`}
+    <div class="a-card" style="margin-top:12px;">
+      <div class="row-title" style="font-size:14px;font-weight:600;">更换或清除 Key</div>
+      <div class="hb-search" style="margin:8px 0;">${icon('search')}<input placeholder="新的 32 位 Key（留空 = 清除）" value="${escapeHtml(state.steamKeyInput)}" oninput="state.steamKeyInput=this.value"></div>
+      <button class="a-btn a-btn-secondary a-btn-block" onclick="saveSteamKey()">${state.steamSaving ? '保存中…' : '保存'}</button>
+    </div>`;
 }
 
 </script>
