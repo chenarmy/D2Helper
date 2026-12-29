@@ -122,7 +122,27 @@ async function main() {
     fs.writeFileSync(full, content.replace(/\r?\n/g, '\r\n') + '\r\n', 'utf8');
     console.log(`wrote ${file}  (${lines.length} items)`);
   };
-  const kotlinBody = lines.map((l) => l.replace(/\$/g, "${'$'}")).join('\n');
+  // JVM 常量池里一个字符串常量最长 65535 字节（UTF-8），物品表有 80 多 KB（中文一个字 3 字节）：Kotlin 那份按行切成几段，运行时再拼起来
+  const kotlinLines = lines.map((l) => l.replace(/\$/g, "${'$'}"));
+  const kotlinParts = [];
+  let kotlinCur = [];
+  let kotlinBytes = 0;
+  for (const l of kotlinLines) {
+    const bytes = Buffer.byteLength(l, 'utf8') + 1;
+    if (kotlinCur.length && kotlinBytes + bytes > 60000) {
+      kotlinParts.push(kotlinCur.join('\n'));
+      kotlinCur = [];
+      kotlinBytes = 0;
+    }
+    kotlinCur.push(l);
+    kotlinBytes += bytes;
+  }
+  if (kotlinCur.length) kotlinParts.push(kotlinCur.join('\n'));
+  const kotlinRawDecl = `    // JVM 的常量池里一个字符串常量最长 65535 字节（UTF-8），物品表有 80 多 KB：拆成几段（每段都不到上限），运行时再拼起来。
+    // 生成脚本按这个格式输出；分段只按行切，内容和不分段时一字不差。
+    private val RAW: String = ${kotlinParts.map((_, i) => `RAW_PART_${i + 1}`).join(' + "\\n" + ')}
+
+${kotlinParts.map((p, i) => `    private const val RAW_PART_${i + 1} = """${p}"""`).join('\n\n')}`;
   write('android-app/app/src/main/java/com/d2pulse/app/domain/ItemInfo.kt', `package com.d2pulse.app.domain
 
 /**
@@ -157,7 +177,7 @@ object ItemInfo {
         val lore: String
     )
 
-    private const val RAW = """${kotlinBody}"""
+${kotlinRawDecl}
 
     private fun ids(s: String): List<Int> = if (s.isEmpty()) emptyList() else s.split(',').mapNotNull { it.toIntOrNull() }
 
@@ -186,8 +206,8 @@ object ItemInfo {
 
     fun iconUrl(icon: String): String = if (icon.isEmpty()) "" else ICON_BASE_URL + icon
 
-    /** 物品类别标签 */
-    const val CATEGORY_LABELS = mapOf(
+    /** 物品类别标签（Map 不能写成 const val） */
+    val CATEGORY_LABELS = mapOf(
         "consumable" to "消耗品", "component" to "基础配件", "secret" to "神秘商店", "upgrade" to "升级物品", "neutral" to "中立物品"
     )
 }
