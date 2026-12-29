@@ -1,0 +1,64 @@
+/* 分区标题：基础配件 · 49 件 */
+.it-sec { display: flex; align-items: baseline; gap: 8rpx; margin: 24rpx 8rpx 12rpx; }
+.it-sec-t { font-size: 26rpx; font-weight: 700; color: var(--text-2); }
+.it-sec-n { font-size: 24rpx; color: var(--text-3); }
+
+/* 物品格：4 列，图标 · 名字 · 价格（橙色数字）· 胜率（≥50 绿 / <50 红 / 没有样本 --）；左上角是推荐时段 */
+.it-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12rpx; }
+.it-card {
+  position: relative;
+  padding: 16rpx 12rpx 14rpx;
+  border-radius: 24rpx;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+  box-sizing: border-box;
+}
+.it-card:active { opacity: 0.7; }
+.it-ico {
+  display: block;
+  width: 88rpx;
+  height: 66rpx;
+  margin: 0 auto;
+  border-radius: 12rpx;
+  background: var(--fill-2);
+}
+.it-nm {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.it-cost {
+  display: block;
+  margin-top: 2rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #B25000;
+  font-variant-numeric: tabular-nums;
+}
+.it-rate { display: block; margin-top: 2rpx; font-size: 22rpx; color: var(--text-3); }
+.it-rate .up { color: var(--text-green); font-weight: 600; }
+.it-rate .low { color: var(--text-red); font-weight: 600; }
+.it-sug {
+  position: absolute;
+  top: 8rpx;
+  left: 8rpx;
+  padding: 0 8rpx;
+  border-radius: 8rpx;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+/* 窄屏（iPhone SE 一类）改 3 列，名字才放得下 */
+@media (max-width: 360px) {
+  .it-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+.foot-note { padding: 16rpx 8rpx 0; font-size: 24rpx; line-height: 1.6; color: var(--text-3); }

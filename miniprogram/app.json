@@ -9,7 +9,14 @@
     "pages/match-detail/index",
     "pages/pros/index",
     "pages/friends/index",
-    "pages/blacklist/index"
+    "pages/blacklist/index",
+    "pages/hero-board/index",
+    "pages/hero/index",
+    "pages/items/index",
+    "pages/item/index",
+    "pages/weekly/index",
+    "pages/event/index",
+    "pages/steam/index"
   ],
   "window": {
     "backgroundTextStyle": "dark",

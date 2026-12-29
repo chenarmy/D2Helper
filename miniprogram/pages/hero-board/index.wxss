@@ -1,0 +1,79 @@
+/* 段位 / 位置筛选片：横向滚动的一排胶囊（同首页的账号切换片） */
+.chip-scroll { width: 100%; white-space: nowrap; margin-bottom: 8rpx; }
+.chip-row { display: inline-flex; gap: 12rpx; padding: 4rpx 8rpx; }
+.hb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  min-height: 64rpx;
+  padding: 0 20rpx;
+  border-radius: 999rpx;
+  border: 2rpx solid var(--border-3);
+  background: var(--bg-card);
+  color: var(--text-2);
+  font-size: 24rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+.hb-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+.chip-medal { width: 32rpx; height: 32rpx; flex-shrink: 0; }
+
+/* 榜单卡：行自己带分割线，点一下进英雄资料 */
+.hb-card { padding: 0; overflow: hidden; }
+.hb-row { display: flex; align-items: center; gap: 16rpx; padding: 18rpx 24rpx; border-bottom: 1rpx solid var(--border-1); }
+.hb-row:last-child { border-bottom: none; }
+.hb-row:active { background: var(--fill-1); }
+/* 分级标记：T0 橙、T1 金、T2 绿，场次不足（T3 / 空）灰 */
+.hb-tier {
+  flex-shrink: 0;
+  width: 60rpx;
+  padding: 4rpx 0;
+  border-radius: 12rpx;
+  text-align: center;
+  font-size: 22rpx;
+  font-weight: 800;
+  background: var(--fill-2);
+  color: var(--text-3);
+}
+.hb-tier.T0 { background: var(--orange-1); color: #B25000; }
+.hb-tier.T1 { background: var(--accent-soft); color: var(--accent-strong); }
+.hb-tier.T2 { background: var(--green-1); color: var(--text-green); }
+.hb-hero { width: 80rpx; height: 48rpx; border-radius: 12rpx; }
+.hb-name { flex: 1; min-width: 0; }
+.hb-name-t {
+  display: block;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hb-name-s {
+  display: block;
+  margin-top: 2rpx;
+  font-size: 22rpx;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 右侧两条：胜率（≥50 绿、<50 红）+ 趋势；选择率（相对榜内最高值的比例）+ 趋势 */
+.hb-rate { flex-shrink: 0; width: 184rpx; }
+.hb-v { display: flex; align-items: baseline; justify-content: space-between; gap: 8rpx; }
+.hb-v.sub { margin-top: 8rpx; }
+.hb-num { font-size: 28rpx; font-weight: 700; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.hb-num.up { color: var(--text-green); }
+.hb-num.down { color: var(--text-red); }
+.hb-pick { font-size: 22rpx; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.hb-trend { font-size: 22rpx; font-weight: 600; }
+.hb-trend.up { color: var(--text-green); }
+.hb-trend.down { color: var(--text-red); }
+.hb-bar { height: 8rpx; margin-top: 4rpx; border-radius: 999rpx; background: var(--fill-2); overflow: hidden; }
+.hb-fill { height: 100%; border-radius: 999rpx; background: var(--accent); }
+.hb-fill.win { background: var(--text-green); }
+.hb-fill.low { background: var(--text-red); }
+
+/* 列表底部的说明 */
+.foot-note { padding: 8rpx 8rpx 0; font-size: 24rpx; line-height: 1.6; color: var(--text-3); }

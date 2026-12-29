@@ -1,0 +1,12 @@
+/* 一周一张卡：标题行（标签 · 场次 / 胜率 · 箭头）+ 胜率条；展开后是细节 */
+.wk-item { padding-bottom: 20rpx; }
+.wk-item-head { display: flex; align-items: center; gap: 16rpx; min-height: 72rpx; }
+.wk-item-head .wk-range { flex: 1; min-width: 0; }
+.wk-chev { transition: transform 0.15s; }
+.wk-item.open .wk-chev { transform: rotate(90deg); }
+.wk-detail { margin-top: 4rpx; padding-top: 20rpx; border-top: 1rpx dashed var(--border-2); }
+/* 段位一行：徽章 + 文字 + 变化标 */
+.wk-rank { row-gap: 8rpx; }
+
+/* 页面底部的说明 */
+.foot-note { padding: 8rpx 8rpx 0; font-size: 24rpx; line-height: 1.6; color: var(--text-3); }

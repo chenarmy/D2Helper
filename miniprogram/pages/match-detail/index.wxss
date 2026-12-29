@@ -87,6 +87,10 @@
 .p-name { font-size: 30rpx; font-weight: 600; color: var(--text-1); }
 .p-anon { font-size: 30rpx; color: var(--text-3); }
 .p-hero { font-size: 24rpx; color: var(--text-3); }
+/* 英雄名：虚线下划线表示可以点开英雄资料 */
+.p-hero-link { color: var(--text-2); text-decoration: underline dotted; text-underline-offset: 4rpx; }
+/* 段位：小徽章 + 文字一行 */
+.md-row .p-hero { line-height: 1.4; }
 .p-kda { flex-shrink: 0; text-align: right; }
 .p-kda-num { display: block; font-size: 30rpx; font-weight: 700; color: var(--text-1); white-space: nowrap; }
 /* 这一局的评分（满分 9.9）：KDA 下面一行，分数按档位上色 */

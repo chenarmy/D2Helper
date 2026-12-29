@@ -1,0 +1,166 @@
+/* 头部：英雄图模糊后当封面（压在卡片底色上），名字 / 属性 / 定位压在上面，下面一行 胜率 · 选择率 · 场次 */
+.hi-head { position: relative; padding: 0; overflow: hidden; }
+.hi-bg {
+  position: absolute;
+  left: -10%;
+  top: -10%;
+  width: 120%;
+  height: 120%;
+  display: block;
+  filter: blur(36rpx) saturate(1.1);
+  opacity: 0.55;
+}
+/* 封面到卡片底色的过渡：上边透出英雄图的颜色，下边完全落回卡片色 */
+.hi-shade {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(to bottom, var(--hero-mid) 0%, var(--bg-card) 72%);
+}
+.hi-body { position: relative; display: flex; align-items: flex-start; gap: 20rpx; padding: 24rpx 24rpx 16rpx; }
+.hi-portrait { width: 184rpx; height: 104rpx; border-radius: 16rpx; }
+.hi-title { flex: 1; min-width: 0; }
+.hi-name { display: block; font-size: 40rpx; font-weight: 800; line-height: 1.2; color: var(--text-1); }
+.hi-name-en { display: block; font-size: 24rpx; color: var(--text-3); margin-top: 2rpx; }
+.hi-tags { display: flex; flex-wrap: wrap; gap: 8rpx; margin-top: 12rpx; }
+.hi-stats { position: relative; display: flex; gap: 40rpx; padding: 0 24rpx 20rpx; }
+.hi-stat-v { display: flex; align-items: baseline; gap: 8rpx; font-size: 30rpx; font-weight: 700; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.hi-stat-v .up { color: var(--text-green); }
+.hi-stat-v .down { color: var(--text-red); }
+.hi-trend { font-size: 22rpx; font-weight: 600; }
+.hi-trend.up { color: var(--text-green); }
+.hi-trend.down { color: var(--text-red); }
+.hi-stat-l { display: block; margin-top: 2rpx; font-size: 24rpx; color: var(--text-3); }
+
+/* 等级：数字 + − / + 按钮 + 滑块 */
+.hi-lv { display: flex; align-items: center; gap: 16rpx; margin: 8rpx 0 20rpx; }
+.hi-lv-lbl { font-size: 24rpx; color: var(--text-3); }
+.hi-lv-num { min-width: 52rpx; text-align: center; font-size: 40rpx; font-weight: 800; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.hi-lv-btn {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 16rpx;
+  border: 2rpx solid var(--border-2);
+  background: var(--fill-1);
+  color: var(--text-2);
+  font-size: 32rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hi-slider { flex: 1; margin: 0 8rpx; }
+
+/* 血量 / 魔法条：标签 · 轨道 · 数值 */
+.attr-bar { display: flex; align-items: center; gap: 16rpx; margin: 8rpx 0; font-size: 24rpx; color: var(--text-3); }
+.attr-lbl { width: 64rpx; flex-shrink: 0; }
+.attr-track { flex: 1; height: 16rpx; border-radius: 999rpx; background: var(--fill-2); overflow: hidden; }
+.attr-fill { height: 100%; border-radius: 999rpx; transition: width 0.15s; }
+.attr-fill.health { background: var(--green-6); }
+.attr-fill.mana { background: var(--accent); }
+.attr-val { width: 88rpx; text-align: right; font-size: 26rpx; font-weight: 700; color: var(--text-1); font-variant-numeric: tabular-nums; }
+
+/* 三维卡片：主属性用主色底 + 角标"主"，数值后面是每级成长 */
+.attr-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16rpx; margin: 20rpx 0; }
+.attr-card { position: relative; padding: 20rpx 16rpx; border-radius: 20rpx; background: var(--fill-1); text-align: center; }
+.attr-card.main { background: var(--accent-soft); }
+.attr-main { position: absolute; top: 8rpx; right: 10rpx; font-size: 20rpx; font-weight: 700; color: var(--accent-strong); }
+.attr-n { font-size: 40rpx; font-weight: 800; color: var(--text-1); line-height: 1.2; }
+.attr-gain { margin-left: 6rpx; font-size: 22rpx; font-weight: 600; color: var(--text-green); }
+.attr-l { display: block; margin-top: 4rpx; font-size: 24rpx; color: var(--text-3); }
+
+/* 其它属性：两列，每行一条虚线 */
+.stat-grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 28rpx; margin-top: 8rpx; font-size: 26rpx; }
+.sg-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12rpx; padding: 10rpx 0; border-bottom: 1rpx dashed var(--border-2); color: var(--text-3); }
+.sg-val { color: var(--text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* 技能图标行：选中的金框；先天 / 次级技能小一号 */
+.ab-row { display: flex; flex-wrap: wrap; gap: 16rpx; margin: 8rpx 0 20rpx; }
+.ab-icon {
+  position: relative;
+  width: 92rpx;
+  height: 92rpx;
+  border-radius: 20rpx;
+  border: 4rpx solid transparent;
+  overflow: hidden;
+  background: var(--fill-2);
+  box-sizing: border-box;
+}
+.ab-icon image { width: 100%; height: 100%; display: block; }
+.ab-icon.active { border-color: var(--accent); }
+.ab-icon.sub { width: 76rpx; height: 76rpx; opacity: 0.9; }
+.ab-key {
+  position: absolute;
+  right: 4rpx;
+  bottom: 2rpx;
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #FFFFFF;
+  text-shadow: 0 2rpx 4rpx rgba(0, 0, 0, 0.8);
+}
+.ab-detail { padding: 24rpx; border-radius: 24rpx; background: var(--fill-1); }
+.ab-title { display: flex; align-items: center; flex-wrap: wrap; gap: 12rpx; }
+.ab-name { font-size: 32rpx; font-weight: 700; color: var(--text-1); }
+.ab-props { margin-top: 4rpx; font-size: 24rpx; color: var(--text-3); }
+.ab-desc { margin: 12rpx 0; font-size: 26rpx; line-height: 1.6; color: var(--text-2); white-space: pre-line; }
+/* 分级数值表：第一列是名称，其余是各级数值；当前等级那一列金色加粗 */
+.ab-vals { margin: 16rpx 0; font-size: 24rpx; }
+.ab-tr { display: flex; border-bottom: 1rpx solid var(--border-1); }
+.ab-td { flex: 1; min-width: 0; padding: 8rpx 4rpx; text-align: center; color: var(--text-2); }
+.ab-th { flex: 1.6; text-align: left; color: var(--text-1); font-weight: 500; }
+.ab-td.lv { color: var(--accent-strong); font-weight: 700; }
+.ab-extra { margin-top: 12rpx; font-size: 24rpx; line-height: 1.6; color: var(--text-2); }
+.ab-extra-k { font-weight: 700; color: var(--gold-text); }
+.ab-notes { display: flex; flex-direction: column; gap: 4rpx; margin-top: 12rpx; }
+.ab-note { font-size: 24rpx; line-height: 1.6; color: var(--text-2); }
+.ab-lore { margin-top: 16rpx; font-size: 24rpx; line-height: 1.6; color: var(--text-3); font-style: italic; }
+
+/* 天赋：左 / 等级 / 右 三列，一行一对 */
+.talents { display: grid; grid-template-columns: 1fr 72rpx 1fr; gap: 12rpx 16rpx; align-items: center; margin-top: 8rpx; }
+.talent { padding: 16rpx 20rpx; border-radius: 20rpx; background: var(--fill-1); font-size: 24rpx; line-height: 1.4; color: var(--text-1); }
+.talent-lv { text-align: center; font-size: 24rpx; font-weight: 700; color: var(--accent-strong); }
+
+.hi-bio { font-size: 26rpx; line-height: 1.7; color: var(--text-2); }
+
+/* 克制 / 被克制的一行：英雄格子 · 名字 + 样本 · 胜率 */
+.ctr-row { display: flex; align-items: center; gap: 20rpx; margin-top: 12rpx; padding: 16rpx 20rpx; border-radius: 20rpx; background: var(--fill-1); }
+.ctr-row:active { opacity: 0.7; }
+.ctr-hero { width: 80rpx; height: 48rpx; border-radius: 12rpx; }
+.ctr-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ctr-name { font-size: 26rpx; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctr-sub { font-size: 22rpx; color: var(--text-3); margin-top: 2rpx; }
+.ctr-rt { font-size: 28rpx; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ctr-rt.good { color: var(--text-green); }
+.ctr-rt.bad { color: var(--text-red); }
+
+/* 常见出装：每个时段一行胶囊（图标 + 名字 + 占比），点一下进物品资料 */
+.stage { margin-top: 16rpx; }
+.stage-h { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12rpx; }
+.stage-t { font-size: 26rpx; font-weight: 600; color: var(--text-2); }
+.stage-n { font-size: 24rpx; color: var(--text-3); }
+.stage-items { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.stage-item { display: inline-flex; align-items: center; gap: 10rpx; padding: 8rpx 20rpx 8rpx 8rpx; border-radius: 999rpx; background: var(--fill-1); font-size: 24rpx; color: var(--text-1); }
+.stage-item:active { opacity: 0.7; }
+.stage-ico { width: 52rpx; height: 40rpx; border-radius: 8rpx; background: var(--fill-3); flex-shrink: 0; }
+.stage-name { white-space: nowrap; }
+.stage-share { font-size: 22rpx; color: var(--text-3); }
+
+/* 胜率随时长：时长 · 场次条 · 胜率 */
+.dur-row { display: flex; align-items: center; gap: 16rpx; margin: 10rpx 0; font-size: 24rpx; color: var(--text-3); }
+.dur-lbl { width: 112rpx; flex-shrink: 0; }
+.dur-track { flex: 1; height: 12rpx; border-radius: 999rpx; background: var(--fill-2); overflow: hidden; }
+.dur-fill { height: 100%; border-radius: 999rpx; background: var(--accent); }
+.dur-val { width: 92rpx; text-align: right; font-weight: 700; color: var(--text-1); font-variant-numeric: tabular-nums; }
+
+/* 改动：一个补丁一张卡，技能名 + 改动行 */
+.change { padding: 24rpx; }
+.change-hd { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8rpx; }
+.change-ver { font-size: 32rpx; font-weight: 700; color: var(--text-1); }
+.change-date { font-size: 24rpx; color: var(--text-3); }
+.change-ab { margin-top: 12rpx; display: flex; flex-direction: column; gap: 4rpx; }
+.change-name { font-size: 26rpx; font-weight: 600; color: var(--accent-strong); }
+
+/* 页签下方说明 */
+.foot-note { padding: 8rpx 8rpx 0; font-size: 24rpx; line-height: 1.6; color: var(--text-3); }

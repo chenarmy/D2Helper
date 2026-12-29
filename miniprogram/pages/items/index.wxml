@@ -1,0 +1,66 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view wx:if="{{staleAt}}" class="stale-banner">
+    <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+  <view wx:elif="{{offline}}" class="stale-banner">
+    <text>网络异常，当前显示的是内置物品表（没有胜率）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+
+  <!-- 搜索：只过滤当前页签（中文名 / 英文名） -->
+  <view class="a-search">
+    <image class="search-ico" src="{{icons.search}}" />
+    <input placeholder="请输入物品名字" value="{{query}}" confirm-type="search" bindinput="onSearchInput" />
+    <view wx:if="{{query}}" class="icon-btn" bindtap="onClearSearch"><image src="{{icons.x}}" /></view>
+  </view>
+
+  <view class="a-segmented" style="margin-bottom:16rpx;">
+    <view wx:for="{{tabs}}" wx:key="key" class="a-seg-item {{tab === item.key ? 'active' : ''}}" data-tab="{{item.key}}" bindtap="onTabTap">{{item.label}}</view>
+  </view>
+
+  <!-- 首次加载：先摆出格子的形状 -->
+  <view wx:if="{{loading}}" class="it-grid">
+    <view class="it-card" wx:for="{{[1, 2, 3, 4, 5, 6, 7, 8]}}" wx:key="*this">
+      <view class="sk" style="width:88rpx;height:66rpx;border-radius:12rpx;margin:0 auto;"></view>
+      <view class="sk sk-line" style="width:72%;height:22rpx;margin:10rpx auto 0;"></view>
+      <view class="sk sk-line" style="width:44%;height:20rpx;margin:6rpx auto 0;"></view>
+    </view>
+  </view>
+
+  <view wx:elif="{{error && !sections.length}}" class="a-card">
+    <view class="empty">
+      <text class="empty-t">暂时拿不到物品数据</text>
+      <text class="empty-s">{{error}}</text>
+      <view class="a-btn a-btn-secondary a-btn-sm" style="margin-top:16rpx;" bindtap="onRetry">重试</view>
+    </view>
+  </view>
+
+  <view wx:elif="{{!sections.length}}" class="a-card">
+    <view class="empty">
+      <text class="empty-t">没有匹配的物品</text>
+      <text class="empty-s">换个名字试试</text>
+    </view>
+  </view>
+
+  <!-- 分区（消耗品 / 基础配件 / 神秘商店 / 升级物品 / 1~5 级中立）→ 4 列格子：图标 · 名字 · 价格 · 胜率 -->
+  <block wx:else>
+    <block wx:for="{{sections}}" wx:for-index="si" wx:key="key">
+      <view class="it-sec">
+        <text class="it-sec-t">{{item.label}}</text>
+        <text class="it-sec-n">· {{item.countText}}</text>
+      </view>
+      <view class="it-grid">
+        <view class="it-card" wx:for="{{item.items}}" wx:for-item="it" wx:for-index="ii" wx:key="id" data-id="{{it.id}}" bindtap="goItem">
+          <text wx:if="{{it.sug}}" class="it-sug">{{it.sug}}</text>
+          <image wx:if="{{it.iconUrl}}" class="it-ico" src="{{it.iconUrl}}" mode="aspectFill" lazy-load data-path="sections[{{si}}].items[{{ii}}].iconUrl" binderror="onImgError" />
+          <view wx:else class="it-ico"></view>
+          <text class="it-nm">{{it.name}}</text>
+          <text class="it-cost">{{it.costText}}</text>
+          <text class="it-rate">胜率 <text class="{{it.rateCls}}">{{it.rateText}}</text></text>
+        </view>
+      </view>
+    </block>
+    <view wx:if="{{!ratesReady && !offline}}" class="foot-note">胜率来自近期天梯对局里做出这件装备的样本，后台正在统计，稍后再打开就有</view>
+  </block>
+</view>

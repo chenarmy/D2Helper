@@ -1,0 +1,42 @@
+/* 头部：大图标 + 名字 + 分类 / 价格 / 胜率 */
+.it-head { display: flex; align-items: center; gap: 24rpx; }
+.it-head-ico {
+  width: 152rpx;
+  height: 116rpx;
+  border-radius: 24rpx;
+  background: var(--fill-2);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.it-head-ico image { width: 100%; height: 100%; display: block; }
+.it-head-main { flex: 1; min-width: 0; }
+.it-head-name { font-size: 36rpx; font-weight: 800; line-height: 1.2; color: var(--text-1); }
+.it-head-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 10rpx; margin-top: 8rpx; }
+.it-head-rate { font-size: 24rpx; color: var(--text-3); }
+.it-head-rate .t-win { color: var(--text-green); font-weight: 700; }
+.it-head-rate .t-loss { color: var(--text-red); font-weight: 700; }
+.it-head-en { margin-top: 4rpx; font-size: 24rpx; color: var(--text-3); }
+/* 价格：橙色数字（格子里也是这个颜色） */
+.it-cost { font-size: 24rpx; font-weight: 700; color: #B25000; font-variant-numeric: tabular-nums; }
+
+/* 描述：主动 / 被动各占一行 */
+.it-desc { font-size: 26rpx; line-height: 1.7; color: var(--text-2); white-space: pre-line; }
+/* 属性行：两列，虚线分隔 */
+.it-vals { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 24rpx; margin-top: 16rpx; font-size: 26rpx; }
+.it-val { display: flex; align-items: baseline; justify-content: space-between; gap: 12rpx; padding: 8rpx 0; border-bottom: 1rpx dashed var(--border-2); color: var(--text-3); }
+.it-val-v { color: var(--text-1); font-weight: 600; }
+.it-extra { margin-top: 16rpx; font-size: 24rpx; color: var(--text-3); }
+.it-lore { margin-top: 20rpx; font-size: 24rpx; line-height: 1.6; color: var(--text-3); font-style: italic; }
+
+/* 配件 / 可以合成：胶囊（图标 + 名字 + 价格），点一下看那一件 */
+.rel-items { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 4rpx; }
+.rel-item { display: inline-flex; align-items: center; gap: 10rpx; padding: 8rpx 20rpx 8rpx 8rpx; border-radius: 999rpx; background: var(--fill-1); font-size: 24rpx; color: var(--text-1); }
+.rel-item:active { opacity: 0.7; }
+.rel-ico { width: 52rpx; height: 40rpx; border-radius: 8rpx; background: var(--fill-3); flex-shrink: 0; }
+.rel-name { white-space: nowrap; }
+.rel-cost { font-size: 22rpx; color: #B25000; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* 改动：版本 · 日期 + 改动行 */
+.rel-change { display: flex; flex-direction: column; gap: 4rpx; margin-top: 12rpx; }
+.rel-change-hd { font-size: 26rpx; font-weight: 700; color: var(--accent-strong); }
+.rel-change-line { font-size: 24rpx; line-height: 1.6; color: var(--text-2); }

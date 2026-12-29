@@ -1,6 +1,7 @@
 const api = require('../../utils/api');
 const icons = require('../../utils/icons');
 const imageCache = require('../../utils/imageCache');
+const dota = require('../../utils/dota');
 
 // 同英雄对比（OpenDota benchmarks 的百分位）：[字段, 显示名]。界面上写成"前 x%"，比没有刻度的小柱子看得懂
 const BENCH_LABELS = [['gold_per_min', '经济'], ['hero_damage_per_min', '输出'], ['last_hits_per_min', '补刀'], ['xp_per_min', '经验']];
@@ -115,6 +116,8 @@ Page({
         return {
           ...p,
           badges: (p.badges || []).map((text) => ({ text, cls: BADGE_CLS[text] || 'a-tag-blue' })),
+          // 段位徽章：内置的段位图 + 星星（冠绝写名次），服务端给的 rankTier / leaderboardRank
+          medal: dota.medal(p.rankTier, p.leaderboardRank),
           items,
           tight: items.length > 8,
           // 同英雄玩家里的百分位：换算成"前 x%"（进前 20% 的标金色）
@@ -222,10 +225,21 @@ Page({
     imageCache.imgError(this, `detail.${team}[${p}].items[${i}].iconUrl`);
   },
 
-  // 点一下装备图标提示名称（图标上不写文字，浅色图标在小尺寸下不容易认出来）；
-  // wxml 里用 catchtap，不会连带触发整行的 onPlayerTap
+  // 点一下装备图标打开物品资料（catchtap，不会连带触发整行的 onPlayerTap）；
+  // 旧缓存里的装备只有名字没有编号：只提示名称
   onItemTap(e) {
-    wx.showToast({ title: e.currentTarget.dataset.name || '', icon: 'none' });
+    const { id, name } = e.currentTarget.dataset;
+    if (id) {
+      wx.navigateTo({ url: `/pages/item/index?id=${id}` });
+      return;
+    }
+    wx.showToast({ title: name || '', icon: 'none' });
+  },
+
+  // 点英雄名打开英雄资料（catchtap：不再触发这一行的"打开玩家"）
+  onHeroTap(e) {
+    const id = e.currentTarget.dataset.hero;
+    if (id) wx.navigateTo({ url: `/pages/hero/index?id=${id}` });
   },
 
   onPlayerTap(e) {

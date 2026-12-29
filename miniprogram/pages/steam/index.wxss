@@ -1,0 +1,59 @@
+/* 没有 Key 时的说明 + 三步 */
+.st-text { font-size: 26rpx; line-height: 1.7; color: var(--text-2); }
+.st-steps { display: flex; flex-direction: column; gap: 4rpx; margin: 16rpx 0 20rpx; padding-left: 8rpx; }
+.st-step { font-size: 26rpx; line-height: 1.8; color: var(--text-2); }
+.st-note { margin-top: 16rpx; font-size: 24rpx; line-height: 1.6; color: var(--text-3); }
+
+/* 账号片 / 分类片（同英雄榜的筛选片） */
+.chip-scroll { width: 100%; white-space: nowrap; margin: 12rpx 0; }
+.chip-row { display: inline-flex; gap: 12rpx; padding: 4rpx 8rpx; }
+.st-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 64rpx;
+  padding: 0 20rpx;
+  border-radius: 999rpx;
+  border: 2rpx solid var(--border-3);
+  background: var(--bg-card);
+  color: var(--text-2);
+  font-size: 24rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+.st-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+
+/* 分区标题：英雄饰品 · 12 件 */
+.st-sec { display: flex; align-items: baseline; gap: 8rpx; margin: 24rpx 8rpx 12rpx; }
+.st-sec-t { font-size: 26rpx; font-weight: 700; color: var(--text-2); }
+.st-sec-n { font-size: 24rpx; color: var(--text-3); }
+
+/* 库存格：3 列，图标（正方形）· 品质色条 · 两行名字 · 英雄名 / 类型 · 数量 */
+.st-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12rpx; }
+.st-card { position: relative; padding: 16rpx 16rpx 18rpx; border-radius: 24rpx; background: var(--bg-card); box-shadow: var(--shadow-card); overflow: hidden; box-sizing: border-box; }
+.st-img { display: block; width: 100%; height: 160rpx; border-radius: 16rpx; background: radial-gradient(circle at 50% 40%, var(--fill-2), transparent 70%); }
+.st-noimg { display: flex; align-items: center; justify-content: center; width: 100%; height: 160rpx; border-radius: 16rpx; background: var(--fill-2); font-size: 22rpx; color: var(--text-3); }
+.st-rarity { height: 6rpx; border-radius: 4rpx; margin: 12rpx 0 8rpx; }
+.st-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  height: 72rpx;
+  overflow: hidden;
+  font-size: 24rpx;
+  line-height: 36rpx;
+  color: var(--text-1);
+  word-break: break-all;
+}
+.st-sub { display: block; margin-top: 4rpx; font-size: 22rpx; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 底部：总数 + 刷新 */
+.st-foot { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-top: 8rpx; padding: 0 8rpx; font-size: 24rpx; line-height: 1.6; color: var(--text-3); }
+
+/* 窄屏改 2 列 */
+@media (max-width: 360px) {
+  .st-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* 保存中：按钮变灰不可点 */
+.a-btn-disabled { opacity: 0.6; pointer-events: none; }

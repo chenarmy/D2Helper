@@ -111,6 +111,12 @@ function peekCache(path) {
   }
 }
 
+// 丢掉某一个接口的本地缓存（例如换了 Steam Key 之后，之前缓存的库存可能来自旧 Key）。
+// 写操作默认会清掉全部缓存；只影响个别接口的改动走这里，别的页面还能秒开
+function cacheDrop(path) {
+  try { wx.removeStorageSync(CACHE_PREFIX + path); } catch (e) {}
+}
+
 // ==================== "正在显示过期缓存"标记 ====================
 // 刷新失败、而页面正显示该接口的本地缓存时记下缓存时间（键 = 接口路径），页面据此在顶部给出提示。
 const stalePaths = {};
@@ -303,9 +309,11 @@ module.exports = {
   matchStreakMap,
   get: (path) => request('GET', path),
   post: (path, data, options) => request('POST', path, data, options),
+  put: (path, data, options) => request('PUT', path, data, options),
   patch: (path, data) => request('PATCH', path, data),
   del: (path) => request('DELETE', path),
   peekCache,
+  cacheDrop,
   revalidate,
   cacheClear,
   relativeTime,

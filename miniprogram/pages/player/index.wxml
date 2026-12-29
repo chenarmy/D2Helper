@@ -1,3 +1,4 @@
+<import src="../../templates/medal.wxml" />
 <view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
   <view wx:if="{{staleAt}}" class="stale-banner">
     <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
@@ -84,10 +85,8 @@
 
         <view class="hero-body">
           <view class="hero-rank">
-            <view wx:if="{{medal.shown}}" class="medal">
-              <image class="medal-tier" src="https://www.opendota.com/assets/images/dota2/rank_icons/rank_icon_{{medal.tier}}.png" mode="aspectFit" />
-              <image wx:if="{{medal.star}}" class="medal-star" src="https://www.opendota.com/assets/images/dota2/rank_icons/rank_star_{{medal.star}}.png" mode="aspectFit" />
-            </view>
+            <!-- 段位徽章：内置的段位图 + 星星（冠绝写名次），未定级时不显示 -->
+            <template is="medal" data="{{ medal: medal, size: 'lg' }}" />
             <view>
               <view class="hero-mmr">{{overview.profile.displayMmr != null ? '≈' + overview.profile.displayMmr : '--'}}</view>
               <view class="hero-mmr-lbl">天梯分 · 估算</view>
@@ -143,6 +142,42 @@
           </view>
         </view>
         <view class="form-note">评分 {{overview.evaluation.rating}} / 5 · {{overview.evaluation.comment}}</view>
+      </view>
+
+      <!-- 每周战报：最近一周的摘要（标签 · 场次 / 胜率 · 胜率条 · 前三个英雄），点开看往期；英雄格子点开看英雄资料 -->
+      <view wx:if="{{weeklyCard}}" class="a-card wk-card" bindtap="goWeekly">
+        <view class="card-head">
+          <text class="card-title">每周战报</text>
+          <view class="card-aside">
+            <text wx:if="{{weeklyCard.current}}" class="a-tag a-tag-blue">本周</text>
+            <text class="wk-more">往期 ›</text>
+          </view>
+        </view>
+        <view class="wk-row">
+          <view class="wk-range">{{weeklyCard.label}}</view>
+          <view class="wk-nums"><text class="wk-num">{{weeklyCard.games}}</text><text>场</text><text class="dot">·</text><text class="wk-num {{weeklyCard.winCls}}">{{weeklyCard.winRate}}%</text><text>胜率</text></view>
+        </view>
+        <view class="wk-bar"><view class="wk-fill" style="width:{{weeklyCard.winPct}}%;"></view></view>
+        <view class="wk-heroes">
+          <view class="wk-hero" wx:for="{{weeklyCard.topHeroes}}" wx:key="heroId" data-hero="{{item.heroId}}" catchtap="goHero">
+            <view class="hero-tile wk-hero-img" style="background:{{item.bg}};">
+              <text>{{item.short}}</text>
+              <image wx:if="{{item.heroIconUrl}}" src="{{item.heroIconUrl}}" mode="aspectFill" lazy-load data-path="weeklyCard.topHeroes[{{index}}].heroIconUrl" binderror="onImgError" />
+            </view>
+            <text class="wk-record">{{item.recordText}}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 迷乱奇境：有活动局才显示（深紫底 + 金色标题），点开看详情 -->
+      <view wx:if="{{eventCard}}" class="a-card ev-card" bindtap="goEvent">
+        <view class="ev-title"><text class="ev-name">{{eventCard.name}}</text><text class="ev-name-en">{{eventCard.nameEn}}</text></view>
+        <view class="ev-grid">
+          <view><text class="ev-num">{{eventCard.games}}</text><text class="ev-lbl">总场次</text></view>
+          <view><text class="ev-num">{{eventCard.wins}}</text><text class="ev-lbl">通关次数</text></view>
+          <view><text class="ev-num {{eventCard.winCls}}">{{eventCard.winRate}}%</text><text class="ev-lbl">通关率</text></view>
+        </view>
+        <view class="ev-foot"><text>最长 {{eventCard.bestWinStreak}} 连通关</text><text class="dot">·</text><text>用时 {{eventCard.durationText}}</text><view class="chev ev-chev"></view></view>
       </view>
 
       <!-- 页签 -->
@@ -253,7 +288,8 @@
           <view wx:if="{{heroesLoading}}" class="empty-box">加载英雄池...</view>
           <block wx:else>
             <view class="hero-row" wx:for="{{heroes}}" wx:key="heroId" data-hero="{{item.heroId}}" data-name="{{item.name}}" bindtap="onHeroHistoryTap">
-              <view class="hero-tile" style="background:{{item.bg}};">
+              <!-- 英雄格子和"资料"标：打开英雄资料（catchtap 不触发整行的"按英雄筛对局"） -->
+              <view class="hero-tile" style="background:{{item.bg}};" data-hero="{{item.heroId}}" catchtap="goHero">
                 <text>{{item.short}}</text>
                 <image wx:if="{{item.heroIconUrl}}" src="{{item.heroIconUrl}}" mode="aspectFill" lazy-load />
               </view>
@@ -264,6 +300,7 @@
                 </view>
                 <view class="bar-track"><view class="bar-fill" style="width:{{item.barPct}}%;"></view></view>
               </view>
+              <text class="a-tag a-tag-blue hero-row-info" data-hero="{{item.heroId}}" catchtap="goHero">资料</text>
               <text class="hero-row-pct {{item.winRate >= 50 ? 't-win' : 't-loss'}}">{{item.winRate}}%</text>
               <view class="chev"></view>
             </view>

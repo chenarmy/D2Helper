@@ -431,6 +431,64 @@ page {
   box-sizing: border-box;
 }
 
+/* ---------- 段位徽章（v1.5.0）：内置的段位图 + 星星条，模板在 templates/medal.wxml ----------
+   徽章 + 星星 / 名次竖着排；尺寸只有三档：xs（对局行、好友条）sm（资料行）lg（玩家页资料卡）。
+   星星宽约徽章的 42%，挨着排；冠绝（8 阶）没有星星，徽章下面写名次 */
+.md { display: inline-flex; flex-direction: column; align-items: center; justify-content: flex-start; flex-shrink: 0; line-height: 0; vertical-align: middle; }
+.md-img { display: block; width: 100%; }
+.md-stars { display: flex; justify-content: center; margin-top: -2rpx; }
+.md-star { display: block; width: 42%; }
+.md-rank { font-size: 20rpx; font-weight: 700; color: var(--text-red); line-height: 1.2; margin-top: 2rpx; }
+.md-row { display: inline-flex; align-items: center; gap: 8rpx; min-width: 0; }
+.md-xs { width: 36rpx; }
+.md-sm { width: 48rpx; }
+.md-lg { width: 112rpx; filter: drop-shadow(0 8rpx 16rpx rgba(0, 0, 0, 0.35)); }
+
+/* ---------- v1.5.1 每周战报 / 迷乱奇境（玩家页的入口卡、每周战报页、活动页共用）----------
+   一周 = 标签 + "N 场 · 胜率" + 胜率条；细节展开后是 3 列的数字格（.wk-stats）和几行说明（.wk-sub） */
+.wk-range { display: flex; align-items: center; gap: 12rpx; font-size: 30rpx; font-weight: 700; color: var(--text-1); }
+/* 入口卡的第一行：周标签在左，场次 / 胜率在右 */
+.wk-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+.wk-nums { display: flex; align-items: baseline; gap: 4rpx; font-size: 24rpx; color: var(--text-3); white-space: nowrap; }
+.wk-num { font-size: 30rpx; font-weight: 700; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.wk-num.t-win { color: var(--text-green); }
+.wk-num.t-loss { color: var(--text-red); }
+.wk-bar { height: 12rpx; border-radius: 999rpx; background: var(--fill-2); margin: 12rpx 0 16rpx; overflow: hidden; }
+.wk-fill { height: 100%; border-radius: 999rpx; background: var(--accent); }
+.wk-heroes { display: flex; flex-wrap: wrap; gap: 12rpx 24rpx; }
+.wk-hero { display: flex; align-items: center; gap: 10rpx; font-size: 24rpx; color: var(--text-2); }
+.wk-hero:active { opacity: 0.7; }
+.wk-hero-img { width: 72rpx; height: 42rpx; border-radius: 10rpx; }
+.wk-record { white-space: nowrap; color: var(--text-3); }
+.wk-more { font-size: 24rpx; font-weight: 600; color: var(--accent-strong); }
+.wk-strong { font-weight: 600; color: var(--text-1); }
+.wk-none { color: var(--text-3); }
+/* 总计卡：场次 / 胜率 / 周数 */
+.wk-total { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16rpx; padding: 20rpx 12rpx; text-align: center; }
+.wk-total-num { display: block; font-size: 40rpx; font-weight: 800; line-height: 1.2; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.wk-total-num.t-win { color: var(--text-green); }
+.wk-total-num.t-loss { color: var(--text-red); }
+.wk-total-lbl { display: block; margin-top: 4rpx; font-size: 24rpx; color: var(--text-3); }
+/* 细节里的数字格：3 列两行 */
+.wk-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20rpx 16rpx; text-align: center; }
+.wk-stat-num { display: block; font-size: 30rpx; font-weight: 700; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.wk-stat-lbl { display: block; margin-top: 2rpx; font-size: 22rpx; color: var(--text-3); }
+.wk-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 4rpx 8rpx; margin: 16rpx 0 4rpx; font-size: 24rpx; color: var(--text-3); }
+/* 迷乱奇境卡：深紫底 + 金色标题（和活动页横幅同一套配色，不随主题变） */
+.ev-card { background: linear-gradient(135deg, #2A1F3D 0%, #1A1426 100%); border-color: #3B2D55; }
+.ev-card:active { opacity: 0.85; }
+.ev-title { display: flex; align-items: baseline; gap: 12rpx; margin-bottom: 16rpx; }
+.ev-name { font-size: 36rpx; font-weight: 800; color: #F3C969; letter-spacing: 2rpx; }
+.ev-name-en { font-size: 20rpx; color: #B9A9D6; letter-spacing: 2rpx; }
+.ev-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16rpx; text-align: center; }
+.ev-num { display: block; font-size: 40rpx; font-weight: 800; color: #FFFFFF; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ev-num.t-win { color: #7BEA8A; }
+.ev-num.t-loss { color: #FF8A80; }
+.ev-lbl { display: block; margin-top: 4rpx; font-size: 22rpx; color: #B9A9D6; }
+.ev-foot { display: flex; align-items: center; gap: 8rpx; margin-top: 20rpx; font-size: 24rpx; color: #CFC3E6; }
+.ev-foot .dot { color: #6E5A8C; }
+.ev-chev { margin-left: auto; border-color: #8E7BAE; }
+
 /* 刷新失败提示条：只在"接口失败且页面显示的是本地缓存"时出现 */
 .stale-banner {
   display: flex;

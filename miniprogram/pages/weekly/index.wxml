@@ -1,0 +1,107 @@
+<import src="../../templates/medal.wxml" />
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view wx:if="{{staleAt}}" class="stale-banner">
+    <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+
+  <view wx:if="{{error && !view}}" class="a-card">
+    <view class="empty">
+      <text class="empty-t">暂时拿不到战报</text>
+      <text class="empty-s">{{error}}</text>
+      <view class="a-btn a-btn-secondary a-btn-sm" style="margin-top:16rpx;" bindtap="onRetry">重试</view>
+    </view>
+  </view>
+
+  <!-- 加载中：先摆出总计卡和一周的形状 -->
+  <block wx:elif="{{loading || !view}}">
+    <view class="a-card"><view class="sk-row" style="justify-content:space-around;"><view class="sk sk-line big" style="width:20%;"></view><view class="sk sk-line big" style="width:20%;"></view><view class="sk sk-line big" style="width:20%;"></view></view></view>
+    <view class="a-card" wx:for="{{[1, 2, 3]}}" wx:key="*this">
+      <view class="sk sk-line" style="width:40%;"></view>
+      <view class="sk sk-line big" style="width:100%;height:14rpx;margin-top:16rpx;"></view>
+    </view>
+    <view class="sk-note">正在加载每周战报…</view>
+  </block>
+
+  <view wx:elif="{{!view.weekCount}}" class="a-card">
+    <view class="empty">
+      <text class="empty-t">最近没有对局</text>
+      <text class="empty-s">打过天梯或匹配后再来看</text>
+    </view>
+  </view>
+
+  <block wx:else>
+    <!-- 总计：场次 / 胜率 / 周数 -->
+    <view class="a-card wk-total">
+      <view><text class="wk-total-num">{{view.total.games}}</text><text class="wk-total-lbl">场次</text></view>
+      <view><text class="wk-total-num {{view.total.winCls}}">{{view.total.winRate}}%</text><text class="wk-total-lbl">胜率</text></view>
+      <view><text class="wk-total-num">{{view.weekCount}}</text><text class="wk-total-lbl">周</text></view>
+    </view>
+
+    <!-- 按月分组的周：点标题行展开细节 -->
+    <block wx:for="{{view.months}}" wx:for-item="month" wx:for-index="mi" wx:key="label">
+      <view class="sec"><text class="sec-title">{{month.label}}</text></view>
+      <view class="a-card wk-item {{week.open ? 'open' : ''}}" wx:for="{{month.weeks}}" wx:for-item="week" wx:for-index="wi" wx:key="key">
+        <view class="wk-item-head" data-mi="{{mi}}" data-wi="{{wi}}" bindtap="onWeekToggle">
+          <view class="wk-range">
+            <text>{{week.label}}</text>
+            <text wx:if="{{week.current}}" class="a-tag a-tag-blue">本周</text>
+          </view>
+          <view class="wk-nums"><text class="wk-num">{{week.games}}</text><text>场</text><text class="dot">·</text><text class="wk-num {{week.winCls}}">{{week.winRate}}%</text><text>胜率</text></view>
+          <view class="chev wk-chev"></view>
+        </view>
+        <view class="wk-bar"><view class="wk-fill" style="width:{{week.winPct}}%;"></view></view>
+
+        <view wx:if="{{week.open}}" class="wk-detail">
+          <view class="wk-stats">
+            <view><text class="wk-stat-num">{{week.detail.wins}}</text><text class="wk-stat-lbl">胜</text></view>
+            <view><text class="wk-stat-num">{{week.detail.losses}}</text><text class="wk-stat-lbl">负</text></view>
+            <view><text class="wk-stat-num">{{week.detail.bestWinStreak}}</text><text class="wk-stat-lbl">最长连胜</text></view>
+            <view><text class="wk-stat-num">{{week.detail.worstLoseStreak}}</text><text class="wk-stat-lbl">最长连败</text></view>
+            <view><text class="wk-stat-num">{{week.detail.kdaText}}</text><text class="wk-stat-lbl">KDA</text></view>
+            <view><text class="wk-stat-num">{{week.detail.durationText}}</text><text class="wk-stat-lbl">总时长</text></view>
+          </view>
+          <view class="wk-sub">{{week.detail.modeText}}</view>
+
+          <!-- 英雄池：点英雄看资料 -->
+          <view class="wk-sub">英雄池</view>
+          <view class="wk-heroes">
+            <view class="wk-hero" wx:for="{{week.detail.heroes}}" wx:for-item="h" wx:for-index="hi" wx:key="heroId" data-hero="{{h.heroId}}" bindtap="goHero">
+              <view class="hero-tile wk-hero-img" style="background:{{h.bg}};">
+                <text>{{h.short}}</text>
+                <image wx:if="{{h.heroIconUrl}}" src="{{h.heroIconUrl}}" mode="aspectFill" lazy-load data-path="view.months[{{mi}}].weeks[{{wi}}].detail.heroes[{{hi}}].heroIconUrl" binderror="onImgError" />
+              </view>
+              <text class="wk-record">{{h.recordText}}</text>
+            </view>
+          </view>
+          <view wx:if="{{week.detail.bestHeroText}}" class="wk-sub">最佳英雄：<text class="wk-strong">{{week.detail.bestHeroText}}</text></view>
+
+          <!-- 段位：这周开始 → 结束（内置徽章 + 段位文字）+ 变化 -->
+          <view class="wk-sub wk-rank">
+            <text>段位：</text>
+            <block wx:if="{{week.detail.rankStart}}">
+              <template is="medal" data="{{ medal: week.detail.rankStart.medal, size: 'xs' }}" />
+              <text class="wk-strong">{{week.detail.rankStart.text}}</text>
+            </block>
+            <text wx:else class="wk-none">无段位记录</text>
+            <text class="dot">·</text>
+            <block wx:if="{{week.detail.rankEnd}}">
+              <template is="medal" data="{{ medal: week.detail.rankEnd.medal, size: 'xs' }}" />
+              <text class="wk-strong">{{week.detail.rankEnd.text}}</text>
+            </block>
+            <text wx:else class="wk-none">无段位记录</text>
+            <text wx:if="{{week.detail.rankDeltaTag}}" class="a-tag {{week.detail.rankDeltaTag.cls}}">{{week.detail.rankDeltaTag.text}}</text>
+          </view>
+
+          <!-- 最长一场：时长 · 英雄 · 胜负，点"查看"进战报 -->
+          <view wx:if="{{week.detail.longestGame}}" class="wk-sub">
+            <text>最长一场：{{week.detail.longestGame.durationText}} · {{week.detail.longestGame.hero.name}} · </text>
+            <text class="{{week.detail.longestGame.winCls}}">{{week.detail.longestGame.resultText}}</text>
+            <text class="a-link wk-more" data-id="{{week.detail.longestGame.matchId}}" catchtap="goMatchDetail">查看 ›</text>
+          </view>
+        </view>
+      </view>
+    </block>
+    <view class="foot-note">{{view.timezone}}，不包含活动 / 技能征召等模式</view>
+  </block>
+</view>

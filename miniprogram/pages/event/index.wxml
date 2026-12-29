@@ -1,0 +1,78 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view wx:if="{{staleAt}}" class="stale-banner">
+    <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+
+  <view wx:if="{{error && !view}}" class="a-card">
+    <view class="empty">
+      <text class="empty-t">暂时拿不到活动数据</text>
+      <text class="empty-s">{{error}}</text>
+      <view class="a-btn a-btn-secondary a-btn-sm" style="margin-top:16rpx;" bindtap="onRetry">重试</view>
+    </view>
+  </view>
+
+  <!-- 加载中：先摆出横幅的形状 -->
+  <block wx:elif="{{loading || !view}}">
+    <view class="a-card sk-row"><view class="sk sk-line big" style="width:40%;"></view><view class="sk-col"><view class="sk sk-line" style="width:30%;"></view></view></view>
+    <view class="a-card"><view class="sk-row" style="justify-content:space-around;"><view class="sk sk-line big" style="width:20%;"></view><view class="sk sk-line big" style="width:20%;"></view><view class="sk sk-line big" style="width:20%;"></view></view></view>
+    <view class="sk-note">正在加载活动数据…</view>
+  </block>
+
+  <block wx:else>
+    <!-- 横幅：活动名（金色）+ 总场次 / 通关次数 / 通关率 -->
+    <view class="ev-banner">
+      <text class="ev-name">{{view.name}}</text>
+      <text class="ev-name-en">{{view.nameEn}}</text>
+      <view class="ev-grid">
+        <view><text class="ev-num">{{view.games}}</text><text class="ev-lbl">总场次</text></view>
+        <view><text class="ev-num">{{view.wins}}</text><text class="ev-lbl">通关次数</text></view>
+        <view><text class="ev-num {{view.winCls}}">{{view.winRateText}}</text><text class="ev-lbl">通关率</text></view>
+      </view>
+    </view>
+
+    <block wx:if="{{view.hasGames}}">
+      <!-- 用时与连胜 -->
+      <view class="a-card">
+        <view class="wk-stats">
+          <view><text class="wk-stat-num">{{view.avgDurationText}}</text><text class="wk-stat-lbl">场均用时</text></view>
+          <view><text class="wk-stat-num">{{view.durationText}}</text><text class="wk-stat-lbl">总用时</text></view>
+          <view><text class="wk-stat-num">{{view.bestWinStreak}}</text><text class="wk-stat-lbl">最长连通关</text></view>
+          <view><text class="wk-stat-num">{{view.worstLoseStreak}}</text><text class="wk-stat-lbl">最长连败</text></view>
+        </view>
+      </view>
+
+      <!-- 常用英雄：点一行看英雄资料 -->
+      <view class="a-card">
+        <view class="card-head"><text class="card-title">常用英雄</text></view>
+        <view class="ev-hero" wx:for="{{view.heroes}}" wx:key="heroId" data-hero="{{item.heroId}}" bindtap="goHero">
+          <view class="hero-tile ev-hero-img" style="background:{{item.bg}};">
+            <text>{{item.short}}</text>
+            <image wx:if="{{item.heroIconUrl}}" src="{{item.heroIconUrl}}" mode="aspectFill" lazy-load data-path="view.heroes[{{index}}].heroIconUrl" binderror="onImgError" />
+          </view>
+          <view class="ev-hero-nm"><text class="ev-hero-name">{{item.name}}</text><text class="ev-hero-sub">{{item.subText}}</text></view>
+          <text class="ev-rt {{item.cls}}">{{item.winRateText}}</text>
+        </view>
+      </view>
+
+      <!-- 最近比赛：英雄格子 · 日期 + 用时 · 通关 / 失败，点进战报 -->
+      <view class="sec"><text class="sec-title">最近比赛</text></view>
+      <view class="a-card ev-match" wx:for="{{view.recent}}" wx:key="matchId" data-id="{{item.matchId}}" bindtap="goMatchDetail">
+        <view class="hero-tile ev-match-img" style="background:{{item.hero.bg}};">
+          <text>{{item.hero.short}}</text>
+          <image wx:if="{{item.hero.heroIconUrl}}" src="{{item.hero.heroIconUrl}}" mode="aspectFill" lazy-load data-path="view.recent[{{index}}].hero.heroIconUrl" binderror="onImgError" />
+        </view>
+        <view class="ev-match-nm"><text class="ev-match-name">{{item.name}}</text><text class="ev-match-sub">{{item.subText}}</text></view>
+        <text class="a-tag {{item.resultCls}}">{{item.resultText}}</text>
+      </view>
+    </block>
+
+    <view wx:else class="a-card">
+      <view class="empty">
+        <text class="empty-t">还没有参加过{{view.name}}</text>
+        <text class="empty-s">活动对局解析出来后会显示在这里</text>
+      </view>
+    </view>
+    <view class="foot-note">数据来自 OpenDota 的活动模式对局（game_mode 19）；肉山解锁、赛后成就等进度只有完美世界电竞 App 能看到</view>
+  </block>
+</view>

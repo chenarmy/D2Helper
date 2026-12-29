@@ -1,3 +1,4 @@
+<import src="../../templates/medal.wxml" />
 <view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
   <view wx:if="{{staleAt}}" class="stale-banner">
     <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
@@ -28,7 +29,7 @@
         <text wx:else>{{item.initial}}</text>
       </view>
       <view class="row-main">
-        <view class="row-title"><text class="rt-name">{{item.personaName}}</text></view>
+        <view class="row-title"><text class="rt-name">{{item.personaName}}</text><template is="medal" data="{{ medal: item.medal, size: 'xs' }}" /><text wx:if="{{item.rankShort}}" class="text-sub">{{item.rankShort}}</text></view>
         <view class="row-sub">ID {{item.accountId}}</view>
       </view>
       <text class="a-tag a-tag-blue">查看</text>
@@ -74,6 +75,8 @@
           <text wx:if="{{item.alias}}" class="a-tag {{item.isPrimary ? 'a-tag-blue' : 'a-tag-gray'}}">{{item.alias}}</text>
         </view>
         <view class="week-sub">
+          <!-- 段位：内置的小徽章 + 段位文字 -->
+          <template is="medal" data="{{ medal: item.medal, size: 'xs' }}" />
           <text class="t-gold">{{item.rankShort || '未定级'}}</text>
           <block wx:if="{{item.displayMmr != null}}"><text class="dot">·</text><text>{{'≈' + item.displayMmr + ' 分'}}</text></block>
         </view>
@@ -115,6 +118,7 @@
         <text wx:if="{{item.alias}}" class="a-tag a-tag-gray">{{item.alias}}</text>
       </view>
       <view class="week-sub">
+        <template is="medal" data="{{ medal: item.medal, size: 'xs' }}" />
         <text class="t-gold">{{item.rankShort || '未定级'}}</text>
         <block wx:if="{{item.displayMmr != null}}"><text class="dot">·</text><text>{{'≈' + item.displayMmr + ' 分'}}</text></block>
       </view>
@@ -167,7 +171,7 @@
               <text wx:else>{{item.initial}}</text>
             </view>
             <text class="nm">{{item.personaName}}</text>
-            <text class="sb">{{item.rankShort || ''}}</text>
+            <view class="sb md-row"><template is="medal" data="{{ medal: item.medal, size: 'xs' }}" /><text>{{item.rankShort || ''}}</text></view>
           </view>
         </view>
       </scroll-view>

@@ -1,0 +1,86 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view wx:if="{{staleAt}}" class="stale-banner">
+    <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+
+  <!-- 搜索：只过滤当前榜单（中文名 / 英文名） -->
+  <view class="a-search">
+    <image class="search-ico" src="{{icons.search}}" />
+    <input placeholder="搜索英雄名字" value="{{query}}" confirm-type="search" bindinput="onSearchInput" />
+    <view wx:if="{{query}}" class="icon-btn" bindtap="onClearSearch"><image src="{{icons.x}}" /></view>
+  </view>
+
+  <!-- 段位：全部 + 先锋 … 冠绝（带内置的段位图片） -->
+  <scroll-view scroll-x class="chip-scroll">
+    <view class="chip-row">
+      <view wx:for="{{brackets}}" wx:key="key" class="hb-chip {{bracket === item.key ? 'active' : ''}}" data-bracket="{{item.key}}" bindtap="onBracketTap">
+        <image wx:if="{{item.img}}" class="chip-medal" src="{{item.img}}" mode="aspectFit" />
+        <text>{{item.label}}</text>
+      </view>
+    </view>
+  </scroll-view>
+  <!-- 位置：全部位置 + 1~5 号位 -->
+  <scroll-view scroll-x class="chip-scroll">
+    <view class="chip-row">
+      <view wx:for="{{positions}}" wx:key="key" class="hb-chip {{position === item.key ? 'active' : ''}}" data-position="{{item.key}}" bindtap="onPositionTap">{{item.label}}</view>
+    </view>
+  </scroll-view>
+  <view class="a-segmented" style="margin-bottom:16rpx;">
+    <view class="a-seg-item {{sort === 'win' ? 'active' : ''}}" data-sort="win" bindtap="onSortTap">按胜率</view>
+    <view class="a-seg-item {{sort === 'pick' ? 'active' : ''}}" data-sort="pick" bindtap="onSortTap">按选择率</view>
+  </view>
+
+  <!-- 首次加载：先摆出榜单行的形状 -->
+  <view wx:if="{{loading}}" class="a-card hb-card">
+    <view class="hb-row" wx:for="{{[1, 2, 3, 4, 5, 6, 7, 8]}}" wx:key="*this">
+      <view class="sk" style="width:60rpx;height:40rpx;border-radius:12rpx;"></view>
+      <view class="sk" style="width:80rpx;height:48rpx;border-radius:12rpx;"></view>
+      <view class="hb-name"><view class="sk sk-line" style="width:40%;margin:0;"></view><view class="sk sk-line" style="width:72%;margin:8rpx 0 0;"></view></view>
+      <view class="sk" style="width:184rpx;height:72rpx;border-radius:12rpx;"></view>
+    </view>
+  </view>
+
+  <view wx:elif="{{error && !rows.length}}" class="a-card">
+    <view class="empty">
+      <text class="empty-t">暂时拿不到英雄数据</text>
+      <text class="empty-s">{{error}}</text>
+      <view class="a-btn a-btn-secondary a-btn-sm" style="margin-top:16rpx;" bindtap="onRetry">重试</view>
+    </view>
+  </view>
+
+  <view wx:elif="{{!rows.length}}" class="a-card">
+    <view class="empty">
+      <text class="empty-t">没有匹配的英雄</text>
+      <text class="empty-s">换个名字试试</text>
+    </view>
+  </view>
+
+  <!-- 榜单：分级标记 · 英雄格子 · 名字 + 位置/定位 · 胜率条 / 选择率条（带趋势） -->
+  <view wx:else class="a-card hb-card">
+    <view class="hb-row" wx:for="{{rows}}" wx:key="heroId" data-id="{{item.heroId}}" bindtap="goHero">
+      <text class="hb-tier {{item.tier}}">{{item.tier || '—'}}</text>
+      <view class="hero-tile hb-hero" style="background:{{item.bg}};">
+        <text>{{item.short}}</text>
+        <image wx:if="{{item.heroIconUrl}}" src="{{item.heroIconUrl}}" mode="aspectFill" lazy-load data-path="rows[{{index}}].heroIconUrl" binderror="onImgError" />
+      </view>
+      <view class="hb-name">
+        <text class="hb-name-t">{{item.name}}</text>
+        <text class="hb-name-s">{{item.subText}}</text>
+      </view>
+      <view class="hb-rate">
+        <view class="hb-v">
+          <text class="hb-num {{item.winCls}}">{{item.winRate}}%</text>
+          <text wx:if="{{item.winTrendText}}" class="hb-trend {{item.winTrendCls}}">{{item.winTrendText}}</text>
+        </view>
+        <view class="hb-bar"><view class="hb-fill {{item.winBarCls}}" style="width:{{item.winBar}}%;"></view></view>
+        <view class="hb-v sub">
+          <text class="hb-pick">选择 {{item.pickRate}}%</text>
+          <text wx:if="{{item.pickTrendText}}" class="hb-trend {{item.pickTrendCls}}">{{item.pickTrendText}}</text>
+        </view>
+        <view class="hb-bar"><view class="hb-fill pick" style="width:{{item.pickBar}}%;"></view></view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{bracketLabel && rows.length}}" class="foot-note">{{bracketLabel}}段位的样本；胜率变化只在"全部段位"提供</view>
+</view>

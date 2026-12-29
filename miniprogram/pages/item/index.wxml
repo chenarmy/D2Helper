@@ -1,0 +1,89 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view wx:if="{{staleAt}}" class="stale-banner">
+    <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+  <view wx:elif="{{offline}}" class="stale-banner">
+    <text>网络异常，当前显示的是内置物品表（没有胜率和改动）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+
+  <view wx:if="{{error && !view}}" class="a-card">
+    <view class="empty">
+      <text class="empty-t">没有这件物品</text>
+      <text class="empty-s">{{error}}</text>
+      <view class="a-btn a-btn-secondary a-btn-sm" style="margin-top:16rpx;" bindtap="onRetry">重试</view>
+    </view>
+  </view>
+
+  <block wx:elif="{{loading || !view}}">
+    <view class="a-card sk-row">
+      <view class="sk" style="width:152rpx;height:116rpx;border-radius:20rpx;"></view>
+      <view class="sk-col"><view class="sk sk-line big" style="width:56%;"></view><view class="sk sk-line" style="width:80%;"></view><view class="sk sk-line" style="width:40%;"></view></view>
+    </view>
+    <view class="a-card"><view class="sk sk-line" style="width:100%;"></view><view class="sk sk-line" style="width:92%;"></view><view class="sk sk-line" style="width:60%;"></view></view>
+    <view class="sk-note">正在加载物品资料…</view>
+  </block>
+
+  <block wx:else>
+    <!-- 头部：大图标 · 名字 · 分类 / 中立等级 · 价格 · 胜率 -->
+    <view class="a-card it-head">
+      <view class="it-head-ico">
+        <image wx:if="{{view.iconUrl}}" src="{{view.iconUrl}}" mode="aspectFill" data-path="view.iconUrl" binderror="onImgError" />
+      </view>
+      <view class="it-head-main">
+        <view class="it-head-name">{{view.name}}</view>
+        <view class="it-head-tags">
+          <text wx:if="{{view.categoryLabel}}" class="a-tag a-tag-blue">{{view.categoryLabel}}</text>
+          <text wx:if="{{view.tierText}}" class="a-tag a-tag-gray">{{view.tierText}}</text>
+          <text class="it-cost">{{view.costText}}</text>
+          <text wx:if="{{view.rateText}}" class="it-head-rate">胜率 <text class="{{view.rateCls}}">{{view.rateText}}</text></text>
+        </view>
+        <view wx:if="{{view.nameEn}}" class="it-head-en">{{view.nameEn}}</view>
+      </view>
+    </view>
+
+    <!-- 描述（主动 / 被动各占一行）、属性行、冷却 / 魔耗 / 施法方式、背景 -->
+    <view class="a-card">
+      <view wx:if="{{view.desc}}" class="it-desc">{{view.desc}}</view>
+      <view wx:if="{{view.values.length}}" class="it-vals">
+        <view class="it-val" wx:for="{{view.values}}" wx:key="header"><text>{{item.header}}</text><text class="it-val-v">{{item.text}}</text></view>
+      </view>
+      <view wx:if="{{view.extraText}}" class="it-extra">{{view.extraText}}</view>
+      <view wx:if="{{view.lore}}" class="it-lore">{{view.lore}}</view>
+    </view>
+
+    <!-- 合成需要：配件胶囊（点一下看配件）+ 配件合计 -->
+    <view wx:if="{{view.components.length}}" class="a-card">
+      <view class="a-card-head"><text class="a-card-title">合成需要</text><text class="sec-aside">{{view.componentsTotalText}}</text></view>
+      <view class="rel-items">
+        <view class="rel-item" wx:for="{{view.components}}" wx:for-index="ci" wx:key="id" data-id="{{item.id}}" bindtap="goItem">
+          <image wx:if="{{item.iconUrl}}" class="rel-ico" src="{{item.iconUrl}}" mode="aspectFill" lazy-load data-path="view.components[{{ci}}].iconUrl" binderror="onImgError" />
+          <text class="rel-name">{{item.name}}</text>
+          <text wx:if="{{item.costText}}" class="rel-cost">{{item.costText}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 可以合成：用这件物品做的装备 -->
+    <view wx:if="{{view.builds.length}}" class="a-card">
+      <view class="a-card-head"><text class="a-card-title">可以合成</text></view>
+      <view class="rel-items">
+        <view class="rel-item" wx:for="{{view.builds}}" wx:for-index="bi" wx:key="id" data-id="{{item.id}}" bindtap="goItem">
+          <image wx:if="{{item.iconUrl}}" class="rel-ico" src="{{item.iconUrl}}" mode="aspectFill" lazy-load data-path="view.builds[{{bi}}].iconUrl" binderror="onImgError" />
+          <text class="rel-name">{{item.name}}</text>
+          <text wx:if="{{item.costText}}" class="rel-cost">{{item.costText}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 改动：最近几个补丁里这件物品的改动 -->
+    <view wx:if="{{view.changes.length}}" class="a-card">
+      <view class="a-card-head"><text class="a-card-title">改动</text></view>
+      <view class="rel-change" wx:for="{{view.changes}}" wx:key="version">
+        <text class="rel-change-hd">{{item.version}} · {{item.date}}</text>
+        <text class="rel-change-line" wx:for="{{item.notes}}" wx:for-item="l" wx:key="*this">• {{l}}</text>
+      </view>
+    </view>
+  </block>
+</view>

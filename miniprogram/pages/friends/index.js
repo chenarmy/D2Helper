@@ -1,6 +1,7 @@
 const api = require('../../utils/api');
 const icons = require('../../utils/icons');
 const imageCache = require('../../utils/imageCache');
+const dota = require('../../utils/dota');
 
 Page({
   data: { theme: 'light', icons: icons.light, list: [] },
@@ -15,7 +16,8 @@ Page({
 
   async loadList() {
     const path = '/api/relations?type=FRIEND';
-    const apply = (res) => this.setData({ list: (res.list || []).map((f) => ({ ...f, initial: String(f.personaName || '友').slice(0, 2) })) });
+    // 每行带上段位徽章（内置段位图 + 星星），见 utils/dota.js medal
+    const apply = (res) => this.setData({ list: (res.list || []).map((f) => ({ ...dota.withMedal(f), initial: String(f.personaName || '友').slice(0, 2) })) });
     // 本地有缓存就先秒开，再后台校验最新数据
     const cached = api.peekCache(path);
     if (cached) apply(cached);

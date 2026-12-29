@@ -72,6 +72,20 @@
     </view>
   </view>
 
+  <!-- Steam 物品库存（v1.5.2）：用自己的 Steam Web API Key 看饰品 / 信使 / 守卫。
+       副标题写明有没有填 Key（loadSteamEntry 取 /api/settings/steam），和 H5 的同一行一致 -->
+  <view class="sec"><text class="sec-title">Steam</text></view>
+  <view class="a-card list">
+    <view class="list-row" bindtap="goSteam">
+      <view class="row-ico purple"><image src="{{icons.spark}}" /></view>
+      <view class="row-main">
+        <view class="row-title"><text class="rt-name">Steam 物品库存</text></view>
+        <view class="row-sub">{{steamSub}}</view>
+      </view>
+      <view class="chev"></view>
+    </view>
+  </view>
+
   <!-- 数据备份与恢复 -->
   <view class="sec"><text class="sec-title">数据备份与恢复</text><text class="sec-aside">各端通用</text></view>
   <view class="a-card list">

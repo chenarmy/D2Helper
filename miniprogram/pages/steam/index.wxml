@@ -1,0 +1,114 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view wx:if="{{staleAt}}" class="stale-banner">
+    <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+
+  <!-- 设置拿不到（断网且没有缓存） -->
+  <view wx:if="{{settingsError && !settings}}" class="a-card">
+    <view class="empty">
+      <text class="empty-t">暂时拿不到设置</text>
+      <text class="empty-s">{{settingsError}}</text>
+      <view class="a-btn a-btn-secondary a-btn-sm" style="margin-top:16rpx;" bindtap="onRetry">重试</view>
+    </view>
+  </view>
+
+  <!-- 加载中 -->
+  <block wx:elif="{{!settings}}">
+    <view class="a-card sk-row"><view class="sk sk-line big" style="width:40%;"></view></view>
+    <view class="a-card"><view class="sk sk-line" style="width:100%;"></view><view class="sk sk-line" style="width:80%;"></view></view>
+    <view class="sk-note">正在加载…</view>
+  </block>
+
+  <!-- 还没有 Key：说明 + 三步 + 输入框 -->
+  <view wx:elif="{{!hasKey}}" class="a-card">
+    <view class="card-head"><text class="card-title">Steam 物品库存</text></view>
+    <view class="st-text">Steam 已经不允许匿名读取库存，需要用你自己的 Steam Web API Key（只能看 Key 所属账号的库存）。</view>
+    <view class="st-steps">
+      <text class="st-step">1. 登录 Steam 后打开 <text class="wk-strong">steamcommunity.com/dev/apikey</text></text>
+      <text class="st-step">2. 域名随便填一个（例如 localhost），拿到 32 位的 Key</text>
+      <text class="st-step">3. 把 Key 填在下面保存</text>
+    </view>
+    <view class="a-search">
+      <image class="search-ico" src="{{icons.search}}" />
+      <input placeholder="32 位的 Steam Web API Key" value="{{keyInput}}" maxlength="40" confirm-type="done" bindinput="onKeyInput" bindconfirm="onSaveKey" />
+    </view>
+    <view class="a-btn a-btn-primary a-btn-block {{saving ? 'a-btn-disabled' : ''}}" bindtap="onSaveKey">{{saving ? '保存中…' : '保存 Key'}}</view>
+    <view class="st-note">Key 只保存在你自己的服务端数据里，不会显示给别的用户</view>
+  </view>
+
+  <block wx:else>
+    <!-- 有 Key：账号片 -->
+    <view class="a-card">
+      <view class="card-head"><text class="card-title">Steam 物品库存</text><text class="a-tag a-tag-green">Key {{masked}}</text></view>
+      <scroll-view wx:if="{{accounts.length}}" scroll-x class="chip-scroll">
+        <view class="chip-row">
+          <view wx:for="{{accounts}}" wx:key="accountId" class="st-chip {{accountId === item.accountId ? 'active' : ''}}" data-id="{{item.accountId}}" bindtap="onAccountTap">{{item.personaName}}</view>
+        </view>
+      </scroll-view>
+      <view wx:else class="st-note">先在「战绩」页绑定账号，才能看它的库存</view>
+    </view>
+
+    <!-- 库存：搜索 + 分类片（带数量）+ 按分类分段的 3 列格子 -->
+    <block wx:if="{{view}}">
+      <view class="a-search">
+        <image class="search-ico" src="{{icons.search}}" />
+        <input placeholder="搜索物品 / 英雄" value="{{query}}" confirm-type="search" bindinput="onSearchInput" />
+        <view wx:if="{{query}}" class="icon-btn" bindtap="onClearSearch"><image src="{{icons.x}}" /></view>
+      </view>
+      <scroll-view scroll-x class="chip-scroll">
+        <view class="chip-row">
+          <view wx:for="{{cats}}" wx:key="key" class="st-chip {{cat === item.key ? 'active' : ''}}" data-cat="{{item.key}}" bindtap="onCatTap">{{item.label}}{{item.countText ? ' ' + item.countText : ''}}</view>
+        </view>
+      </scroll-view>
+
+      <block wx:if="{{view.sections.length}}">
+        <block wx:for="{{view.sections}}" wx:for-item="sec" wx:for-index="si" wx:key="key">
+          <view class="st-sec"><text class="st-sec-t">{{sec.label}}</text><text class="st-sec-n">· {{sec.countText}}</text></view>
+          <view class="st-grid">
+            <view class="st-card" wx:for="{{sec.items}}" wx:for-item="it" wx:for-index="ii" wx:key="id" title="{{it.name}}{{it.rarity ? ' · ' + it.rarity : ''}}">
+              <image wx:if="{{it.iconUrl}}" class="st-img" src="{{it.iconUrl}}" mode="aspectFit" lazy-load data-path="view.sections[{{si}}].items[{{ii}}].iconUrl" binderror="onImgError" />
+              <view wx:else class="st-noimg">无图标</view>
+              <view class="st-rarity" style="background:{{it.rarityColor}};"></view>
+              <text class="st-name">{{it.name}}</text>
+              <text class="st-sub">{{it.subText}}{{it.countText}}</text>
+            </view>
+          </view>
+        </block>
+      </block>
+      <view wx:else class="a-card">
+        <view class="empty"><text class="empty-t">{{query ? '没有匹配的物品' : '这个分类下没有物品'}}</text></view>
+      </view>
+      <view class="st-foot">
+        <text>{{view.summaryText}}</text>
+        <text class="a-link" bindtap="onRefresh">{{refreshing ? '刷新中…' : '刷新'}}</text>
+      </view>
+    </block>
+
+    <!-- 库存拿不到：服务端的原因（Key 无效 / 只能看自己的库存…）+ 重试 -->
+    <view wx:elif="{{invError}}" class="a-card">
+      <view class="empty">
+        <text class="empty-t">库存拿不到</text>
+        <text class="empty-s">{{invError}}</text>
+        <view class="a-btn a-btn-secondary a-btn-sm" style="margin-top:16rpx;" bindtap="onInvRetry">重试</view>
+      </view>
+    </view>
+
+    <view wx:elif="{{accountId}}" class="st-grid">
+      <view class="st-card" wx:for="{{[1, 2, 3, 4, 5, 6]}}" wx:key="*this">
+        <view class="sk" style="width:100%;padding-top:100%;"></view>
+        <view class="sk sk-line" style="width:80%;height:22rpx;margin:10rpx auto 0;"></view>
+      </view>
+    </view>
+
+    <!-- 更换或清除 Key：留空 = 清除 -->
+    <view class="a-card">
+      <view class="row-title" style="font-size:28rpx;"><text class="rt-name">更换或清除 Key</text></view>
+      <view class="a-search" style="margin:16rpx 0;">
+        <image class="search-ico" src="{{icons.search}}" />
+        <input placeholder="新的 32 位 Key（留空 = 清除）" value="{{keyInput}}" maxlength="40" confirm-type="done" bindinput="onKeyInput" bindconfirm="onSaveKey" />
+      </view>
+      <view class="a-btn a-btn-secondary a-btn-block" bindtap="onSaveKey">{{saving ? '保存中…' : '保存'}}</view>
+    </view>
+  </block>
+</view>

@@ -1,3 +1,4 @@
+<import src="../../templates/medal.wxml" />
 <view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
   <view class="sec" style="margin-top:8rpx;">
     <text class="sec-title">好友</text>
@@ -13,6 +14,8 @@
       <view class="row-main">
         <view class="row-title">
           <text class="rt-name">{{item.personaName}}</text>
+          <!-- 段位：小徽章 + 段位文字 -->
+          <template is="medal" data="{{ medal: item.medal, size: 'sm' }}" />
           <text class="a-tag a-tag-blue">{{item.rankShort}}</text>
         </view>
         <view class="row-sub">{{item.remark || ('ID ' + item.accountId)}}</view>

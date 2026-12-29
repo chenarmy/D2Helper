@@ -1,4 +1,24 @@
 <view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <!-- 英雄资料库：英雄榜（按段位 / 位置看胜率）→ 英雄资料（技能 / 天赋 / 改动） -->
+  <view class="a-card es-entry" bindtap="goHeroBoard">
+    <view class="row-ico accent"><image src="{{icons.chart}}" /></view>
+    <view class="row-main">
+      <view class="row-title"><text class="rt-name">英雄资料库</text></view>
+      <view class="row-sub">全部英雄 · 按段位 / 位置看胜率 · 技能 / 天赋 / 改动</view>
+    </view>
+    <view class="chev"></view>
+  </view>
+
+  <!-- 物品资料库：基础 / 升级 / 中立物品的属性、合成、胜率 -->
+  <view class="a-card es-entry" bindtap="goItems">
+    <view class="row-ico orange"><image src="{{icons.plus}}" /></view>
+    <view class="row-main">
+      <view class="row-title"><text class="rt-name">物品资料库</text></view>
+      <view class="row-sub">基础 / 升级 / 中立物品 · 属性 / 合成 / 胜率</view>
+    </view>
+    <view class="chev"></view>
+  </view>
+
   <!-- 赛事中心：进行中的职业比赛 · 近期赛果 · 近期赛事 -->
   <view class="a-card es-entry" bindtap="goEsports">
     <view class="row-ico" style="background:var(--red-1);"><image src="{{icons.live}}" /></view>
@@ -32,10 +52,13 @@
     </view>
   </view>
 
-  <!-- 版本英雄胜率榜：一格一个英雄 -->
+  <!-- 版本英雄胜率榜：一格一个英雄；"全部英雄 ›"进英雄榜 -->
   <view class="sec">
     <text class="sec-title">版本英雄胜率榜</text>
-    <text class="a-tag a-tag-blue">超凡段位</text>
+    <view class="row-center" style="gap:12rpx;">
+      <text class="a-tag a-tag-blue">超凡段位</text>
+      <text class="a-link" bindtap="goHeroBoard">全部英雄 ›</text>
+    </view>
   </view>
   <view class="a-segmented" style="margin-bottom:16rpx;">
     <view class="a-seg-item {{role === 'all' ? 'active' : ''}}" data-role="all" bindtap="onRoleTap">全部</view>

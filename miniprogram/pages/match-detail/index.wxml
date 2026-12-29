@@ -1,4 +1,5 @@
 <!-- 一位玩家的战报：头部（英雄、名字和标记、KDA）+ 当前页签的数据（都用图标 / 图表表示，不写重复的文字） -->
+<import src="../../templates/medal.wxml" />
 <template name="player-row">
   <view class="dp-row" data-id="{{accountId}}" data-pub="{{isPublic}}" bindtap="onPlayerTap">
     <view class="p-head">
@@ -13,8 +14,14 @@
           <text wx:for="{{badges}}" wx:for-item="b" wx:key="text" class="a-tag {{b.cls}}">{{b.text}}</text>
         </view>
         <view class="tag-row sub-row">
-          <text class="p-hero">{{heroName}}</text>
-          <block wx:if="{{rankShort}}"><text class="dot">·</text><text class="p-hero">{{rankShort}}</text></block>
+          <!-- 英雄名带虚线下划线：点一下看英雄资料（catchtap 不触发整行） -->
+          <text class="p-hero p-hero-link" data-hero="{{heroId}}" catchtap="onHeroTap">{{heroName}}</text>
+          <text class="dot">·</text>
+          <!-- 段位：小徽章 + 段位文字 -->
+          <view class="md-row">
+            <template is="medal" data="{{ medal: medal, size: 'xs' }}" />
+            <text class="p-hero">{{rankShort}}</text>
+          </view>
           <text class="dot">·</text><text class="p-hero">Lv.{{level}}</text>
           <text wx:if="{{partyN}}" class="a-tag a-tag-orange">开黑 {{partyN}}</text>
           <text wx:for="{{relTags}}" wx:for-item="tag" wx:key="text" class="a-tag {{tag.cls}}">{{tag.text}}</text>
@@ -35,7 +42,7 @@
       <view class="item-tags {{tight ? 'tight' : ''}}">
         <block wx:for="{{items}}" wx:for-item="it" wx:for-index="ii" wx:key="key">
           <view wx:if="{{it.lead}}" class="item-sep"></view>
-          <view class="it-icon {{it.kind || ''}}" title="{{it.name}}" data-name="{{it.name}}" catchtap="onItemTap">
+          <view class="it-icon {{it.kind || ''}}" title="{{it.name}}" data-id="{{it.id}}" data-name="{{it.name}}" catchtap="onItemTap">
             <image
               wx:if="{{it.iconUrl}}"
               class="it-img"

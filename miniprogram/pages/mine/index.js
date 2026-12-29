@@ -1,6 +1,7 @@
 const api = require('../../utils/api');
 const icons = require('../../utils/icons');
 const imageCache = require('../../utils/imageCache');
+const dota = require('../../utils/dota');
 
 Page({
   data: {
@@ -9,6 +10,8 @@ Page({
     accounts: [],
     friendsCount: 0,
     blacklistCount: 0,
+    // Steam 物品库存入口的副标题：设置拿到前是默认文案，之后是"已配置 Key …"/"还没有填写…"
+    steamSub: '饰品 / 信使 / 守卫',
     // 账号列表的"管理"状态：显示设主号 / 解绑按钮
     manage: false,
     // 大于 0 表示有接口刷新失败、页面正在显示本地缓存（值 = 缓存时间）
@@ -22,6 +25,19 @@ Page({
     const theme = getApp().globalData.theme || 'light';
     this.setData({ theme, icons: icons[theme] || icons.light });
     this.loadData();
+    this.loadSteamEntry();
+  },
+
+  // Steam 物品库存入口的副标题：本地缓存先给，再后台校验。拿不到就保持默认文案，不弹提示
+  loadSteamEntry() {
+    const token = this._steamReq = (this._steamReq || 0) + 1;
+    const apply = (d) => {
+      if (token !== this._steamReq) return;
+      this.setData({ steamSub: dota.steamSubText(d) });
+    };
+    const cached = api.peekCache(dota.STEAM_SETTINGS_PATH);
+    if (cached) apply(cached);
+    api.revalidate(dota.STEAM_SETTINGS_PATH, apply).catch(() => {});
   },
 
   async loadData() {
@@ -168,5 +184,6 @@ Page({
 
   goPlayer(e) { wx.navigateTo({ url: `/pages/player/index?id=${e.currentTarget.dataset.id}` }); },
   goFriends() { wx.navigateTo({ url: '/pages/friends/index' }); },
-  goBlacklist() { wx.navigateTo({ url: '/pages/blacklist/index' }); }
+  goBlacklist() { wx.navigateTo({ url: '/pages/blacklist/index' }); },
+  goSteam() { wx.navigateTo({ url: '/pages/steam/index' }); }
 });

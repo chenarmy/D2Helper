@@ -1,0 +1,34 @@
+/* 活动横幅：深紫渐变 + 金色标题（和玩家页的迷乱奇境卡同一套配色，不随主题变） */
+.ev-banner {
+  padding: 32rpx 28rpx 28rpx;
+  margin-bottom: 16rpx;
+  border-radius: 32rpx;
+  border: 2rpx solid #3B2D55;
+  background: linear-gradient(160deg, #3A2450 0%, #1A1426 70%);
+  box-shadow: var(--shadow-card);
+}
+.ev-banner .ev-name { display: block; font-size: 52rpx; letter-spacing: 6rpx; }
+.ev-banner .ev-name-en { display: block; margin: 4rpx 0 28rpx; letter-spacing: 4rpx; }
+.ev-banner .ev-num { font-size: 44rpx; }
+
+/* 常用英雄的一行：英雄格子 · 名字 + 场次 / 通关 · 通关率 */
+.ev-hero { display: flex; align-items: center; gap: 20rpx; margin-top: 12rpx; padding: 16rpx 20rpx; border-radius: 20rpx; background: var(--fill-1); }
+.ev-hero:active { opacity: 0.7; }
+.ev-hero-img { width: 80rpx; height: 48rpx; border-radius: 12rpx; }
+.ev-hero-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ev-hero-name { font-size: 26rpx; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-hero-sub { font-size: 22rpx; color: var(--text-3); margin-top: 2rpx; }
+.ev-rt { font-size: 28rpx; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ev-rt.good { color: var(--text-green); }
+.ev-rt.bad { color: var(--text-red); }
+
+/* 最近比赛的一行 */
+.ev-match { display: flex; align-items: center; gap: 20rpx; padding: 20rpx 24rpx; }
+.ev-match:active { opacity: 0.7; }
+.ev-match-img { width: 88rpx; height: 52rpx; border-radius: 12rpx; }
+.ev-match-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ev-match-name { font-size: 28rpx; font-weight: 600; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-match-sub { font-size: 22rpx; color: var(--text-3); margin-top: 2rpx; }
+
+/* 页面底部的说明 */
+.foot-note { padding: 8rpx 8rpx 0; font-size: 24rpx; line-height: 1.6; color: var(--text-3); }

@@ -1,0 +1,258 @@
+<view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
+  <view wx:if="{{staleAt}}" class="stale-banner">
+    <text>刷新失败，当前显示的是本地缓存（{{staleText}}）</text>
+    <text class="stale-retry" bindtap="onRetry">重试</text>
+  </view>
+
+  <!-- 加载失败 -->
+  <view wx:if="{{error && !head}}" class="a-card">
+    <view class="empty">
+      <text class="empty-t">没有这个英雄的资料</text>
+      <text class="empty-s">{{error}}</text>
+      <view class="a-btn a-btn-secondary a-btn-sm" style="margin-top:16rpx;" bindtap="onRetry">重试</view>
+    </view>
+  </view>
+
+  <!-- 加载中：先摆出头部和属性卡的形状 -->
+  <block wx:elif="{{loading || !head}}">
+    <view class="a-card">
+      <view class="sk-row">
+        <view class="sk" style="width:184rpx;height:104rpx;border-radius:16rpx;"></view>
+        <view class="sk-col"><view class="sk sk-line big" style="width:50%;"></view><view class="sk sk-line" style="width:80%;"></view><view class="sk sk-line" style="width:64%;"></view></view>
+      </view>
+      <view class="sk-row sk-mt" style="justify-content:space-around;"><view class="sk sk-line" style="width:20%;"></view><view class="sk sk-line" style="width:20%;"></view><view class="sk sk-line" style="width:20%;"></view></view>
+    </view>
+    <view class="a-card">
+      <view class="sk sk-line" style="width:30%;"></view>
+      <view class="sk sk-line big" style="width:100%;height:16rpx;margin-top:16rpx;"></view>
+      <view class="sk sk-line big" style="width:100%;height:16rpx;margin-top:8rpx;"></view>
+      <view class="sk-row sk-mt"><view class="sk sk-sq" style="flex:1;"></view><view class="sk sk-sq" style="flex:1;"></view><view class="sk sk-sq" style="flex:1;"></view></view>
+    </view>
+    <view class="sk-note">正在加载英雄资料…</view>
+  </block>
+
+  <block wx:else>
+    <!-- 头部：英雄图当封面，名字 / 属性 / 定位 / 难度，下面一行 胜率 · 选择率 · 场次 -->
+    <view class="a-card hi-head">
+      <image wx:if="{{heroBg}}" class="hi-bg" src="{{heroBg}}" mode="aspectFill" />
+      <view class="hi-shade"></view>
+      <view class="hi-body">
+        <view class="hero-tile hi-portrait" style="background:{{head.bg}};">
+          <text>{{head.short}}</text>
+          <image wx:if="{{head.heroIconUrl}}" src="{{head.heroIconUrl}}" mode="aspectFill" data-path="head.heroIconUrl" binderror="onImgError" />
+        </view>
+        <view class="hi-title">
+          <text class="hi-name">{{head.name}}</text>
+          <text wx:if="{{head.nameEn}}" class="hi-name-en">{{head.nameEn}}</text>
+          <view class="hi-tags">
+            <text class="a-tag a-tag-blue">{{head.attrTag}}</text>
+            <text wx:for="{{head.roles}}" wx:key="label" class="a-tag {{item.level >= 3 ? 'a-tag-orange' : 'a-tag-gray'}}">{{item.label}}{{item.level >= 3 ? ' ★' : ''}}</text>
+            <text class="a-tag a-tag-gray">难度 {{head.complexityText}}</text>
+          </view>
+        </view>
+      </view>
+      <view class="hi-stats">
+        <view class="hi-stat"><view class="hi-stat-v"><text class="{{head.winCls}}">{{head.winRate}}%</text><text wx:if="{{head.winTrendText}}" class="hi-trend {{head.winTrendCls}}">{{head.winTrendText}}</text></view><text class="hi-stat-l">胜率</text></view>
+        <view class="hi-stat"><view class="hi-stat-v"><text>{{head.pickRate}}%</text><text wx:if="{{head.pickTrendText}}" class="hi-trend {{head.pickTrendCls}}">{{head.pickTrendText}}</text></view><text class="hi-stat-l">选择率</text></view>
+        <view class="hi-stat"><view class="hi-stat-v"><text>{{head.picksText}}</text></view><text class="hi-stat-l">场次</text></view>
+      </view>
+    </view>
+
+    <!-- 页签：概况 / 克制 / 攻略 / 改动 -->
+    <view class="tabs-scroll">
+      <view class="a-tabs">
+        <view class="a-tab {{tab === 'overview' ? 'active' : ''}}" data-tab="overview" bindtap="onTabTap">概况</view>
+        <view class="a-tab {{tab === 'counters' ? 'active' : ''}}" data-tab="counters" bindtap="onTabTap">克制</view>
+        <view class="a-tab {{tab === 'builds' ? 'active' : ''}}" data-tab="builds" bindtap="onTabTap">攻略</view>
+        <view class="a-tab {{tab === 'changes' ? 'active' : ''}}" data-tab="changes" bindtap="onTabTap">改动</view>
+      </view>
+    </view>
+
+    <!-- ==================== 概况 ==================== -->
+    <block wx:if="{{tab === 'overview'}}">
+      <!-- 基本属性：等级滑块驱动，血量 / 魔法条、三维卡片、其它属性 -->
+      <view class="a-card">
+        <view class="a-card-head"><text class="a-card-title">基本属性</text><text class="sec-aside">{{head.primaryAttrLabel}}英雄 · 成长按等级计算</text></view>
+        <view class="hi-lv">
+          <text class="hi-lv-lbl">等级</text>
+          <text class="hi-lv-num">{{stats.level}}</text>
+          <view class="hi-lv-btn" data-delta="-1" bindtap="onLevelTap">−</view>
+          <slider class="hi-slider" min="1" max="30" step="1" value="{{level}}" activeColor="{{theme === 'dark' ? '#E3B85C' : '#A87F1F'}}" backgroundColor="{{theme === 'dark' ? '#38312B' : '#D3CDC4'}}" block-size="20" block-color="#FFFFFF" bindchanging="onLevelChanging" bindchange="onLevelChange" />
+          <view class="hi-lv-btn" data-delta="1" bindtap="onLevelTap">+</view>
+        </view>
+        <view class="attr-bar">
+          <text class="attr-lbl">血量</text>
+          <view class="attr-track"><view class="attr-fill health" style="width:{{stats.healthPct}}%;"></view></view>
+          <text class="attr-val">{{stats.health}}</text>
+        </view>
+        <view class="attr-bar">
+          <text class="attr-lbl">魔法</text>
+          <view class="attr-track"><view class="attr-fill mana" style="width:{{stats.manaPct}}%;"></view></view>
+          <text class="attr-val">{{stats.mana}}</text>
+        </view>
+        <view class="attr-cards">
+          <view wx:for="{{stats.cards}}" wx:key="label" class="attr-card {{item.main ? 'main' : ''}}">
+            <text wx:if="{{item.main}}" class="attr-main">主</text>
+            <view class="attr-n">{{item.value}}<text class="attr-gain">{{item.gain}}</text></view>
+            <text class="attr-l">{{item.label}}</text>
+          </view>
+        </view>
+        <view class="stat-grid2">
+          <view wx:for="{{stats.rows}}" wx:key="label" class="sg-row"><text>{{item.label}}</text><text class="sg-val">{{item.value}}</text></view>
+        </view>
+      </view>
+
+      <!-- 技能：图标行（先天 / 次级在后面）+ 选中技能的详情 -->
+      <view class="a-card">
+        <view class="a-card-head"><text class="a-card-title">技能</text><text class="sec-aside">先天 / 次级技能在后面</text></view>
+        <view class="ab-row">
+          <view wx:for="{{abilities}}" wx:key="key" class="ab-icon {{index === abilityIndex ? 'active' : ''}} {{item.isSub ? 'sub' : ''}}" data-i="{{index}}" bindtap="onAbilityTap">
+            <image wx:if="{{item.iconUrl}}" src="{{item.iconUrl}}" mode="aspectFill" lazy-load data-path="abilities[{{index}}].iconUrl" binderror="onImgError" />
+            <text wx:if="{{item.keyLabel}}" class="ab-key">{{item.keyLabel}}</text>
+          </view>
+        </view>
+        <view wx:if="{{ability}}" class="ab-detail">
+          <view class="ab-title">
+            <text class="ab-name">{{ability.name}}</text>
+            <text wx:if="{{ability.typeTag}}" class="a-tag {{ability.typeTag.cls}}">{{ability.typeTag.text}}</text>
+          </view>
+          <view wx:if="{{ability.props}}" class="ab-props">{{ability.props}}</view>
+          <view class="ab-desc">{{ability.desc}}</view>
+          <!-- 分级数值表：表头是等级，当前等级那一列高亮 -->
+          <view wx:if="{{ability.rows.length}}" class="ab-vals">
+            <view wx:if="{{ability.head.length}}" class="ab-tr">
+              <text class="ab-td ab-th"></text>
+              <text wx:for="{{ability.head}}" wx:key="i" class="ab-td {{item.current ? 'lv' : ''}}">{{item.text}}</text>
+            </view>
+            <view wx:for="{{ability.rows}}" wx:for-item="row" wx:key="header" class="ab-tr">
+              <text class="ab-td ab-th">{{row.header}}</text>
+              <text wx:for="{{row.cells}}" wx:for-item="cell" wx:key="i" class="ab-td {{cell.current ? 'lv' : ''}}">{{cell.text}}</text>
+            </view>
+          </view>
+          <view wx:if="{{ability.cooldownText}}" class="ab-extra"><text class="ab-extra-k">冷却时间</text>{{ability.cooldownText}}</view>
+          <view wx:if="{{ability.manaText}}" class="ab-extra"><text class="ab-extra-k">魔法消耗</text>{{ability.manaText}}</view>
+          <view wx:if="{{ability.notes.length}}" class="ab-notes">
+            <text wx:for="{{ability.notes}}" wx:key="*this" class="ab-note">• {{item}}</text>
+          </view>
+          <view wx:if="{{ability.scepter}}" class="ab-extra"><text class="ab-extra-k">神杖升级：</text>{{ability.scepter}}</view>
+          <view wx:if="{{ability.shard}}" class="ab-extra"><text class="ab-extra-k">魔晶升级：</text>{{ability.shard}}</view>
+          <view wx:if="{{ability.lore}}" class="ab-lore">{{ability.lore}}</view>
+        </view>
+      </view>
+
+      <!-- 天赋：左 / 等级 / 右 三列 -->
+      <view class="a-card">
+        <view class="a-card-head"><text class="a-card-title">天赋</text></view>
+        <view class="talents">
+          <block wx:for="{{talentPairs}}" wx:key="idx">
+            <view class="talent">{{item.left}}</view>
+            <text class="talent-lv">{{item.level}}</text>
+            <view class="talent">{{item.right}}</view>
+          </block>
+        </view>
+      </view>
+
+      <view wx:if="{{bio}}" class="a-card">
+        <view class="a-card-head"><text class="a-card-title">背景故事</text></view>
+        <view class="hi-bio">{{bio}}</view>
+      </view>
+    </block>
+
+    <!-- ==================== 克制（切到页签才加载）==================== -->
+    <block wx:elif="{{tab === 'counters'}}">
+      <view wx:if="{{partLoading && !counters}}" class="a-card"><view class="empty-box">正在加载…</view></view>
+      <view wx:elif="{{partError && !counters}}" class="a-card">
+        <view class="empty">
+          <text class="empty-t">暂时拿不到克制数据</text>
+          <text class="empty-s">{{partError}}</text>
+          <view class="a-btn a-btn-secondary a-btn-sm" style="margin-top:16rpx;" bindtap="onPartRetry">重试</view>
+        </view>
+      </view>
+      <block wx:elif="{{counters}}">
+        <view class="a-card">
+          <view class="a-card-head"><text class="a-card-title">克制</text><text class="sec-aside">面对这些英雄时胜率最高</text></view>
+          <view class="ctr-row" wx:for="{{counters.good}}" wx:key="heroId" data-id="{{item.heroId}}" bindtap="goHero">
+            <view class="hero-tile ctr-hero" style="background:{{item.bg}};">
+              <text>{{item.short}}</text>
+              <image wx:if="{{item.heroIconUrl}}" src="{{item.heroIconUrl}}" mode="aspectFill" lazy-load data-path="counters.good[{{index}}].heroIconUrl" binderror="onImgError" />
+            </view>
+            <view class="ctr-nm"><text class="ctr-name">{{item.name}}</text><text class="ctr-sub">{{item.gamesText}}</text></view>
+            <text class="ctr-rt good">{{item.winRate}}%</text>
+          </view>
+        </view>
+        <view class="a-card">
+          <view class="a-card-head"><text class="a-card-title">被克制</text><text class="sec-aside">面对这些英雄时胜率最低</text></view>
+          <view class="ctr-row" wx:for="{{counters.bad}}" wx:key="heroId" data-id="{{item.heroId}}" bindtap="goHero">
+            <view class="hero-tile ctr-hero" style="background:{{item.bg}};">
+              <text>{{item.short}}</text>
+              <image wx:if="{{item.heroIconUrl}}" src="{{item.heroIconUrl}}" mode="aspectFill" lazy-load data-path="counters.bad[{{index}}].heroIconUrl" binderror="onImgError" />
+            </view>
+            <view class="ctr-nm"><text class="ctr-name">{{item.name}}</text><text class="ctr-sub">{{item.gamesText}}</text></view>
+            <text class="ctr-rt bad">{{item.winRate}}%</text>
+          </view>
+        </view>
+        <view class="foot-note">数据来自 OpenDota 近期的对局统计（matchups）</view>
+      </block>
+    </block>
+
+    <!-- ==================== 攻略：常见出装 + 胜率随时长 ==================== -->
+    <block wx:elif="{{tab === 'builds'}}">
+      <view wx:if="{{partLoading && !builds}}" class="a-card"><view class="empty-box">正在加载…</view></view>
+      <view wx:elif="{{partError && !builds}}" class="a-card">
+        <view class="empty">
+          <text class="empty-t">暂时拿不到出装数据</text>
+          <text class="empty-s">{{partError}}</text>
+          <view class="a-btn a-btn-secondary a-btn-sm" style="margin-top:16rpx;" bindtap="onPartRetry">重试</view>
+        </view>
+      </view>
+      <block wx:elif="{{builds}}">
+        <view class="a-card">
+          <view class="a-card-head"><text class="a-card-title">常见出装</text><text class="sec-aside">按对局时段统计</text></view>
+          <view class="stage" wx:for="{{builds.stages}}" wx:key="key">
+            <view class="stage-h"><text class="stage-t">{{item.label}}</text><text class="stage-n">{{item.countText}}</text></view>
+            <view class="stage-items">
+              <view class="stage-item" wx:for="{{item.items}}" wx:for-item="it" wx:for-index="ii" wx:key="id" data-id="{{it.id}}" bindtap="goItem">
+                <image wx:if="{{it.iconUrl}}" class="stage-ico" src="{{it.iconUrl}}" mode="aspectFill" lazy-load data-path="builds.stages[{{index}}].items[{{ii}}].iconUrl" binderror="onImgError" />
+                <text class="stage-name">{{it.name}}</text>
+                <text wx:if="{{it.shareText}}" class="stage-share">{{it.shareText}}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+        <view class="a-card">
+          <view class="a-card-head"><text class="a-card-title">胜率随时长</text><text class="sec-aside">什么时候最强势</text></view>
+          <view class="dur-row" wx:for="{{builds.durations}}" wx:key="from">
+            <text class="dur-lbl">{{item.label}}</text>
+            <view class="dur-track"><view class="dur-fill" style="width:{{item.pct}}%;"></view></view>
+            <text class="dur-val {{item.cls}}">{{item.winRate}}%</text>
+          </view>
+        </view>
+        <view class="foot-note">数据来自 OpenDota 的出装统计（itemPopularity / durations）</view>
+      </block>
+    </block>
+
+    <!-- ==================== 改动：最近几个补丁里这个英雄的改动 ==================== -->
+    <block wx:elif="{{tab === 'changes'}}">
+      <view wx:if="{{partLoading && !changes}}" class="a-card"><view class="empty-box">正在加载…</view></view>
+      <view wx:elif="{{partError && !changes}}" class="a-card">
+        <view class="empty">
+          <text class="empty-t">暂时拿不到改动说明</text>
+          <text class="empty-s">{{partError}}</text>
+          <view class="a-btn a-btn-secondary a-btn-sm" style="margin-top:16rpx;" bindtap="onPartRetry">重试</view>
+        </view>
+      </view>
+      <view wx:elif="{{changes && !changes.patches.length}}" class="a-card">
+        <view class="empty"><text class="empty-t">最近几个版本没有改动</text></view>
+      </view>
+      <block wx:elif="{{changes}}">
+        <view class="a-card change" wx:for="{{changes.patches}}" wx:key="version">
+          <view class="change-hd"><text class="change-ver">{{item.version}}</text><text class="change-date">{{item.date}}</text></view>
+          <view class="change-ab" wx:for="{{item.notes}}" wx:for-item="n" wx:key="key">
+            <text class="change-name">{{n.name}}</text>
+            <text class="ab-note" wx:for="{{n.lines}}" wx:for-item="l" wx:key="*this">• {{l}}</text>
+          </view>
+        </view>
+      </block>
+    </block>
+  </block>
+</view>

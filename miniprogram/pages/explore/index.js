@@ -116,5 +116,14 @@ Page({
 
   goEsports() {
     wx.navigateTo({ url: '/pages/esports/index' });
+  },
+
+  // 英雄资料库：英雄榜（按段位 / 位置看胜率）→ 点进去是英雄资料（技能 / 天赋 / 克制 / 出装 / 改动）
+  goHeroBoard() {
+    wx.navigateTo({ url: '/pages/hero-board/index' });
+  },
+
+  goItems() {
+    wx.navigateTo({ url: '/pages/items/index' });
   }
 });

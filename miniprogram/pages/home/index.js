@@ -2,6 +2,7 @@ const api = require('../../utils/api');
 const icons = require('../../utils/icons');
 const pros = require('../../utils/pros');
 const imageCache = require('../../utils/imageCache');
+const dota = require('../../utils/dota');
 
 const initialsOf = (name) => String(name || 'D2').slice(0, 2);
 
@@ -63,7 +64,7 @@ Page({
         const recentMatches = (a.recentMatches || []).slice(0, 10);
         const streak = api.currentStreak(recentMatches);
         return {
-          ...a,
+          ...dota.withMedal(a),
           initial: initialsOf(a.personaName),
           weekPct: t > 0 ? pct : 50,
           weekText: t > 0 ? `${pct}%` : '--',
@@ -81,7 +82,8 @@ Page({
     };
     const applyFriends = (d) => {
       if (!isLatest()) return;
-      this.setData({ friends: (d.list || []).map((f) => ({ ...f, initial: initialsOf(f.personaName) })) });
+      // 段位徽章（内置段位图）跟着服务端的 rankTier / leaderboardRank 走
+      this.setData({ friends: (d.list || []).map((f) => ({ ...dota.withMedal(f), initial: initialsOf(f.personaName) })) });
     };
     const applyBlacklist = (d) => { if (isLatest()) this.setData({ blacklist: d.list || [] }); };
     // 职业选手榜：本地缓存或内置快照先摆出来，再向服务端校验
@@ -164,7 +166,7 @@ Page({
     wx.showLoading({ title: '搜索中...' });
     try {
       const res = await api.get(`/api/search?q=${encodeURIComponent(q)}`);
-      const list = (res.players || []).map((p) => ({ ...p, initial: initialsOf(p.personaName) }));
+      const list = (res.players || []).map((p) => ({ ...dota.withMedal(p), initial: initialsOf(p.personaName) }));
       this.setData({ searchResults: list });
       if (!list.length) {
         wx.showToast({ title: '未找到玩家，可直接输数字ID', icon: 'none' });

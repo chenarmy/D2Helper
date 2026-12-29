@@ -1,6 +1,7 @@
 const api = require('../../utils/api');
 const icons = require('../../utils/icons');
 const imageCache = require('../../utils/imageCache');
+const dota = require('../../utils/dota');
 
 // 对局列表的筛选选项：0 表示不限
 const DAY_OPTIONS = [0, 7, 30, 90, 365];
@@ -31,9 +32,9 @@ Page({
     loading: false,
     error: '',
     overview: null,
-    // 资料卡：最近一场的英雄原图当封面；段位徽章 = 段位阶数（1~8）+ 星数
+    // 资料卡：最近一场的英雄原图当封面；段位徽章 = 内置的段位图 + 星星（冠绝写名次），见 utils/dota.js medal
     heroBg: '',
-    medal: { shown: false, tier: 0, star: 0 },
+    medal: dota.medal(0),
     rankLabel: '',
     radar: null,
     heroes: [],
@@ -58,7 +59,10 @@ Page({
     heroList: [],
     // 大于 0 表示有接口刷新失败、页面正在显示本地缓存（值 = 缓存时间）
     staleAt: 0,
-    staleText: ''
+    staleText: '',
+    // 每周战报入口卡（最近一周）和迷乱奇境卡：概览到了以后在后台取，拿到才摆；没有就不摆（null）
+    weeklyCard: null,
+    eventCard: null
   },
 
   onLoad(options) {
@@ -84,8 +88,9 @@ Page({
   },
 
   onRetry() {
-    // 当前页面的数据全部重新拉一遍（仍然失败的话会再次提示）
+    // 当前页面的数据全部重新拉一遍（仍然失败的话会再次提示）。入口卡只在已经取过的情况下跟着重试
     this.loadOverview();
+    if (this._reportsStarted) { this.loadWeekly(); this.loadEvent(); }
     const tab = this.data.subTab;
     if (tab === 'trend') this.loadTrend();
     else if (tab === 'radar') this.loadRadar();
@@ -112,8 +117,6 @@ Page({
           : (data.relation.isBound ? '我的档案' : (data.profile.personaName || '玩家档案'))
       });
       const profile = data.profile || {};
-      const rankTier = Number(profile.rankTier) || 0;
-      const tier = Math.floor(rankTier / 10);
       const first = (data.matches || [])[0];
       const streak = api.currentStreak(data.matches || []);
       this.setData({
@@ -124,10 +127,13 @@ Page({
         loading: false,
         hasMore: this.data.filtersActive || (data.matches || []).length >= OVERVIEW_PAGE,
         heroBg: (first && first.heroIconUrl) || '',
-        medal: { shown: tier >= 1 && tier <= 8, tier, star: tier < 8 ? rankTier % 10 : 0 },
+        medal: dota.medal(profile.rankTier, profile.leaderboardRank),
         rankLabel: profile.rankName || profile.rankShort || ''
       });
       this.syncDisplayMatches();
+      // 概览到了：每周战报 / 迷乱奇境的入口卡在后台慢慢取，不挡页面。
+      // 查不到账号 / 数据源没有对局的两个分支不摆卡（和 H5 一样），也就不去问这两个接口
+      if (hasProfile && data.isPublic) this.loadReports();
     };
     // 本地有缓存就先秒开，再后台校验最新数据
     const cached = api.peekCache(path);
@@ -136,13 +142,66 @@ Page({
     try {
       await api.revalidate(path, apply);
     } catch (e) {
-      if (token === this._overviewReq && !cached) this.setData({ error: e.message || '加载失败' });
-      if (cached) wx.showToast({ title: '网络异常，当前显示本地缓存数据', icon: 'none' });
+      // 失败时页面正显示着数据（有缓存，或者上一次的概览还在——例如刷新后缓存被清空、这次又没取到）就照旧显示并提示；
+      // 只有手里什么都没有才摆错误卡
+      const showing = Boolean(cached || (token === this._overviewReq && this.data.overview));
+      if (token === this._overviewReq && !showing) this.setData({ error: e.message || '加载失败' });
+      if (showing) wx.showToast({ title: '网络异常，当前显示本地缓存数据', icon: 'none' });
     }
     if (token === this._overviewReq) {
       this.setData({ loading: false });
       this.syncStale();
     }
+  },
+
+  // ==================== 每周战报 / 迷乱奇境入口卡 ====================
+  // 概览到了以后调用一次：两个接口都在后台取（本地缓存先画，再校验），拿不到就不摆卡片，不弹提示。
+  // 两个加载都结束（成功或失败）时 _reports 这个 Promise 落定
+  loadReports() {
+    if (this._reportsStarted) return;
+    this._reportsStarted = true;
+    this._reports = Promise.all([this.loadWeekly(), this.loadEvent()]);
+  },
+
+  async loadWeekly() {
+    const token = this._weeklyReq = (this._weeklyReq || 0) + 1;
+    const apply = (d) => {
+      if (token !== this._weeklyReq) return;
+      this.setData({ weeklyCard: dota.weeklyCard(d) });
+    };
+    const cached = api.peekCache(dota.weeklyPath(this.data.accountId));
+    if (cached) apply(cached);
+    try {
+      await api.revalidate(dota.weeklyPath(this.data.accountId), apply);
+    } catch (e) {
+      // 入口卡只是锦上添花：拿不到就不摆
+    }
+    if (token === this._weeklyReq) this.syncStale();
+  },
+
+  async loadEvent() {
+    const token = this._eventReq = (this._eventReq || 0) + 1;
+    const apply = (d) => {
+      if (token !== this._eventReq) return;
+      // 没有活动局（games = 0）时不摆卡
+      this.setData({ eventCard: dota.eventCard(d) });
+    };
+    const cached = api.peekCache(dota.eventPath(this.data.accountId));
+    if (cached) apply(cached);
+    try {
+      await api.revalidate(dota.eventPath(this.data.accountId), apply);
+    } catch (e) {
+      // 同上
+    }
+    if (token === this._eventReq) this.syncStale();
+  },
+
+  goWeekly() {
+    wx.navigateTo({ url: `/pages/weekly/index?id=${this.data.accountId}` });
+  },
+
+  goEvent() {
+    wx.navigateTo({ url: `/pages/event/index?id=${this.data.accountId}` });
   },
 
   async onRefresh(silent) {
@@ -154,6 +213,8 @@ Page({
       this.resetMatchList();
       if (this.data.subTab === 'trend') this.loadTrend();
       if (this.data.subTab === 'matches' && this.data.filtersActive) this.loadMatchList(true);
+      // 入口卡也跟着校验一次
+      if (this._reportsStarted) { this.loadWeekly(); this.loadEvent(); }
       if (!silent) wx.showToast({ title: '已刷新', icon: 'success' });
     } catch (e) {
       wx.showToast({ title: e.message, icon: 'none' });
@@ -691,6 +752,12 @@ Page({
 
   goMatchDetail(e) {
     wx.navigateTo({ url: `/pages/match-detail/index?id=${e.currentTarget.dataset.id}` });
+  },
+
+  // 擅长英雄行上的英雄格子 / "资料"标：打开这位英雄的资料（整行仍然是"按这个英雄筛对局"）
+  goHero(e) {
+    const id = e.currentTarget.dataset.hero;
+    if (id) wx.navigateTo({ url: `/pages/hero/index?id=${id}` });
   },
 
   goOtherPlayer(e) {

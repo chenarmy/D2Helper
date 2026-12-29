@@ -25,19 +25,8 @@
 .dot { color: var(--text-4); margin: 0 4rpx; }
 .hero-body { position: relative; padding: 24rpx; }
 
-/* 段位徽章（星星条叠在徽章下沿）+ 天梯分大字 */
-.hero-rank { display: flex; align-items: center; gap: 24rpx; }
-.medal { position: relative; width: 112rpx; height: 124rpx; flex-shrink: 0; }
-.medal-tier {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 80%;
-  display: block;
-  filter: drop-shadow(0 8rpx 16rpx rgba(0, 0, 0, 0.35));
-}
-.medal-star { position: absolute; left: 0; top: 56%; width: 100%; height: 60%; display: block; }
+/* 段位徽章（模板 templates/medal.wxml，尺寸 .md-lg 在 app.wxss 里）+ 天梯分大字 */
+.hero-rank { display: flex; align-items: center; gap: 24rpx; min-height: 136rpx; }
 .hero-mmr { font-size: 48rpx; font-weight: 800; line-height: 1.05; color: var(--gold-text); letter-spacing: -1rpx; }
 .hero-mmr-lbl { font-size: 24rpx; color: var(--text-3); margin-top: 4rpx; }
 
@@ -73,6 +62,8 @@
 .hero-row-stat { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hero-row-pct { min-width: 92rpx; text-align: right; font-size: 30rpx; font-variant-numeric: tabular-nums; }
 .hero-row:active { opacity: 0.6; }
+/* "资料"标：打开英雄资料 */
+.hero-row-info { flex-shrink: 0; }
 
 /* 英雄选择器 */
 .hero-picker {
