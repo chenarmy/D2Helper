@@ -1210,6 +1210,52 @@
 .rel-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .rel-items .stage-item { cursor: pointer; }
 @media (max-width: 360px) { .it-grid { grid-template-columns: repeat(3, 1fr); } .attr-cards { gap: 6px; } .attr-card .n { font-size: 18px; } }
+/* ---- v1.5.1 每周战报 / 迷乱奇境 ---- */
+.wk-card .wk-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.wk-card .card-aside { display: flex; gap: 8px; align-items: center; }
+.wk-range { font-size: 14px; font-weight: 700; color: var(--text-1); display: flex; align-items: center; gap: 6px; }
+.wk-nums { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.wk-nums b { font-size: 15px; color: var(--text-1); margin-right: 2px; }
+.wk-bar { height: 6px; border-radius: 3px; background: var(--fill-2); margin: 8px 0 10px; overflow: hidden; }
+.wk-bar i { display: block; height: 100%; border-radius: 3px; background: var(--arcoblue-6); }
+.wk-heroes { display: flex; gap: 10px; flex-wrap: wrap; }
+.wk-hero { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; }
+.wk-hero-img { width: 36px; height: 21px; }
+.wk-hero small { color: var(--text-3); }
+.wk-total { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; gap: 8px; }
+.wk-total b { display: block; font-size: 20px; color: var(--text-1); }
+.wk-total span { font-size: 12px; color: var(--text-3); }
+.wk-item { padding-bottom: 10px; }
+.wk-item-head { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.wk-item-head .wk-range { flex: 1; min-width: 0; }
+.wk-item-head .row-chev { transition: transform .15s; display: inline-flex; }
+.wk-detail { border-top: 1px dashed var(--border-2); margin-top: 4px; padding-top: 10px; }
+.wk-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; text-align: center; }
+.wk-stats b { display: block; font-size: 15px; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk-stats span { font-size: 11px; color: var(--text-3); }
+.wk-sub { font-size: 12px; color: var(--text-3); margin: 10px 0 4px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.wk-sub .medal-row { font-size: 12px; color: var(--text-1); }
+.ev-card { background: linear-gradient(135deg, #2A1F3D 0%, #1A1426 100%); border-color: #3B2D55; color: #E9E4F2; }
+.ev-card .ev-title { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.ev-card .ev-title b { font-size: 18px; color: #F3C969; letter-spacing: 1px; }
+.ev-card .ev-title small { font-size: 10px; color: #B9A9D6; letter-spacing: 1px; }
+.ev-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+.ev-grid b { display: block; font-size: 20px; color: #fff; }
+.ev-grid b.t-win { color: #7BEA8A; }
+.ev-grid b.t-loss { color: #FF8A80; }
+.ev-grid span { font-size: 11px; color: #B9A9D6; }
+.ev-foot { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #CFC3E6; margin-top: 10px; }
+.ev-foot .row-chev { margin-left: auto; display: inline-flex; }
+.ev-banner { border-radius: 16px; padding: 18px 16px 14px; background: linear-gradient(160deg, #3A2450 0%, #1A1426 70%); border: 1px solid #3B2D55; margin-bottom: 12px; }
+.ev-name { font-size: 26px; font-weight: 800; color: #F3C969; letter-spacing: 3px; }
+.ev-name-en { font-size: 10px; color: #B9A9D6; letter-spacing: 2px; margin: 2px 0 14px; }
+.ev-grid-banner b { font-size: 22px; }
+.ev-match { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; cursor: pointer; }
+.ev-match-img { width: 44px; height: 26px; flex: 0 0 auto; }
+.ev-match .nm { flex: 1; min-width: 0; }
+.ev-match .nm b { display: block; font-size: 14px; color: var(--text-1); }
+.ev-match .nm small { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; }
+
 </style>
 </head>
 <body>
@@ -1524,7 +1570,7 @@ function staleBannerHtml() {
   // 只看当前页面用到的接口：别的页面留下的失败标记与这里无关
   const r = curRoute();
   const own = (path) => {
-    if (r.page === 'player') return path.startsWith(`/api/players/${encodeURIComponent(r.id)}/`);
+    if (r.page === 'player' || r.page === 'weekly' || r.page === 'event') return path.startsWith(`/api/players/${encodeURIComponent(r.id)}/`);
     if (r.page === 'matchDetail') return path === `/api/matches/${encodeURIComponent(r.matchId)}`;
     if (r.page === 'explore' || r.page === 'pros' || r.page === 'heroBoard' || r.page === 'hero' || r.page === 'items' || r.page === 'item') return path.startsWith('/api/meta/');
     if (r.page === 'esports' || r.page === 'league') return path.startsWith('/api/esports/');
@@ -2284,6 +2330,12 @@ function render() {
   } else if (r.page === 'item') {
     navTitle.textContent = (state.itemDetail[r.id] && state.itemDetail[r.id].data && state.itemDetail[r.id].data.name) || '物品';
     main.innerHTML = renderItem();
+  } else if (r.page === 'weekly') {
+    navTitle.textContent = '每周战报';
+    main.innerHTML = renderWeekly();
+  } else if (r.page === 'event') {
+    navTitle.textContent = '迷乱奇境';
+    main.innerHTML = renderEvent();
   }
 
   // 有接口刷新失败、页面正显示本地缓存时，在最上面给出提示
@@ -3145,6 +3197,8 @@ function renderPlayer() {
       <div class="form-matrix">${cells}</div>
       <div class="form-note">评分 ${fmt1(d.evaluation.rating)} / 5 · ${escapeHtml(d.evaluation.comment)}</div>
     </div>
+
+    ${playerReportsHtml(d.accountId)}
 
     ${aiCard(`player_${d.accountId}`, 'AI 教练综合点评', '深度分析', `runAiPlayer('${d.accountId}')`)}
 
@@ -4697,6 +4751,165 @@ function renderItem() {
     ${comps.length ? `<div class="a-card"><div class="a-card-head"><div class="a-card-title">合成需要</div><span class="sec-aside">${comps.some((c) => c.cost > 0) ? `配件合计 ${total} 金币` : ''}</span></div>${rel(comps)}</div>` : ''}
     ${(it.builds || []).length ? `<div class="a-card"><div class="a-card-head"><div class="a-card-title">可以合成</div></div>${rel(it.builds)}</div>` : ''}
     ${changes.length ? `<div class="a-card"><div class="a-card-head"><div class="a-card-title">改动</div></div><div class="changes" style="gap:8px;">${changes.map((c) => `<div class="ab"><b style="color:var(--arcoblue-6);">${escapeHtml(c.version)} · ${escapeHtml(c.date)}</b><ul class="ab-notes" style="margin-top:2px;">${c.notes.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul></div>`).join('')}</div></div>` : ''}`;
+}
+
+
+// ==================== v1.5.1 每周战报 / 迷乱奇境 ====================
+// 两个接口都在 /api/players/{id}/weekly 和 /event；玩家页打开后在后台慢慢取，到了再把卡片插进来
+Object.assign(state, { playerReports: {}, weeklyExpand: {} });
+
+function reportEntry(id) {
+  const key = String(id);
+  if (!state.playerReports[key]) state.playerReports[key] = { weekly: null, event: null, loadingWeekly: false, loadingEvent: false, weeklyError: false, eventError: false };
+  return state.playerReports[key];
+}
+
+function ensurePlayerReports(id, which) {
+  const e = reportEntry(id);
+  const jobs = which === 'weekly' ? ['weekly'] : which === 'event' ? ['event'] : ['weekly', 'event'];
+  jobs.forEach((kind) => {
+    if (e[kind] || e[`loading${kind[0].toUpperCase()}${kind.slice(1)}`]) return;
+    e[`loading${kind[0].toUpperCase()}${kind.slice(1)}`] = true;
+    const path = `/api/players/${encodeURIComponent(id)}/${kind}`;
+    applyFromCache(path, (d) => { e[kind] = d; });
+    revalidate(path, (d) => { e[kind] = d; scheduleRender(); })
+      .catch(() => { if (!e[kind]) e[`${kind}Error`] = true; })
+      .finally(() => { e[`loading${kind[0].toUpperCase()}${kind.slice(1)}`] = false; scheduleRender(); });
+  });
+}
+
+const fmtHours = (sec) => { const s = Math.max(0, Number(sec) || 0); const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); return h ? `${h} 小时 ${m} 分` : `${m} 分钟`; };
+const fmtDate = (unixSec) => { const d = new Date(Number(unixSec) * 1000); return `${d.getMonth() + 1}月${d.getDate()}日`; };
+
+// 玩家页上的两张卡：最近一周的战报入口 + 迷乱奇境（有活动局才显示）
+function playerReportsHtml(id) {
+  ensurePlayerReports(id);
+  const e = reportEntry(id);
+  const w = e.weekly && e.weekly.weeks && e.weekly.weeks[0];
+  const ev = e.event;
+  return `${w ? weeklyCardHtml(id, e.weekly) : ''}${ev && ev.games ? eventCardHtml(id, ev) : ''}`;
+}
+
+function weeklyCardHtml(id, report) {
+  const w = report.weeks[0];
+  return `
+    <div class="a-card wk-card" onclick="navigate({page:'weekly', id:'${escapeHtml(String(id))}'})">
+      <div class="wk-head"><div class="card-title">每周战报</div><div class="card-aside">${w.current ? '<span class="a-tag a-tag-blue">本周</span>' : ''}<span class="a-link">往期 ›</span></div></div>
+      <div class="wk-row">
+        <div class="wk-range">${escapeHtml(w.label)}</div>
+        <div class="wk-nums"><b>${w.games}</b> 场<span class="dot">·</span><b class="${w.winRate >= 50 ? 't-win' : 't-loss'}">${fmtPct(w.winRate)}</b> 胜率</div>
+        <div class="wk-bar"><i style="width:${Math.round(w.winRate)}%;"></i></div>
+      </div>
+      <div class="wk-heroes">${(w.topHeroes || []).map((h) => `<span class="wk-hero" title="${escapeHtml(h.name)} ${h.wins}胜${h.games - h.wins}负">${heroImgHtml(h.short, h.bg, h.heroIconUrl, h.heroFallbackUrl, 'wk-hero-img')}<small>${h.wins}胜${h.games - h.wins}负</small></span>`).join('')}</div>
+    </div>`;
+}
+
+function eventCardHtml(id, ev) {
+  return `
+    <div class="a-card ev-card" onclick="navigate({page:'event', id:'${escapeHtml(String(id))}'})">
+      <div class="ev-title"><b>${escapeHtml(ev.name)}</b><small>${escapeHtml(ev.nameEn || '')}</small></div>
+      <div class="ev-grid">
+        <div><b>${ev.games}</b><span>总场次</span></div>
+        <div><b>${ev.wins}</b><span>通关次数</span></div>
+        <div><b class="${ev.winRate >= 50 ? 't-win' : 't-loss'}">${fmtPct(ev.winRate)}</b><span>通关率</span></div>
+      </div>
+      <div class="ev-foot"><span>最长 ${ev.bestWinStreak} 连通关</span><span class="dot">·</span><span>用时 ${fmtHours(ev.durationTotal)}</span><span class="row-chev">${icon('chevron')}</span></div>
+    </div>`;
+}
+
+function toggleWeeklyExpand(key) {
+  state.weeklyExpand[key] = !state.weeklyExpand[key];
+  render();
+}
+
+// 每周战报页：按月份分组的周列表，点一周展开细节
+function renderWeekly() {
+  const r = curRoute();
+  const e = reportEntry(r.id);
+  if (!e.weekly && !e.loadingWeekly && !e.weeklyError) ensurePlayerReports(r.id, 'weekly');
+  const report = e.weekly;
+  if (!report) {
+    return e.weeklyError ? `<div class="a-card"><div class="empty"><div class="empty-t">暂时拿不到战报</div><button class="a-btn a-btn-secondary" style="margin-top:10px;" onclick="state.playerReports['${escapeHtml(String(r.id))}'].weeklyError=false;ensurePlayerReports('${escapeHtml(String(r.id))}','weekly')">重试</button></div></div>` : skeletonHtml('hero');
+  }
+  const weeks = report.weeks || [];
+  if (!weeks.length) return `<div class="a-card"><div class="empty"><div class="empty-t">最近没有对局</div><div class="empty-s">打过天梯或匹配后再来看</div></div></div>`;
+  const months = [];
+  for (const w of weeks) {
+    const m = months[months.length - 1];
+    if (m && m.label === w.monthLabel) m.weeks.push(w);
+    else months.push({ label: w.monthLabel, weeks: [w] });
+  }
+  const row = (w) => {
+    const open = Boolean(state.weeklyExpand[w.key]);
+    const rank = (x) => (x ? medalRowHtml(x.rankTier, null, x.rankShort || '未定级', 18) : '<span style="font-size:12px;color:var(--text-3);">无段位记录</span>');
+    const delta = w.rankDelta === null || w.rankDelta === undefined ? '' : w.rankDelta === 0 ? '<span class="a-tag a-tag-gray">段位不变</span>' : `<span class="a-tag ${w.rankDelta > 0 ? 'a-tag-green' : 'a-tag-red'}">段位 ${w.rankDelta > 0 ? '+' : ''}${w.rankDelta} 星</span>`;
+    return `
+      <div class="a-card wk-item ${open ? 'open' : ''}">
+        <div class="wk-item-head" onclick="toggleWeeklyExpand('${escapeHtml(w.key)}')">
+          <div class="wk-range">${escapeHtml(w.label)}${w.current ? ' <span class="a-tag a-tag-blue">本周</span>' : ''}</div>
+          <div class="wk-nums"><b>${w.games}</b> 场<span class="dot">·</span><b class="${w.winRate >= 50 ? 't-win' : 't-loss'}">${fmtPct(w.winRate)}</b> 胜率</div>
+          <span class="row-chev" style="transform:rotate(${open ? 90 : 0}deg);">${icon('chevron')}</span>
+        </div>
+        <div class="wk-bar"><i style="width:${Math.round(w.winRate)}%;"></i></div>
+        ${open ? `
+        <div class="wk-detail">
+          <div class="wk-stats">
+            <div><b>${w.wins}</b><span>胜</span></div><div><b>${w.losses}</b><span>负</span></div>
+            <div><b>${w.bestWinStreak}</b><span>最长连胜</span></div><div><b>${w.worstLoseStreak}</b><span>最长连败</span></div>
+            <div><b>${fmt1(w.kda)}</b><span>KDA</span></div><div><b>${fmtHours(w.durationTotal)}</b><span>总时长</span></div>
+          </div>
+          <div class="wk-sub">天梯 ${w.rankedGames} 场${w.turboGames ? ` · 加速 ${w.turboGames} 场` : ''} · 场均 ${fmtClock(w.avgDuration)}</div>
+          <div class="wk-sub">英雄池</div>
+          <div class="wk-heroes">${(w.topHeroes || []).map((h) => `<span class="wk-hero" onclick="openHero(${h.heroId})">${heroImgHtml(h.short, h.bg, h.heroIconUrl, h.heroFallbackUrl, 'wk-hero-img')}<small>${escapeHtml(h.name)} ${h.wins}胜${h.games - h.wins}负</small></span>`).join('')}</div>
+          ${w.bestHero ? `<div class="wk-sub">最佳英雄：<b style="color:var(--text-1);">${escapeHtml(w.bestHero.name)}</b>（${w.bestHero.wins} 胜）</div>` : ''}
+          <div class="wk-sub">段位：${rank(w.rankStart)} <span class="dot">·</span> ${rank(w.rankEnd)} ${delta}</div>
+          ${w.longestGame ? `<div class="wk-sub">最长一场：${fmtClock(w.longestGame.duration)} · ${escapeHtml(w.longestGame.hero.name || '')} · ${w.longestGame.win ? '<span class="t-win">胜</span>' : '<span class="t-loss">负</span>'} <span class="a-link" onclick="openMatchDetail('${escapeHtml(w.longestGame.matchId)}')">查看 ›</span></div>` : ''}
+        </div>` : ''}
+      </div>`;
+  };
+  return `
+    <div class="a-card wk-total"><div><b>${report.total.games}</b><span>场次</span></div><div><b>${fmtPct(report.total.winRate)}</b><span>胜率</span></div><div><b>${weeks.length}</b><span>周</span></div></div>
+    ${months.map((m) => `<div class="sec"><h2>${escapeHtml(m.label)}</h2></div>${m.weeks.map(row).join('')}`).join('')}
+    <div class="foot-note" style="padding:8px 4px;">${escapeHtml(report.timezone || '')}，不包含活动 / 技能征召等模式</div>`;
+}
+
+// 迷乱奇境页：场次 / 通关 / 连通关 / 用时 + 常用英雄 + 最近比赛
+function renderEvent() {
+  const r = curRoute();
+  const e = reportEntry(r.id);
+  if (!e.event && !e.loadingEvent && !e.eventError) ensurePlayerReports(r.id, 'event');
+  const ev = e.event;
+  if (!ev) {
+    return e.eventError ? `<div class="a-card"><div class="empty"><div class="empty-t">暂时拿不到活动数据</div><button class="a-btn a-btn-secondary" style="margin-top:10px;" onclick="state.playerReports['${escapeHtml(String(r.id))}'].eventError=false;ensurePlayerReports('${escapeHtml(String(r.id))}','event')">重试</button></div></div>` : skeletonHtml('hero');
+  }
+  const heroes = (ev.heroes || []).slice(0, 6);
+  return `
+    <div class="ev-banner">
+      <div class="ev-name">${escapeHtml(ev.name)}</div>
+      <div class="ev-name-en">${escapeHtml(ev.nameEn || '')}</div>
+      <div class="ev-grid ev-grid-banner">
+        <div><b>${ev.games}</b><span>总场次</span></div><div><b>${ev.wins}</b><span>通关次数</span></div><div><b>${fmtPct(ev.winRate)}</b><span>通关率</span></div>
+      </div>
+    </div>
+    ${ev.games ? `
+    <div class="a-card">
+      <div class="wk-stats">
+        <div><b>${fmtClock(ev.avgDuration)}</b><span>场均用时</span></div><div><b>${fmtHours(ev.durationTotal)}</b><span>总用时</span></div>
+        <div><b>${ev.bestWinStreak}</b><span>最长连通关</span></div><div><b>${ev.worstLoseStreak}</b><span>最长连败</span></div>
+      </div>
+    </div>
+    <div class="a-card">
+      <div class="card-head"><div class="card-title">常用英雄</div></div>
+      <div class="ctr-list">${heroes.map((h) => `<div class="ctr-row" onclick="openHero(${h.heroId})">${heroImgHtml(h.short, h.bg, h.heroIconUrl, h.heroFallbackUrl, 'hb-hero')}<div class="nm">${escapeHtml(h.name)}<small>${h.games} 场 · 通关 ${h.wins} 次</small></div><span class="rt ${h.winRate >= 50 ? 'good' : 'bad'}">${fmtPct(h.winRate)}</span></div>`).join('')}</div>
+    </div>
+    <div class="sec"><h2>最近比赛</h2></div>
+    ${(ev.recent || []).map((m) => `
+      <div class="a-card ev-match" onclick="openMatchDetail('${escapeHtml(m.matchId)}')">
+        ${heroImgHtml(m.hero.short, m.hero.bg, m.hero.heroIconUrl, m.hero.heroFallbackUrl, 'ev-match-img')}
+        <div class="nm"><b>${escapeHtml(m.hero.name)}</b><small>${fmtDate(m.startTime)} · 用时 ${fmtClock(m.duration)}</small></div>
+        <span class="a-tag ${m.win ? 'a-tag-green' : 'a-tag-red'}">${m.win ? '通关' : '失败'}</span>
+      </div>`).join('')}` : `<div class="a-card"><div class="empty"><div class="empty-t">还没有参加过${escapeHtml(ev.name)}</div><div class="empty-s">活动对局解析出来后会显示在这里</div></div></div>`}
+    <div class="foot-note" style="padding:8px 4px;">数据来自 OpenDota 的活动模式对局（game_mode 19）；肉山解锁、赛后成就等进度只有完美世界电竞 App 能看到</div>`;
 }
 
 </script>
