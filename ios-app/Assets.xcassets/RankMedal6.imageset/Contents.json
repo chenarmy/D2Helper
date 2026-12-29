@@ -1,0 +1,8 @@
+{
+  "images" : [
+    { "filename" : "rank_6.png", "idiom" : "universal", "scale" : "1x" },
+    { "filename" : "rank_6@2x.png", "idiom" : "universal", "scale" : "2x" },
+    { "filename" : "rank_6@3x.png", "idiom" : "universal", "scale" : "3x" }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 }
+}
