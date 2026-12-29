@@ -1,5 +1,5 @@
 // 版本英雄榜：OpenDota heroStats 的分段位胜率 / 选择率 + 位置（OpenDota laneRoles 统计）+ 分级（T0~T3）
-import { odGet, odPeek } from './opendota.js';
+import { odGet, odPeek, odPaced } from './opendota.js';
 import { apiCache } from './cache.js';
 import { setApiCache, getApiCache } from '../db.js';
 import { HERO_CN_MAP, HERO_SLUG_MAP, getHeroIconUrls } from '../constants/dotaMeta.js';
@@ -37,11 +37,9 @@ export async function getPositionMap(heroRows) {
         if (!HERO_SLUG_MAP[id]) continue;
         let rows = odPeek(laneRolePath(id), laneRoleQuery(id));
         if (!rows) {
-          rows = await odGet(laneRolePath(id), laneRoleQuery(id), POS_TTL).catch((err) => (err && err.statusCode === 429 ? 'rate' : null));
-          if (rows === 'rate') { await new Promise((r) => setTimeout(r, 60_000)); continue; }
+          // 排进后台队列慢慢取（一次一个、3 秒一个、被限流就停），别把 OpenDota 的额度占满
+          rows = await odPaced(() => odGet(laneRolePath(id), laneRoleQuery(id), POS_TTL)).catch(() => null);
           if (!rows) continue;
-          // 慢慢来（约 24 次 / 分钟）：别把 OpenDota 每分钟 60 次的额度占满，留给页面上的请求
-          await new Promise((r) => setTimeout(r, 2500));
         }
         const games = {};
         for (const r of Array.isArray(rows) ? rows : []) games[r.lane_role] = (games[r.lane_role] || 0) + (Number(r.games) || 0);

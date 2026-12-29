@@ -50,6 +50,8 @@ async function requestOpenDota(url, timeoutMs = 15_000) {
   });
 
   if (res.status === 429) {
+    // 被限流了：后台预热停一分钟，把额度让给页面上的请求
+    backgroundPauseUntil = Date.now() + 60_000;
     const err = new Error('OpenDota 接口请求频率受限，请稍后重试');
     err.statusCode = 429;
     throw err;
@@ -85,6 +87,42 @@ function fetchAndStore(cacheKey, url, ttlMs, persist, timeoutMs) {
  * 3. 都没有 → 请求 OpenDota 并落盘
  * timeoutMs：个别接口（如 /proPlayers，约 5MB）响应很慢，需要更长的超时
  */
+// ---- 后台预热（英雄位置表、物品胜率这类"慢慢补齐"的数据）----
+// 所有后台请求排一条队、一次一个、每 3 秒一个（约 20 次 / 分钟），给页面上的请求留足 OpenDota 每分钟 60 次的额度；
+// 任何请求被 429 后整条队停一分钟。
+const bgQueue = [];
+let bgRunning = false;
+let backgroundPauseUntil = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const BG_GAP_MS = 3000;
+
+async function bgWait() {
+  if (Date.now() < backgroundPauseUntil) await sleep(backgroundPauseUntil - Date.now());
+}
+
+// 在后台队列的节奏下执行一次请求（排队，不并发）
+export function odPaced(fn) {
+  return new Promise((resolve, reject) => {
+    bgQueue.push({ fn, resolve, reject });
+    runBgQueue();
+  });
+}
+
+async function runBgQueue() {
+  if (bgRunning) return;
+  bgRunning = true;
+  try {
+    while (bgQueue.length) {
+      await bgWait();
+      const job = bgQueue.shift();
+      try { job.resolve(await job.fn()); } catch (err) { job.reject(err); }
+      await sleep(BG_GAP_MS);
+    }
+  } finally {
+    bgRunning = false;
+  }
+}
+
 export async function odGet(path, query = {}, ttlMs = 300_000, { persist = true, force = false, timeoutMs = 15_000 } = {}) {
   const cacheKey = cacheKeyFor(path, query);
   if (!force) {
@@ -179,14 +217,19 @@ export function odPeek(path, query = {}) {
 /** 后台预热：缓存里没有（或已超过 maxAgeMs）就请求一次并写入缓存；返回是否真的发了请求 */
 export function odWarm(path, query = {}, ttlMs = 300_000, maxAgeMs = 0) {
   const cacheKey = cacheKeyFor(path, query);
-  if (inflight.has(cacheKey)) return false;
-  if (apiCache.get(cacheKey) !== undefined) return false;
+  if (inflight.has(cacheKey) || apiCache.get(cacheKey) !== undefined || bgQueue.some((j) => j.key === cacheKey)) return false;
   const stale = getApiCache(cacheKey);
   if (stale && Date.now() - stale.savedAt <= maxAgeMs) {
     apiCache.set(cacheKey, stale.value, ttlMs);
     return false;
   }
-  fetchAndStore(cacheKey, buildUrl(path, query), ttlMs, true, 15_000).catch(() => {});
+  const job = { key: cacheKey, fn: async () => {
+    // 排到队首时可能已经被页面上的请求补上了
+    if (apiCache.get(cacheKey) === undefined) await fetchAndStore(cacheKey, buildUrl(path, query), ttlMs, true, 15_000);
+    return true;
+  } };
+  bgQueue.push(job);
+  runBgQueue();
   return true;
 }
 

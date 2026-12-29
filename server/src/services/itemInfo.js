@@ -53,17 +53,13 @@ export function warmItemRates() {
   if (!todo.length) { warmedAt = Date.now(); return; }
   warming = true;
   warmedAt = Date.now();
-  (async () => {
-    let sent = 0;
-    for (const info of todo.slice(0, MAX_RATE_ITEMS)) {
-      if (odWarm(ratePath(info.key), rateQuery(info.key), RATE_TTL, RATE_MAX_AGE)) {
-        sent += 1;
-        await new Promise((r) => setTimeout(r, 1100));
-      }
-    }
-    warming = false;
-    console.log(`[items] 胜率预热完成：本次请求 ${sent} 件`);
-  })().catch(() => { warming = false; });
+  // 每件都排进 opendota.js 的后台队列（一次一个、3 秒一个、被限流就停），这里只数一共排了多少件
+  let sent = 0;
+  for (const info of todo.slice(0, MAX_RATE_ITEMS)) {
+    if (odWarm(ratePath(info.key), rateQuery(info.key), RATE_TTL, RATE_MAX_AGE)) sent += 1;
+  }
+  warming = false;
+  console.log(`[items] 胜率预热：本次排队 ${sent} 件`);
 }
 
 const iconUrl = (info) => (info.icon ? `https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/items/${info.icon}` : '');
