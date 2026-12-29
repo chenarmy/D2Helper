@@ -44,27 +44,19 @@ struct ExploreView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 8) {
+                    // 英雄资料库 / 物品资料库（v1.5.0）
+                    NavigationLink(value: AppNavDest.heroBoard) {
+                        entryRow(icon: "chart.bar.fill", tone: "blue", title: "英雄资料库", sub: "全部英雄 · 按段位 / 位置看胜率 · 技能 / 天赋 / 改动")
+                    }
+                    .buttonStyle(.plain)
+                    NavigationLink(value: AppNavDest.items) {
+                        entryRow(icon: "plus.circle.fill", tone: "orange", title: "物品资料库", sub: "基础 / 升级 / 中立物品 · 属性 / 合成 / 胜率")
+                    }
+                    .buttonStyle(.plain)
+
                     // 赛事中心：进行中的职业比赛 / 近期赛果 / 近期赛事
                     NavigationLink(value: AppNavDest.esports) {
-                        HStack(spacing: 12) {
-                            RowIcon(icon: "dot.radiowaves.left.and.right", tone: "red", theme: theme)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("赛事中心")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundColor(theme.text1)
-                                Text(esportsSub)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(theme.text3)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 8)
-                            Chevron(theme: theme)
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 64)
-                        .background(theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .contentShape(Rectangle())
+                        entryRow(icon: "dot.radiowaves.left.and.right", tone: "red", title: "赛事中心", sub: esportsSub)
                     }
                     .buttonStyle(.plain)
 
@@ -81,11 +73,18 @@ struct ExploreView: View {
                     )
                     ProStripCard(scene: proScene, theme: theme)
 
-                    // 版本英雄胜率榜：一格一个英雄（头像铺满，名字和胜率压在下沿，前三金框）
-                    HStack {
+                    // 版本英雄胜率榜：一格一个英雄（头像铺满，名字和胜率压在下沿，前三金框）；「全部英雄」进英雄榜
+                    HStack(spacing: 8) {
                         Text("版本英雄胜率榜").font(.system(size: 14, weight: .bold)).foregroundColor(theme.text1)
-                        Spacer()
+                        Spacer(minLength: 0)
                         ArcoTagView(text: "超凡段位", tone: "blue", theme: theme)
+                        NavigationLink(value: AppNavDest.heroBoard) {
+                            Text("全部英雄 ›")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(theme.blue)
+                                .frame(minHeight: 32)
+                        }
+                        .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 4)
 
@@ -125,19 +124,23 @@ struct ExploreView: View {
                         VStack(spacing: 8) {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                                 ForEach(Array(shown.enumerated()), id: \.element.id) { idx, h in
-                                    HeroBoardTile(
-                                        rank: idx + 1,
-                                        name: h.name,
-                                        rateText: DotaMeta.fmtPct(h.winRate),
-                                        up: h.winRate >= 50,
-                                        role: h.role,
-                                        picksText: picksText(h.picks),
-                                        top: idx < 3,
-                                        imageUrl: h.heroIconUrl,
-                                        short: h.short,
-                                        colorHex: h.colorHex,
-                                        theme: theme
-                                    )
+                                    // 点一格进这个英雄的资料
+                                    NavigationLink(value: AppNavDest.hero(h.heroId)) {
+                                        HeroBoardTile(
+                                            rank: idx + 1,
+                                            name: h.name,
+                                            rateText: DotaMeta.fmtPct(h.winRate),
+                                            up: h.winRate >= 50,
+                                            role: h.role,
+                                            picksText: picksText(h.picks),
+                                            top: idx < 3,
+                                            imageUrl: h.heroIconUrl,
+                                            short: h.short,
+                                            colorHex: h.colorHex,
+                                            theme: theme
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
                             if heroes.count > ExploreView.metaDefaultShown {
@@ -198,6 +201,13 @@ struct ExploreView: View {
                 case .pros: ProsView(client: client)
                 case .esports: EsportsView(client: client)
                 case .league(let id): LeagueView(client: client, leagueId: id)
+                case .heroBoard: HeroBoardView(client: client)
+                case .hero(let id): HeroDetailView(heroId: id, client: client)
+                case .items: ItemsView(client: client)
+                case .item(let id): ItemDetailView(itemId: id, client: client)
+                case .weekly(let id): WeeklyReportView(accountId: id, client: client)
+                case .event(let id): EventReportView(accountId: id, client: client)
+                case .steam: SteamInventoryView(client: client)
                 }
             }
             .navigationDestination(isPresented: $showAiSettings) {
@@ -220,6 +230,29 @@ struct ExploreView: View {
                 await loadEsportsBadge()
             }
         }
+    }
+
+    /// 发现页顶部的一行入口（英雄资料库 / 物品资料库 / 赛事中心共用）：图标、标题、一句说明、箭头
+    private func entryRow(icon: String, tone: String, title: String, sub: String) -> some View {
+        HStack(spacing: 12) {
+            RowIcon(icon: icon, tone: tone, theme: theme)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(theme.text1)
+                Text(sub)
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.text3)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Chevron(theme: theme)
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 64)
+        .background(theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .contentShape(Rectangle())
     }
 
     /// 赛事中心入口上的进行中场次：只是个角标，取不到就保持原样，不打扰这一页
@@ -408,6 +441,23 @@ struct MineView: View {
                         .padding(.horizontal, 16)
                     }
 
+                    // Steam 物品库存（v1.5.2）：用玩家自己的 Steam Web API Key 读库存；副标题是 Key 的状态
+                    SectionHeader(title: "Steam", theme: theme)
+                    ArcoCard(theme: theme, padding: 0, spacing: 0) {
+                        NavigationLink(value: AppNavDest.steam) {
+                            MenuRow(
+                                icon: "bag.fill",
+                                tone: "green",
+                                title: "Steam 物品库存",
+                                sub: store.data.settings.steamApiKey.isEmpty ? "还没有填写 Steam Web API Key" : "已配置 Key \(store.steamKeyMasked)",
+                                theme: theme
+                            )
+                            .padding(.horizontal, 16)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     // AI 教练
                     SectionHeader(title: "AI 教练", theme: theme)
                     ArcoCard(theme: theme, padding: 0, spacing: 0) {
@@ -474,6 +524,13 @@ struct MineView: View {
                 case .pros: ProsView(client: client)
                 case .esports: EsportsView(client: client)
                 case .league(let id): LeagueView(client: client, leagueId: id)
+                case .heroBoard: HeroBoardView(client: client)
+                case .hero(let id): HeroDetailView(heroId: id, client: client)
+                case .items: ItemsView(client: client)
+                case .item(let id): ItemDetailView(itemId: id, client: client)
+                case .weekly(let id): WeeklyReportView(accountId: id, client: client)
+                case .event(let id): EventReportView(accountId: id, client: client)
+                case .steam: SteamInventoryView(client: client)
                 }
             }
             .sheet(isPresented: $showBind) {
@@ -525,8 +582,15 @@ struct MineView: View {
                     Text(name).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
                     ArcoTagView(text: acc.alias, tone: acc.isPrimary ? "blue" : "gray", theme: theme)
                 }
-                Text("ID \(acc.accountId) · \(card?.rankShort ?? "")")
-                    .font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
+                // 段位徽章 + 名字（未定级只有文字）
+                RankMedalRow(
+                    rankTier: card?.rankTier,
+                    leaderboardRank: card?.leaderboardRank,
+                    text: card == nil ? "ID \(acc.accountId)" : "ID \(acc.accountId) · \(card?.rankShort ?? "")",
+                    size: 16,
+                    color: theme.text3,
+                    theme: theme
+                )
             }
             Spacer(minLength: 8)
             if manage {
@@ -644,7 +708,12 @@ struct RelationListView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack(spacing: 6) {
                                             Text(r.personaName).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1)
-                                            ArcoTagView(text: type == "BLACKLIST" ? "避坑" : r.rankShort, tone: type == "BLACKLIST" ? "red" : r.rankTag, theme: theme)
+                                            if type == "BLACKLIST" {
+                                                ArcoTagView(text: "避坑", tone: "red", theme: theme)
+                                            } else {
+                                                // 段位徽章 + 段位名
+                                                RankMedalRow(rankTier: r.rankTier, leaderboardRank: r.leaderboardRank, text: r.rankShort, size: 16, theme: theme)
+                                            }
                                         }
                                         Text(r.item.remark.isEmpty ? "ID \(r.item.accountId)" : r.item.remark)
                                             .font(.system(size: 12)).foregroundColor(theme.text3)
@@ -1034,7 +1103,10 @@ struct SocialCenterView: View {
                                         HStack(spacing: 10) {
                                             AvatarBadgeView(text: pr.personaName, size: 36, circle: true, theme: theme)
                                             VStack(alignment: .leading, spacing: 2) {
-                                                Text(pr.personaName).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
+                                                HStack(spacing: 6) {
+                                                    Text(pr.personaName).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
+                                                    peerMedal(pr)
+                                                }
                                                 let ag = pr.againstGames > 0 ? " · 对手 \(pr.againstGames)局(\(DotaMeta.fmtPct(pr.againstWinRate)))" : ""
                                                 Text("同队 \(pr.withGames)局 (\(DotaMeta.fmtPct(pr.winRate)))\(ag)").font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
                                             }
@@ -1091,7 +1163,7 @@ struct SocialCenterView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(r.personaName).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
-                                ArcoTagView(text: r.rankShort, tone: r.rankTag, theme: theme)
+                                RankMedalRow(rankTier: r.rankTier, leaderboardRank: r.leaderboardRank, text: r.rankShort, size: 16, theme: theme)
                                 if type == "FOLLOW" { ArcoTagView(text: "关注", tone: "purple", theme: theme) }
                             }
                             Text(r.item.remark.isEmpty ? "ID \(r.item.accountId)" : r.item.remark).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
@@ -1108,6 +1180,14 @@ struct SocialCenterView: View {
                 }.font(.system(size: 13)).foregroundColor(theme.textRed).buttonStyle(.plain)
             }
             RowDivider(theme: theme)
+        }
+    }
+
+    /// 队友的段位徽章（OpenDota peers 自带段位；未定级不显示）
+    @ViewBuilder
+    private func peerMedal(_ pr: PeerStatItem) -> some View {
+        if (pr.rankTier ?? 0) >= 10 {
+            RankMedalRow(rankTier: pr.rankTier, leaderboardRank: pr.leaderboardRank, text: DotaMeta.decodeRankTier(pr.rankTier, leaderboardRank: pr.leaderboardRank).rankShort, size: 16, theme: theme)
         }
     }
 

@@ -30,8 +30,6 @@ struct MatchDetailView: View {
     private var hasAiKey: Bool { !aiProfile.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     // 我的主号的历史队友：战报里用来标出"与我同队 N 场"。接口结果客户端有缓存，通常不会再发请求
     @State private var primaryPeers: [PeerStatItem] = []
-    // 点了一下装备图标：在页面底部短暂显示装备名称（图标上不写文字，想知道是什么点一下即可）
-    @State private var itemHint: String? = nil
     // 点了一下评分：弹出"评分怎么算的"的说明（这一下不进入玩家主页）
     @State private var showRatingHelp = false
 
@@ -126,19 +124,6 @@ struct MatchDetailView: View {
             .padding(12)
         }
         .background(theme.canvas)
-        .overlay(alignment: .bottom) {
-            if let hint = itemHint {
-                Text(hint)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(Color.black.opacity(0.78))
-                    .clipShape(Capsule())
-                    .padding(.bottom, 24)
-                    .allowsHitTesting(false)
-            }
-        }
         .navigationTitle("对局战报")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await refreshAll() }
@@ -364,12 +349,6 @@ struct MatchDetailView: View {
         "\(DotaMeta.fmt1(Double(v) / 1000.0))k"
     }
 
-    /// 点了一下装备图标：显示名称 1.5 秒
-    private func showItemHint(_ name: String) {
-        itemHint = name
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if itemHint == name { itemHint = nil } }
-    }
-
     /// 某项数据占本场最大值的比例（0~1）
     private func ratio(_ v: Int, _ maxV: Int) -> CGFloat {
         CGFloat(max(0, v)) / CGFloat(maxV)
@@ -455,20 +434,14 @@ struct MatchDetailView: View {
         let tags = relationTags(p)
         let bench = benchmarkParts(p.benchmarks)
         return VStack(alignment: .leading, spacing: 6) {
-            // 点名字那一行进入玩家主页（KDA 下面的评分除外：点它只弹评分说明）
-            if p.isPublic, let accId = p.accountId {
-                NavigationLink(value: AppNavDest.player(accId)) {
-                    playerHeader(p, tags: tags, win: win)
-                }
-                .buttonStyle(.plain)
-            } else {
-                playerHeader(p, tags: tags, win: win)
-            }
+            // 名字 → 玩家主页；英雄图 / 英雄名 → 英雄资料；评分那一行只弹评分说明（playerHeader 里各自是一个跳转）
+            playerHeader(p, tags: tags, win: win)
 
             if viewTab == "overview" {
+                // 点装备图标打开物品资料（图标上不写文字，想知道是什么点一下即可）
                 ItemBuildRowView(
                     items: p.items, theme: theme, backpack: p.backpack, neutral: p.neutralItem,
-                    onTap: { showItemHint($0.name) }
+                    link: { AppNavDest.item($0.id) }
                 )
                 HStack(spacing: 6) {
                     StatBarView(label: "输出", value: fmtK(p.heroDamage), fraction: ratio(p.heroDamage, scale.damage), color: teamColor, theme: theme)
@@ -490,7 +463,8 @@ struct MatchDetailView: View {
         .padding(.vertical, 8)
     }
 
-    /// 玩家一行：英雄图、名字和标记、右边的 KDA 与这一局的评分
+    /// 玩家一行：英雄图（进英雄资料）、名字（进玩家主页）和标记；第二行是英雄名（进英雄资料）· 段位徽章 · 等级 · 开黑 / 关系标签，
+    /// 放不下时折到下一行；右边是 KDA 与这一局的评分
     private func playerHeader(_ p: MatchPlayerDetail, tags: [(String, String)], win: Bool) -> some View {
         // 这一局的评分（满分 9.9）：在界面里现算，不存进数据模型
         let rated = DotaMeta.ratePerformance(
@@ -503,30 +477,57 @@ struct MatchDetailView: View {
             scoreText = DotaMeta.fmt1(r.rating)
             scoreColor = ratingColor(r.tier)
         }
-        // 名字下面那一行：英雄 · 段位 · 等级（没有段位就不写段位）
-        let subLine = p.rankShort.isEmpty ? "\(p.heroName) · Lv.\(p.level)" : "\(p.heroName) · \(p.rankShort) · Lv.\(p.level)"
+        let hasRank = !p.rankShort.isEmpty
         return HStack(spacing: 8) {
-            HeroTileView(short: p.heroShort, colorHex: p.heroColorHex, iconUrl: p.heroIconUrl)
+            // 英雄图 → 英雄资料
+            NavigationLink(value: AppNavDest.hero(p.heroId)) {
+                HeroTileView(short: p.heroShort, colorHex: p.heroColorHex, iconUrl: p.heroIconUrl)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(p.name)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(p.isPublic ? theme.text1 : theme.text3)
-                        .lineLimit(1)
+                    // 玩家名 → 玩家主页（匿名玩家没有主页）
+                    if p.isPublic, let accId = p.accountId {
+                        NavigationLink(value: AppNavDest.player(accId)) {
+                            Text(p.name)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(theme.text1)
+                                .lineLimit(1)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Text(p.name)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(theme.text3)
+                            .lineLimit(1)
+                    }
                     if !p.isPublic { ArcoTagView(text: "匿名", tone: "gray", theme: theme) }
                     ForEach(p.badges, id: \.self) { b in
                         ArcoTagView(text: b, tone: badgeTone(b), theme: theme)
                     }
                 }
-                // 英雄、段位、等级、开黑分组、与我的关系：看战报时一眼认出熟人
-                // （等级原来在右边 KDA 的下面，那一行现在是评分，所以挪到这里）
-                HStack(spacing: 4) {
-                    Text(subLine)
+                // 英雄、段位、等级、开黑分组、与我的关系：看战报时一眼认出熟人。
+                // 自动换行：窄屏上带着开黑 / 关系标签放不下时折到第二行，不截成"L…"
+                FlowLayout(spacing: 4, lineSpacing: 3) {
+                    // 英雄名 → 英雄资料（点状下划线标出可点）
+                    NavigationLink(value: AppNavDest.hero(p.heroId)) {
+                        Text(p.heroName)
+                            .font(.system(size: 12))
+                            .foregroundColor(theme.text3)
+                            .underline(style: Text.LineStyle(pattern: .dot, color: theme.text4))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if hasRank {
+                        Text("·").font(.system(size: 12)).foregroundColor(theme.text3)
+                        // 小徽章 + 段位名
+                        RankMedalRow(rankTier: p.rankTier, leaderboardRank: nil, text: p.rankShort, size: 14, color: theme.text3, theme: theme)
+                    }
+                    Text("· Lv.\(p.level)")
                         .font(.system(size: 12))
                         .foregroundColor(theme.text3)
-                        // 比原来长了"· Lv.等级"：窄屏上带着开黑 / 关系标签放不下时折到第二行，不截成"L…"
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
                     if p.partySize > 1 { ArcoTagView(text: "开黑 \(p.partySize)", tone: "orange", theme: theme) }
                     ForEach(Array(tags.enumerated()), id: \.offset) { _, tag in
                         ArcoTagView(text: tag.0, tone: tag.1, theme: theme)

@@ -61,6 +61,8 @@ struct AppSettings: Codable, Equatable {
     var darkMode: Bool = false
     var openDotaBaseUrl: String = "https://api.opendota.com/api"
     var openDotaApiKey: String = ""
+    /// Steam Web API Key（32 位十六进制），只存本机：Steam 物品库存要用它读，而且只能读 Key 所属账号的库存
+    var steamApiKey: String = ""
     var activeAiProvider: String = "deepseek"
     var deepseek: LlmProfile = LlmProfile(
         id: "deepseek",
@@ -89,6 +91,7 @@ struct AppSettings: Codable, Equatable {
         self.darkMode = (try? c.decode(Bool.self, forKey: .darkMode)) ?? def.darkMode
         self.openDotaBaseUrl = (try? c.decode(String.self, forKey: .openDotaBaseUrl)) ?? def.openDotaBaseUrl
         self.openDotaApiKey = (try? c.decode(String.self, forKey: .openDotaApiKey)) ?? def.openDotaApiKey
+        self.steamApiKey = (try? c.decode(String.self, forKey: .steamApiKey)) ?? def.steamApiKey
         self.activeAiProvider = (try? c.decode(String.self, forKey: .activeAiProvider)) ?? def.activeAiProvider
         self.deepseek = (try? c.decode(LlmProfile.self, forKey: .deepseek)) ?? def.deepseek
         self.zhipu = (try? c.decode(LlmProfile.self, forKey: .zhipu)) ?? def.zhipu
@@ -149,6 +152,9 @@ struct BoundAccountCard: Identifiable {
     // 头像和最近 10 场天梯对局：首页的本周战绩卡直接摆出来，不用点进档案
     var avatarUrl: String = ""
     var recentMatches: [MatchSummary] = []
+    // 段位阶数（rankTier = 阶数 × 10 + 星数）和冠绝名次：卡片上显示段位徽章
+    var rankTier: Int? = nil
+    var leaderboardRank: Int? = nil
 }
 
 struct EnrichedRelation: Identifiable {
@@ -157,6 +163,9 @@ struct EnrichedRelation: Identifiable {
     let personaName: String
     let rankShort: String
     let rankTag: String
+    // 段位阶数和冠绝名次：列表里显示段位徽章
+    var rankTier: Int? = nil
+    var leaderboardRank: Int? = nil
 }
 
 struct SearchCandidate: Identifiable {
@@ -394,6 +403,9 @@ struct PeerStatItem: Identifiable {
     let againstGames: Int
     let againstWins: Int
     let againstWinRate: Double
+    // 段位阶数和冠绝名次（OpenDota peers 自带）：列表里显示段位徽章
+    var rankTier: Int? = nil
+    var leaderboardRank: Int? = nil
 }
 
 struct MatchPlayerDetail: Identifiable {
@@ -434,6 +446,8 @@ struct MatchPlayerDetail: Identifiable {
     var backpack: [MatchItem] = []
     /// 同英雄玩家里的数据百分位（0~100），键如 gold_per_min / hero_damage_per_min
     var benchmarks: [String: Int] = [:]
+    /// 英雄编号：战报里点英雄名 / 英雄图进英雄资料
+    var heroId: Int = 0
 }
 
 /// 一件装备：name 用于显示，iconUrl 为空或加载失败时界面回退成文字

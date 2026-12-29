@@ -36,8 +36,9 @@ enum RankTrendBuilder {
     private static let daySec: Int64 = 86_400
     private static let minPoints = 2
 
-    /// ratings 的 time 是 ISO-8601 字符串（2025-12-07T06:17:44.920Z）；个别情况下是秒数
-    private static func parseTime(_ raw: Any?) -> Int64? {
+    /// ratings 的 time 是 ISO-8601 字符串（2025-12-07T06:17:44.920Z）；个别情况下是秒数。
+    /// 每周战报取某个时间点的段位（Reports.rankAt）也用它
+    static func parseTime(_ raw: Any?) -> Int64? {
         guard let s = raw as? String else {
             if let n = raw as? NSNumber { return n.int64Value }
             return nil

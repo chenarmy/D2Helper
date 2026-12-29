@@ -49,6 +49,10 @@ struct PlayerView: View {
     @State private var trend: RankTrend? = nil
     @State private var trendLoading = false
 
+    // 每周战报 / 迷乱奇境（v1.5.1）：概览出来之后在后台取，有数据才显示卡片；取不到（nil）不显示，不影响页面其它部分
+    @State private var weekly: WeeklyReport? = nil
+    @State private var eventReport: EventReport? = nil
+
     // AI 分析结果按"玩家 + 模式"保存在本机：再次打开时直接显示上次的结果，想重来点"重新分析"
     @State private var aiResult: String? = nil
     @State private var aiLoading = false
@@ -95,6 +99,13 @@ struct PlayerView: View {
                     } else {
                         headerCard(ov)
                         recent20Card(ov)
+                        // 每周战报（最近一周）+ 迷乱奇境（有活动局才显示）：和网页一样放在近 20 场下面、AI 教练上面
+                        if let w = weekly, !w.weeks.isEmpty {
+                            WeeklyCardView(report: w, theme: theme)
+                        }
+                        if let ev = eventReport, ev.games > 0 {
+                            EventCardView(report: ev, theme: theme)
+                        }
                         // AI 教练：没配置密钥时不显示空卡（入口在"我的"里）
                         if hasAiKey {
                             AiAnalysisCardView(
@@ -143,6 +154,8 @@ struct PlayerView: View {
             if subTab == "radar" { await loadRadar() }
             if subTab == "heroes" { await loadHeroes() }
             if subTab == "trend" { await loadTrend() }
+            // 战报不随模式变（看的是全部模式）：第一次打开、或上次没拿到才取
+            if overview?.isPublic == true && weekly == nil && eventReport == nil { await loadReports() }
         }
         .navigationDestination(isPresented: $showAiSettings) {
             AiSettingsView(aiClient: aiClient)
@@ -299,10 +312,8 @@ struct PlayerView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ov.personaName).font(.system(size: 18, weight: .heavy)).foregroundColor(theme.text1).lineLimit(1)
                         HStack(spacing: 6) {
-                            Text(ov.rankName.isEmpty ? ov.rankShort : ov.rankName)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(theme.goldText)
-                                .lineLimit(1)
+                            // 段位徽章 + 段位名（未定级只有文字）
+                            RankMedalRow(rankTier: ov.rankTier, leaderboardRank: ov.leaderboardRank, text: ov.rankName.isEmpty ? ov.rankShort : ov.rankName, size: 20, theme: theme)
                             Button(action: {
                                 UIPasteboard.general.string = ov.accountId
                                 copiedHint = true
@@ -692,49 +703,61 @@ struct PlayerView: View {
             } else {
                 let maxG = max(1, heroes.map(\.games).max() ?? 1)
                 ForEach(heroes) { h in
-                    Button {
-                        // 点英雄看这个英雄的对局历史：切到"最近对局"并按该英雄筛选，滚到页签位置
-                        resultFilter = "all"
-                        subTab = "matches"
-                        applyFilters(MatchFilters(hero: h.heroId))
-                        tabsScrollToken += 1
-                    } label: {
-                        // 英雄图 48×28、间距 8、胜率一栏 46：四个字的英雄名配三位数的场次，360pt 宽也放得下
-                        HStack(spacing: 8) {
-                            HeroTileView(short: h.short, colorHex: h.colorHex, iconUrl: h.heroIconUrl, width: 48, height: 28, cornerRadius: 8)
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(h.name).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
-                                    Spacer(minLength: 4)
-                                    // 场次靠中间一栏的右边对齐，数字等宽；真放不下时先省略英雄名，数字不动
-                                    Text("\(h.wins) 胜 / \(h.games) 场")
-                                        .font(.system(size: 12).monospacedDigit())
-                                        .foregroundColor(theme.text3)
-                                        .lineLimit(1)
-                                        .layoutPriority(1)
-                                }
-                                GeometryReader { geo in
-                                    ZStack(alignment: .leading) {
-                                        Capsule().fill(theme.fill2)
-                                        Capsule()
-                                            .fill(h.winRate >= 52 ? theme.green : theme.blue)
-                                            .frame(width: max(4, geo.size.width * CGFloat(h.games) / CGFloat(maxG)))
+                    // 英雄图 48×28、间距 8、胜率一栏 46：四个字的英雄名配三位数的场次，360pt 宽也放得下
+                    HStack(spacing: 8) {
+                        // 点英雄图 / 名字进英雄资料（技能 / 天赋 / 出装）
+                        NavigationLink(value: AppNavDest.hero(h.heroId)) {
+                            HStack(spacing: 8) {
+                                HeroTileView(short: h.short, colorHex: h.colorHex, iconUrl: h.heroIconUrl, width: 48, height: 28, cornerRadius: 8)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text(h.name).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
+                                        Spacer(minLength: 4)
+                                        // 场次靠中间一栏的右边对齐，数字等宽；真放不下时先省略英雄名，数字不动
+                                        Text("\(h.wins) 胜 / \(h.games) 场")
+                                            .font(.system(size: 12).monospacedDigit())
+                                            .foregroundColor(theme.text3)
+                                            .lineLimit(1)
+                                            .layoutPriority(1)
                                     }
+                                    GeometryReader { geo in
+                                        ZStack(alignment: .leading) {
+                                            Capsule().fill(theme.fill2)
+                                            Capsule()
+                                                .fill(h.winRate >= 52 ? theme.green : theme.blue)
+                                                .frame(width: max(4, geo.size.width * CGFloat(h.games) / CGFloat(maxG)))
+                                        }
+                                    }
+                                    .frame(height: 5)
                                 }
-                                .frame(height: 5)
+                                Text(DotaMeta.fmtPct(h.winRate))
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(h.winRate >= 50 ? theme.textGreen : theme.textRed)
+                                    .frame(width: 46, alignment: .trailing)
                             }
-                            Text(DotaMeta.fmtPct(h.winRate))
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(h.winRate >= 50 ? theme.textGreen : theme.textRed)
-                                .frame(width: 46, alignment: .trailing)
-                            Chevron(theme: theme, size: 14)
+                            .padding(.vertical, 6)
+                            // 英雄图缩小后行高仍是 44，点按区域不跟着缩水
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.vertical, 6)
-                        // 英雄图缩小后行高仍是 44，点按区域不跟着缩水
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        // 想看用这个英雄打的对局：切到"最近对局"并按该英雄筛选，滚到页签位置
+                        Button {
+                            resultFilter = "all"
+                            subTab = "matches"
+                            applyFilters(MatchFilters(hero: h.heroId))
+                            tabsScrollToken += 1
+                        } label: {
+                            Text("看对局")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(theme.blue)
+                                .padding(.horizontal, 8)
+                                .frame(minHeight: 28)
+                                .background(theme.blueBg)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
@@ -752,7 +775,13 @@ struct PlayerView: View {
                         HStack(spacing: 10) {
                             AvatarBadgeView(text: pr.personaName, size: 34, circle: true, theme: theme)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(pr.personaName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
+                                HStack(spacing: 6) {
+                                    Text(pr.personaName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
+                                    // 段位徽章（OpenDota peers 自带段位；未定级不显示）
+                                    if (pr.rankTier ?? 0) >= 10 {
+                                        RankMedalRow(rankTier: pr.rankTier, leaderboardRank: pr.leaderboardRank, text: DotaMeta.decodeRankTier(pr.rankTier, leaderboardRank: pr.leaderboardRank).rankShort, size: 14, theme: theme)
+                                    }
+                                }
                                 let ag = pr.againstGames > 0 ? " · 对手 \(pr.againstGames)局(\(DotaMeta.fmtPct(pr.againstWinRate)))" : ""
                                 Text("同队 \(pr.withGames)局 (\(DotaMeta.fmtPct(pr.winRate)))\(ag)").font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
                             }
@@ -940,6 +969,19 @@ struct PlayerView: View {
         subLoading = false
     }
 
+    /// 每周战报 + 迷乱奇境两份数据一起取（各自独立，一份拿不到不影响另一份；拿不到的那张卡不显示）。
+    /// 两个接口都有磁盘缓存，重复调用不重复请求
+    private func loadReports(force: Bool = false) async {
+        let s = store.data.settings
+        async let weeklyTask = client.loadWeeklyReport(accountId: accountId, base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, force: force)
+        async let eventTask = client.loadEventReport(accountId: accountId, base: s.openDotaBaseUrl, apiKey: s.openDotaApiKey, force: force)
+        let w = await weeklyTask
+        let e = await eventTask
+        // 只覆盖拿到了的那份：另一份失败时保留上次的结果（卡片不闪没）
+        if let report = w { weekly = report }
+        if let report = e { eventReport = report }
+    }
+
     /// 下拉刷新 / 提示条上的重试：向 OpenDota 提交刷新，然后把当前页面的数据全部重新拉一遍
     private func refreshAll() async {
         if refreshing { return }
@@ -954,6 +996,7 @@ struct PlayerView: View {
         if subTab == "radar" { await loadRadar() }
         if subTab == "heroes" { await loadHeroes() }
         if subTab == "peers" { await loadPeers() }
+        if overview?.isPublic == true { await loadReports(force: true) }
         // 转圈至少停留 800ms，避免一闪而过
         let elapsed = Date().timeIntervalSince(started)
         if elapsed < 0.8 {

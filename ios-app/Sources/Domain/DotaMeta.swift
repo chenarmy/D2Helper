@@ -204,6 +204,53 @@ enum DotaMeta {
         return "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/\(slug).png"
     }
 
+    // MARK: - 英雄资料（v1.5.0）
+
+    /// 内置表里有没有这个英雄。没有的（新版本刚加入的）中文名要走 Valve 的英雄列表，OpenDota 的键也拼不出来
+    static func hasHero(_ heroId: Int) -> Bool {
+        heroMap[heroId] != nil
+    }
+
+    /// OpenDota 的英雄内部名（npc_dota_hero_xxx）：/constants/hero_abilities 以它为键。内置表没有的英雄返回 nil
+    static func heroKey(_ heroId: Int) -> String? {
+        guard let slug = heroSlugMap[heroId] else { return nil }
+        return "npc_dota_hero_\(slug)"
+    }
+
+    /// 英雄竖版原图（dota2.com.cn 的悬停图）：横版图标加载失败时兜底（和服务端 getHeroIconUrls 的 fallbackIconUrl 一致）
+    static func heroFallbackIconUrl(_ heroId: Int) -> String {
+        guard let slug = heroSlugMap[heroId] else { return "" }
+        return "https://www.dota2.com.cn/images/heroes/\(slug)_hphover.png"
+    }
+
+    /// npc_dota_hero_axe（Steam 物品标签里的英雄内部名）→ 英雄编号；内置表没有的返回 nil
+    static func heroId(forKey heroKey: String) -> Int? {
+        let prefix = "npc_dota_hero_"
+        guard heroKey.hasPrefix(prefix) else { return nil }
+        return heroIdBySlug[String(heroKey.dropFirst(prefix.count))]
+    }
+
+    private static let heroIdBySlug: [String: Int] = {
+        var map: [String: Int] = [:]
+        for (id, slug) in heroSlugMap { map[slug] = id }
+        return map
+    }()
+
+    // MARK: - 段位徽章（v1.5.0，内置图片 RankMedal1…8 / RankStar）
+
+    /// 段位徽章的阶数和星数。rankTier = 阶数 × 10 + 星数（74 = 超凡 IV → (7, 4)）；
+    /// 冠绝（80 以上）没有星，阶数夹到 8，名次另用 leaderboardRank 显示；rankTier < 10 是未定级，不显示徽章 → nil。
+    /// 和网页 / 小程序 / Android 的 medalHtml 同一套规则。
+    ///
+    /// 向量：nil → nil；0 → nil；9 → nil；10 → (1, 0)；15 → (1, 5)；64 → (6, 4)；74 → (7, 4)；
+    ///       80 → (8, 0)；85 → (8, 0)；95 → (8, 0)
+    static func rankMedal(rankTier: Int?) -> (tier: Int, star: Int)? {
+        guard let t = rankTier, t >= 10 else { return nil }
+        let tier = min(8, t / 10)
+        let star = tier == 8 ? 0 : t % 10
+        return (tier, star)
+    }
+
     static func compareSemVer(_ remote: String, _ local: String) -> Int {
         let r = remote.replacingOccurrences(of: "v", with: "").split(separator: ".").map { Int($0) ?? 0 }
         let l = local.replacingOccurrences(of: "v", with: "").split(separator: ".").map { Int($0) ?? 0 }

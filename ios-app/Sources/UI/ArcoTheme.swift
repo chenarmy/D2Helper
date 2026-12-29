@@ -167,13 +167,15 @@ struct HeroTileView: View {
 
 /// 出装：一排装备图标，依次是身上的 6 格、背包、中立物品（用一条细竖线和身上的装备隔开，不加文字和边框）。
 /// 没有图标地址、或图标加载失败时，格子回退为装备名称的前两个字。
-/// 点一下图标会通过 onTap 报出装备名称（浅色图标在小尺寸下不容易认出来）。
+/// 点一下图标会通过 onTap 报出装备名称；传了 link 时改为跳转（战报里点装备打开物品资料），不再报名称。
 struct ItemBuildRowView: View {
     let items: [MatchItem]
     let theme: ArcoTheme
     var backpack: [MatchItem] = []
     var neutral: MatchItem? = nil
     var onTap: ((MatchItem) -> Void)? = nil
+    /// 非 nil 时每个图标是一个跳转（返回值就是要去的页面），不再调用 onTap
+    var link: ((MatchItem) -> AppNavDest?)? = nil
 
     // 10 件（6 + 3 背包 + 1 中立）全有时 30pt 的格子会超出小屏宽度，格子多时整体缩小
     private var iconSize: CGFloat {
@@ -184,15 +186,15 @@ struct ItemBuildRowView: View {
         HStack(spacing: 3) {
             // 用下标而不是 id：同一件装备可能重复出现
             ForEach(items.indices, id: \.self) { index in
-                ItemIconView(item: items[index], theme: theme, size: iconSize, onTap: onTap)
+                ItemIconView(item: items[index], theme: theme, size: iconSize, onTap: onTap, link: link?(items[index]))
             }
             if !backpack.isEmpty || neutral != nil {
                 Rectangle().fill(theme.border).frame(width: 1, height: iconSize - 6).padding(.horizontal, 2)
                 ForEach(backpack.indices, id: \.self) { index in
-                    ItemIconView(item: backpack[index], theme: theme, size: iconSize, onTap: onTap)
+                    ItemIconView(item: backpack[index], theme: theme, size: iconSize, onTap: onTap, link: link?(backpack[index]))
                 }
                 if let neutral = neutral {
-                    ItemIconView(item: neutral, theme: theme, size: iconSize, onTap: onTap)
+                    ItemIconView(item: neutral, theme: theme, size: iconSize, onTap: onTap, link: link?(neutral))
                 }
             }
             Spacer(minLength: 0)
@@ -205,8 +207,21 @@ struct ItemIconView: View {
     let theme: ArcoTheme
     var size: CGFloat = 30
     var onTap: ((MatchItem) -> Void)? = nil
+    /// 非 nil 时图标是一个跳转（NavigationLink），点按不再调用 onTap
+    var link: AppNavDest? = nil
 
     var body: some View {
+        if let link = link {
+            NavigationLink(value: link) {
+                icon
+            }
+            .buttonStyle(.plain)
+        } else {
+            icon.onTapGesture { onTap?(item) }
+        }
+    }
+
+    private var icon: some View {
         ZStack {
             theme.fill2
             Text(String(item.name.prefix(2)))
@@ -224,7 +239,6 @@ struct ItemIconView: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: 5))
         .contentShape(RoundedRectangle(cornerRadius: 5))
-        .onTapGesture { onTap?(item) }
     }
 }
 

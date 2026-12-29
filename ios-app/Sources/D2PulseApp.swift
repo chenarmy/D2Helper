@@ -9,6 +9,13 @@ enum AppNavDest: Hashable {
     case pros
     case esports // 赛事中心
     case league(String) // 一个赛事（参数 = OpenDota 的 leagueid）
+    case heroBoard // 英雄榜（v1.5.0）
+    case hero(Int) // 英雄资料（参数 = 英雄编号）
+    case items // 物品资料库
+    case item(Int) // 物品资料（参数 = 物品编号）
+    case weekly(String) // 每周战报（参数 = 账号 ID）
+    case event(String) // 迷乱奇境活动统计（参数 = 账号 ID）
+    case steam // Steam 物品库存
 }
 
 @main

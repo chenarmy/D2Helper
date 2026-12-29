@@ -246,7 +246,7 @@ struct HomeView: View {
                                     .font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 8)
                             } else {
                                 ForEach(friends.prefix(5)) { fr in
-                                    socialQuickRow(id: fr.item.accountId, name: fr.personaName, badge: fr.rankShort, badgeTone: fr.rankTag, sub: fr.item.remark.isEmpty ? "ID \(fr.item.accountId)" : fr.item.remark)
+                                    socialQuickRow(id: fr.item.accountId, name: fr.personaName, rankTier: fr.rankTier, leaderboardRank: fr.leaderboardRank, rankText: fr.rankShort, sub: fr.item.remark.isEmpty ? "ID \(fr.item.accountId)" : fr.item.remark)
                                 }
                             }
                         } else if socialTab == "FOLLOW" {
@@ -255,7 +255,7 @@ struct HomeView: View {
                                     .font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 8)
                             } else {
                                 ForEach(follows.prefix(5)) { fl in
-                                    socialQuickRow(id: fl.item.accountId, name: fl.personaName, badge: fl.rankShort, badgeTone: fl.rankTag, sub: fl.item.remark.isEmpty ? "ID \(fl.item.accountId)" : fl.item.remark)
+                                    socialQuickRow(id: fl.item.accountId, name: fl.personaName, rankTier: fl.rankTier, leaderboardRank: fl.leaderboardRank, rankText: fl.rankShort, sub: fl.item.remark.isEmpty ? "ID \(fl.item.accountId)" : fl.item.remark)
                                 }
                             }
                         } else {
@@ -268,7 +268,13 @@ struct HomeView: View {
                                         HStack(spacing: 10) {
                                             AvatarBadgeView(text: pr.personaName, size: 34, circle: true, theme: theme)
                                             VStack(alignment: .leading, spacing: 2) {
-                                                Text(pr.personaName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
+                                                HStack(spacing: 6) {
+                                                    Text(pr.personaName).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
+                                                    // 段位徽章（OpenDota peers 自带段位；未定级不显示）
+                                                    if (pr.rankTier ?? 0) >= 10 {
+                                                        RankMedalRow(rankTier: pr.rankTier, leaderboardRank: pr.leaderboardRank, text: DotaMeta.decodeRankTier(pr.rankTier, leaderboardRank: pr.leaderboardRank).rankShort, size: 14, theme: theme)
+                                                    }
+                                                }
                                                 Text("同队 \(pr.withGames)局 (\(DotaMeta.fmtPct(pr.winRate)))").font(.system(size: 12)).foregroundColor(theme.text3)
                                             }
                                             Spacer()
@@ -338,6 +344,13 @@ struct HomeView: View {
                 case .pros: ProsView(client: client)
                 case .esports: EsportsView(client: client)
                 case .league(let id): LeagueView(client: client, leagueId: id)
+                case .heroBoard: HeroBoardView(client: client)
+                case .hero(let id): HeroDetailView(heroId: id, client: client)
+                case .items: ItemsView(client: client)
+                case .item(let id): ItemDetailView(itemId: id, client: client)
+                case .weekly(let id): WeeklyReportView(accountId: id, client: client)
+                case .event(let id): EventReportView(accountId: id, client: client)
+                case .steam: SteamInventoryView(client: client)
                 }
             }
             .navigationDestination(isPresented: $showAiSettings) {
@@ -392,14 +405,15 @@ struct HomeView: View {
         }
     }
 
-    private func socialQuickRow(id: String, name: String, badge: String, badgeTone: String, sub: String) -> some View {
+    /// 好友 / 关注的一行：名字后面是段位徽章 + 段位名（未定级只有文字），再下面是备注或 ID
+    private func socialQuickRow(id: String, name: String, rankTier: Int?, leaderboardRank: Int?, rankText: String, sub: String) -> some View {
         NavigationLink(value: AppNavDest.player(id)) {
             HStack(spacing: 10) {
                 AvatarBadgeView(text: name, size: 34, circle: true, theme: theme)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(name).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text1)
-                        ArcoTagView(text: badge, tone: badgeTone, theme: theme)
+                        RankMedalRow(rankTier: rankTier, leaderboardRank: leaderboardRank, text: rankText, size: 16, theme: theme)
                     }
                     Text(sub).font(.system(size: 12)).foregroundColor(theme.text3)
                 }

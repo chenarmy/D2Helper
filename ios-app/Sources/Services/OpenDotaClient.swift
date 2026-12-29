@@ -716,6 +716,270 @@ actor OpenDotaClient {
         return trend
     }
 
+    // MARK: - 英雄资料 / 物品资料（v1.5.0）
+
+    /// Valve 官方数据（中文技能 / 天赋 / 背景故事 / 补丁说明），自带磁盘缓存
+    private let valve = ValveClient()
+
+    /// 位置表的缓存键（内存和磁盘共用）；算好的位置表存 12 小时
+    private static let positionsKey = "d2pulse://board/positions"
+    private static let positionTTL: TimeInterval = 12 * 3600
+    private var positionWaiters: [([Int: Int]) -> Void] = []
+    private var positionJob: Task<Void, Never>? = nil
+
+    /// OpenDota 常量（技能顺序 / 图标 / 英文兜底 / 技能编号）：内容基本不变，缓存 7 天；拿不到（离线且从未缓存过）返回 nil
+    private func odConstant(_ name: String, base: String, apiKey: String) async -> Any? {
+        try? await fetchJSON(base: base, apiKey: apiKey, path: "/constants/\(name)", ttl: 7 * 86_400)
+    }
+
+    /// 英雄榜：OpenDota heroStats 的分段位胜率 / 选择率 + 位置 + 分级（整理规则见 HeroLibrary.buildHeroBoard）。
+    /// bracket：nil 全部 / 1~8；position：0 不限 / 1~5；sort：win | pick。
+    /// 位置表第一次要 128 个请求，先返回按定位猜的一份，后台算好后通过 onPositions 通知页面重算
+    func loadHeroBoard(bracket: Int?, position: Int, sort: String, base: String, apiKey: String, force: Bool = false, onPositions: (([Int: Int]) -> Void)? = nil) async throws -> HeroBoard {
+        let raw = try await fetchJSON(base: base, apiKey: apiKey, path: "/heroStats", ttl: 4 * 3600, force: force)
+        let rows = (raw as? [[String: Any]]) ?? []
+        let positions = await positionTable(rows: rows, base: base, apiKey: apiKey, onReady: onPositions)
+        // 内置表没有的英雄（新英雄）才去 Valve 的英雄列表拿中文名
+        var zhNames: [Int: String] = [:]
+        if rows.contains(where: { !DotaMeta.hasHero(intVal($0["id"]) ?? 0) }) {
+            for h in await valveHeroList() {
+                if let id = intVal(h["id"]), let name = h["name_loc"] as? String, !name.isEmpty { zhNames[id] = name }
+            }
+        }
+        return HeroLibrary.buildHeroBoard(rows: rows, positions: positions, zhNames: zhNames, bracket: bracket, position: position, sort: sort)
+    }
+
+    /// Valve 的英雄列表（中文名），拿不到返回空数组
+    private func valveHeroList() async -> [[String: Any]] {
+        (try? await valve.heroListZh()) ?? []
+    }
+
+    /// 某个补丁的改动说明，拿不到返回 nil
+    private func valvePatchNotes(_ version: String) async -> [String: Any]? {
+        try? await valve.patchNotes(version: version)
+    }
+
+    /// 英雄资料（概况）：Valve 的中文数据 + OpenDota 常量（技能顺序 / 图标 / 英文兜底）+ heroStats（胜率）。
+    /// Valve 拿不到（被墙 / 超时 / 没有缓存）不算失败：用 OpenDota 的英文拼一份。两边都没有这个英雄才抛错
+    func loadHeroInfo(heroId: Int, base: String, apiKey: String, force: Bool = false) async throws -> HeroInfo {
+        // async let 的初始化表达式里不写 try?（语法检查器对这个写法有已知缺口），拿不到的都返回 nil
+        async let valveHero = valveHeroData(heroId, force: force)
+        async let heroAbilities = odConstant("hero_abilities", base: base, apiKey: apiKey)
+        async let abilities = odConstant("abilities", base: base, apiKey: apiKey)
+        async let statsRows = optionalJSON(base: base, apiKey: apiKey, path: "/heroStats", ttl: 4 * 3600, force: force)
+        let valveData = await valveHero
+        let ha = await heroAbilities
+        let ab = await abilities
+        let stats = await statsRows
+        var zhName: String? = nil
+        if !DotaMeta.hasHero(heroId) {
+            zhName = await valveHeroList().first { intVal($0["id"]) == heroId }.flatMap { $0["name_loc"] as? String }
+        }
+        guard let info = HeroLibrary.buildHeroInfo(heroId: heroId, valve: valveData, heroAbilities: ha, abilities: ab, statsRows: stats, zhName: zhName) else {
+            throw NSError(domain: "D2Pulse", code: 502, userInfo: [NSLocalizedDescriptionKey: "暂时拿不到这个英雄的资料，请稍后再试"])
+        }
+        return info
+    }
+
+    /// Valve 的英雄资料，拿不到（被墙 / 超时 / 没有缓存）返回 nil
+    private func valveHeroData(_ heroId: Int, force: Bool = false) async -> [String: Any]? {
+        try? await valve.heroData(heroId: heroId, force: force)
+    }
+
+    /// 不抛错的取法：拿不到（离线且从未缓存过）返回 nil
+    private func optionalJSON(base: String, apiKey: String, path: String, query: [String: String] = [:], ttl: TimeInterval, force: Bool = false) async -> Any? {
+        try? await fetchJSON(base: base, apiKey: apiKey, path: path, query: query, ttl: ttl, force: force)
+    }
+
+    // MARK: - 每周战报 / 迷乱奇境（v1.5.1）
+
+    /// 每周战报（整理规则见 Reports.buildWeeklyReport）：最近 500 场对局（缓存和其它对局列表接口一样，4 分钟）
+    /// + 段位变化历史 /ratings（缓存 1 小时，和段位走势共用一份）。拿不到对局列表返回 nil；段位历史拿不到按空算
+    func loadWeeklyReport(accountId: String, base: String, apiKey: String, force: Bool = false) async -> WeeklyReport? {
+        async let matches = optionalJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/matches", query: ["limit": "500"], ttl: 240, force: force)
+        async let ratings = optionalJSON(base: base, apiKey: apiKey, path: "/players/\(accountId)/ratings", ttl: 3600, force: force)
+        let m = await matches
+        let r = await ratings
+        return Reports.buildWeeklyReport(accountId: accountId, matches: m as? [[String: Any]], ratings: r as? [[String: Any]])
+    }
+
+    /// 迷乱奇境（整理规则见 Reports.buildEventReport）：活动模式（game_mode 19）最近 100 场，缓存 4 分钟。
+    /// 不带 significant=0 OpenDota 不返回活动局
+    func loadEventReport(accountId: String, base: String, apiKey: String, force: Bool = false) async -> EventReport? {
+        let rows = await optionalJSON(
+            base: base, apiKey: apiKey, path: "/players/\(accountId)/matches",
+            query: ["game_mode": String(Reports.eventMode), "limit": "100", "significant": "0"], ttl: 240, force: force
+        )
+        return Reports.buildEventReport(accountId: accountId, rows: rows as? [[String: Any]])
+    }
+
+    /// 克制：OpenDota matchups（advantage 高的 = 这个英雄好打的）
+    func loadHeroCounters(heroId: Int, base: String, apiKey: String, force: Bool = false) async throws -> HeroCounters {
+        let rows = try await fetchJSON(base: base, apiKey: apiKey, path: "/heroes/\(heroId)/matchups", ttl: 12 * 3600, force: force)
+        return HeroLibrary.buildCounters(rows: rows)
+    }
+
+    /// 攻略：OpenDota 的出装统计 + 胜率随时长。任一个拿不到就按空的处理，不抛错
+    func loadHeroBuilds(heroId: Int, base: String, apiKey: String) async -> HeroBuilds {
+        async let popularity = optionalJSON(base: base, apiKey: apiKey, path: "/heroes/\(heroId)/itemPopularity", ttl: 86_400)
+        async let durations = optionalJSON(base: base, apiKey: apiKey, path: "/heroes/\(heroId)/durations", ttl: 86_400)
+        let pop = await popularity
+        let dur = await durations
+        return HeroLibrary.buildBuilds(popularity: pop, durations: dur)
+    }
+
+    /// 改动：最近若干个补丁里这个英雄的改动。补丁列表拿不到（离线且从未缓存过）才抛错，单个补丁说明拿不到就跳过
+    func loadHeroChanges(heroId: Int, base: String, apiKey: String) async throws -> HeroChanges {
+        let patches = try await valve.patchList()
+        let abilityIds = ((await odConstant("ability_ids", base: base, apiKey: apiKey)) as? [String: Any]) ?? [:]
+        let abilities = ((await odConstant("abilities", base: base, apiKey: apiKey)) as? [String: Any]) ?? [:]
+        let valveHero = await valveHeroData(heroId)
+        var out: [HeroChangePatch] = []
+        // 列表旧 → 新，从最新的开始看：最多看 14 个补丁，凑够 8 个有改动的为止
+        let newest = Array(patches.reversed().prefix(14))
+        for p in newest {
+            if out.count >= 8 { break }
+            let version = (p["patch_number"] as? String) ?? ""
+            guard !version.isEmpty, let notes = await valvePatchNotes(version) else { continue }
+            let heroNotes = HeroLibrary.shapeHeroChanges(heroId: heroId, notes: notes, abilityIds: abilityIds, abilities: abilities, valveHero: valveHero)
+            if heroNotes.isEmpty { continue }
+            out.append(HeroChangePatch(version: version, date: HeroLibrary.patchDate(int64Val(p["patch_timestamp"]) ?? 0), notes: heroNotes))
+        }
+        return HeroChanges(patches: out)
+    }
+
+    /// 一件物品的胜率：OpenDota itemTimings 各行 games / wins 加总（只覆盖会"做出来"的装备；消耗品没有样本 → nil）。
+    /// 命中缓存立即返回；真发了请求的随后等 1.2 秒再返回，列表里几十件物品一件一件来，别占满 OpenDota 每分钟 60 次的额度
+    func loadItemRate(itemId: Int, base: String, apiKey: String) async -> ItemLibrary.Rate? {
+        guard let info = ItemInfo.items[itemId], ItemLibrary.canHaveRate(info) else { return nil }
+        if let url = try? buildUrl(base: base, apiKey: apiKey, path: "/scenarios/itemTimings", query: ["item": info.key]) {
+            let key = url.absoluteString
+            let now = Date()
+            if let hit = cache[key], now < hit.expiresAt {
+                return ItemLibrary.summarizeRate(try? JSONSerialization.jsonObject(with: hit.data))
+            }
+            if let hit = disk.get(key), now < hit.freshUntil {
+                cache[key] = CacheEntry(data: hit.data, expiresAt: hit.freshUntil)
+                return ItemLibrary.summarizeRate(try? JSONSerialization.jsonObject(with: hit.data))
+            }
+        }
+        let rows = (try? await fetchJSON(base: base, apiKey: apiKey, path: "/scenarios/itemTimings", query: ["item": info.key], ttl: 86_400)) as? [[String: Any]]
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        return ItemLibrary.summarizeRate(rows)
+    }
+
+    /// 这件物品在最近若干补丁里的改动（物品栏 / 中立物品栏）。补丁列表拿不到才抛错
+    func loadItemChanges(itemId: Int, base: String, apiKey: String) async throws -> [ItemLibrary.ChangePatch] {
+        let patches = try await valve.patchList()
+        var out: [ItemLibrary.ChangePatch] = []
+        for p in patches.reversed().prefix(12) {
+            if out.count >= 6 { break }
+            let version = (p["patch_number"] as? String) ?? ""
+            guard !version.isEmpty, let notes = await valvePatchNotes(version) else { continue }
+            let lines = ItemLibrary.shapeItemChanges(itemId: itemId, notes: notes)
+            if lines.isEmpty { continue }
+            out.append(ItemLibrary.ChangePatch(version: version, date: HeroLibrary.patchDate(int64Val(p["patch_timestamp"]) ?? 0), notes: lines))
+        }
+        return out
+    }
+
+    /// 本地（内存 / 磁盘）还没有过期的位置表
+    private func storedPositions() -> [Int: Int]? {
+        let now = Date()
+        if let hit = cache[Self.positionsKey], now < hit.expiresAt {
+            return decodePositions(hit.data)
+        }
+        if let hit = disk.get(Self.positionsKey), now < hit.freshUntil {
+            cache[Self.positionsKey] = CacheEntry(data: hit.data, expiresAt: hit.freshUntil)
+            return decodePositions(hit.data)
+        }
+        return nil
+    }
+
+    private func decodePositions(_ data: Data) -> [Int: Int]? {
+        guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        var map: [Int: Int] = [:]
+        for (k, v) in obj {
+            if let id = Int(k), let n = intVal(v) { map[id] = n }
+        }
+        return map
+    }
+
+    /// 位置（1 优势路 / 2 中路 / 3 劣势路 / 4 半辅助 / 5 纯辅助）：OpenDota 的 laneRoles 统计里这个英雄走得最多的那条路，
+    /// 辅助英雄再按定位区分半辅助 / 纯辅助（走优势路的是纯辅助，走劣势路 / 游走的是半辅助）。
+    /// 128 个英雄各要一次请求，所以先用定位猜一份（辅助 5 / 核心 1）返回，同一个后台任务里逐个算（每 1.1 秒一个），
+    /// 算好的一致存 12 小时，并通过 onReady 交给页面重算（规则和服务端 heroBoard.js 的 getPositionMap 一致）
+    private func positionTable(rows: [[String: Any]], base: String, apiKey: String, onReady: (([Int: Int]) -> Void)?) async -> [Int: Int] {
+        if let stored = storedPositions() { return stored }
+        if let onReady = onReady { positionWaiters.append(onReady) }
+        var fallback: [Int: Int] = [:]
+        for h in rows {
+            fallback[intVal(h["id"]) ?? 0] = Self.isSupport(h) ? 5 : 1
+        }
+        if positionJob == nil {
+            positionJob = Task {
+                let map = await self.computePositions(rows: rows, base: base, apiKey: apiKey)
+                self.finishPositions(map)
+            }
+        }
+        return fallback
+    }
+
+    /// 这个英雄是不是辅助（OpenDota 的定位里有 Support、没有 Carry）
+    private static func isSupport(_ h: [String: Any]) -> Bool {
+        let roles = (h["roles"] as? [String]) ?? []
+        return roles.contains("Support") && !roles.contains("Carry")
+    }
+
+    private func computePositions(rows: [[String: Any]], base: String, apiKey: String) async -> [Int: Int] {
+        var map: [Int: Int] = [:]
+        for h in rows {
+            let id = intVal(h["id"]) ?? 0
+            guard DotaMeta.heroKey(id) != nil else { continue }
+            let raw: Any
+            do {
+                // 命中缓存的不用等；真发了请求的 pacedJSON 已经留了 1.1 秒
+                raw = try await pacedJSON(base: base, apiKey: apiKey, path: "/scenarios/laneRoles", query: ["hero_id": String(id)], ttl: Self.positionTTL)
+            } catch {
+                // 被限流：等一分钟再继续
+                if (error as NSError).code == 429 {
+                    try? await Task.sleep(nanoseconds: 60_000_000_000)
+                }
+                continue
+            }
+            var games: [Int: Int] = [:]
+            for r in (raw as? [[String: Any]]) ?? [] {
+                let lane = intVal(r["lane_role"]) ?? 0
+                games[lane, default: 0] += intVal(r["games"]) ?? 0
+            }
+            // 走得最多的那条路；场数一样时取编号小的那条（JS 的键是按编号排的，稳定排序后也是它）
+            let main = games.keys.sorted().max { (games[$0] ?? 0) < (games[$1] ?? 0) } ?? 0
+            if Self.isSupport(h) {
+                map[id] = main == 1 ? 5 : 4
+            } else {
+                map[id] = main == 2 ? 2 : (main == 3 ? 3 : 1)
+            }
+        }
+        return map
+    }
+
+    private func finishPositions(_ map: [Int: Int]) {
+        positionJob = nil
+        let waiters = positionWaiters
+        positionWaiters.removeAll()
+        // 大部分没算出来（离线、被限流）：不存，下次再算
+        guard map.count > 60 else { return }
+        var obj: [String: Int] = [:]
+        for (id, pos) in map { obj[String(id)] = pos }
+        if let data = try? JSONSerialization.data(withJSONObject: obj) {
+            let ttl = Self.positionTTL
+            cache[Self.positionsKey] = CacheEntry(data: data, expiresAt: Date().addingTimeInterval(ttl))
+            disk.put(Self.positionsKey, data: data, freshFor: ttl)
+        }
+        guard !waiters.isEmpty else { return }
+        Task { @MainActor in waiters.forEach { $0(map) } }
+    }
+
     // MARK: - 内部实现
 
     func searchPlayers(base: String, apiKey: String, query: String) async throws -> [SearchCandidate] {
@@ -770,7 +1034,9 @@ actor OpenDotaClient {
                 weekLose: intVal(wl?["lose"]) ?? 0,
                 recentOutcomes: outcomes,
                 avatarUrl: (profileObj?["avatarfull"] as? String) ?? "",
-                recentMatches: matches.prefix(10).compactMap { parseMatchSummary($0) }
+                recentMatches: matches.prefix(10).compactMap { parseMatchSummary($0) },
+                rankTier: rankTier,
+                leaderboardRank: leaderboardRank
             ))
         }
         return result
@@ -782,7 +1048,7 @@ actor OpenDotaClient {
             let prof = (try? await fetchJSON(base: base, apiKey: apiKey, path: "/players/\(item.accountId)", scope: scope)) as? [String: Any]
             let rank = DotaMeta.decodeRankTier(intVal(prof?["rank_tier"]), leaderboardRank: intVal(prof?["leaderboard_rank"]))
             let name = ((prof?["profile"] as? [String: Any])?["personaname"] as? String) ?? "玩家 \(item.accountId)"
-            out.append(EnrichedRelation(item: item, personaName: name, rankShort: rank.rankShort, rankTag: rank.tag))
+            out.append(EnrichedRelation(item: item, personaName: name, rankShort: rank.rankShort, rankTag: rank.tag, rankTier: intVal(prof?["rank_tier"]), leaderboardRank: intVal(prof?["leaderboard_rank"])))
         }
         return out
     }
@@ -951,7 +1217,7 @@ actor OpenDotaClient {
             let ag = intVal(o["against_games"]) ?? 0
             let aw = intVal(o["against_win"]) ?? 0
             let awr = ag > 0 ? ((Double(aw) * 1000.0 / Double(ag)).rounded() / 10.0) : 0.0
-            return PeerStatItem(accountId: String(id), personaName: (o["personaname"] as? String) ?? "玩家 \(id)", withGames: g, withWins: w, winRate: wr, againstGames: ag, againstWins: aw, againstWinRate: awr)
+            return PeerStatItem(accountId: String(id), personaName: (o["personaname"] as? String) ?? "玩家 \(id)", withGames: g, withWins: w, winRate: wr, againstGames: ag, againstWins: aw, againstWinRate: awr, rankTier: intVal(o["rank_tier"]), leaderboardRank: intVal(o["leaderboard_rank"]))
         }
     }
 
@@ -1041,7 +1307,8 @@ actor OpenDotaClient {
                 partySize: max(1, intVal(p["party_size"]) ?? 1),
                 neutralItem: neutralItem,
                 backpack: backpack,
-                benchmarks: benchmarks
+                benchmarks: benchmarks,
+                heroId: heroId
             ))
         }
 
@@ -1063,7 +1330,8 @@ actor OpenDotaClient {
                 killParticipation: kp, dmgSharePct: share, obsPlaced: p.obsPlaced, senPlaced: p.senPlaced,
                 badges: badges, items: p.items,
                 rankTier: p.rankTier, rankShort: p.rankShort, estimatedMmr: p.estimatedMmr, partySize: p.partySize,
-                neutralItem: p.neutralItem, backpack: p.backpack, benchmarks: p.benchmarks
+                neutralItem: p.neutralItem, backpack: p.backpack, benchmarks: p.benchmarks,
+                heroId: p.heroId
             )
         }
 

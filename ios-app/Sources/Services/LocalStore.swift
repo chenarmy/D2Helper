@@ -91,8 +91,26 @@ final class LocalStore: ObservableObject {
         let trimmed = cleaned.openDotaBaseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         cleaned.openDotaBaseUrl = trimmed.isEmpty ? "https://api.opendota.com/api" : trimmed
         cleaned.openDotaApiKey = cleaned.openDotaApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Steam Key 在这里只做去空白；要改它走 setSteamApiKey（要校验格式）
+        cleaned.steamApiKey = data.settings.steamApiKey
         data.settings = cleaned
         save()
+    }
+
+    /// 保存 Steam Web API Key（只存本机）。空串 = 清除；不是 32 位十六进制的返回 false、不保存。
+    /// 和网页 / 服务端一样：别的地方保存设置时不会把它冲掉
+    @discardableResult
+    func setSteamApiKey(_ key: String) -> Bool {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty && !SteamItems.looksLikeSteamKey(trimmed) { return false }
+        data.settings.steamApiKey = trimmed
+        save()
+        return true
+    }
+
+    /// 界面上显示的 Steam Key（前 4 位…后 4 位）；没填时是空串
+    var steamKeyMasked: String {
+        SteamItems.keyMask(data.settings.steamApiKey)
     }
 
     /// 记录"刚刚为已绑定账号提交过自动刷新"，用于 10 分钟节流
