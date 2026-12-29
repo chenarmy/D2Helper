@@ -15,3 +15,7 @@ release-artifacts/
 .env
 # OpenDota 装备清单的本地快照（tools/item-table/generate.mjs 的输入，按需重新下载）
 tools/item-table/items.json
+
+# tools 生成脚本的下载缓存（按需重新下载）
+tools/item-info/cache/
+tools/rank-icons/cache/

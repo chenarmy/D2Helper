@@ -41,6 +41,9 @@ import {
   withMatchRatings
 } from './services/analytics.js';
 import { parseItemCatalog } from './constants/itemTable.js';
+import { buildHeroInfo, buildHeroCounters, buildHeroBuilds, buildHeroChanges } from './services/heroInfo.js';
+import { buildHeroBoard } from './services/heroBoard.js';
+import { listItems, itemDetail } from './services/itemInfo.js';
 import { getProScene } from './services/proScene.js';
 import { fetchEsportsOverview, fetchLeagueDetail } from './services/esports.js';
 import {
@@ -766,7 +769,59 @@ app.get('/api/meta/heroes', cacheAware(async (req) => {
   return { list };
 }));
 
-app.get('/api/meta/ranks', async () => ({ ranks: RANK_TABLE }));
+app.get('/api/meta/ranks', async () => ({
+  // medal：段位图片（web/assets/rank，三个原生端内置同名资源）
+  ranks: RANK_TABLE.map((r, i) => ({ ...r, tier: i + 1, medal: `/assets/rank/rank_${i + 1}.png`, star: '/assets/rank/rank_star.png' }))
+}));
+
+// ---- 英雄资料（概况 / 克制 / 攻略 / 改动）----
+async function itemCatalogOrNull() {
+  return parseItemCatalog(await fetchItemConstants().catch(() => null));
+}
+
+function notFound(reply, message) {
+  return reply.code(404).send({ error: message });
+}
+
+app.get('/api/meta/heroes/:heroId', cacheAware(async (req, reply) => {
+  try {
+    return await buildHeroInfo(Number(req.params.heroId));
+  } catch (e) {
+    if (e.statusCode === 404) return notFound(reply, '没有这个英雄');
+    throw e;
+  }
+}));
+
+app.get('/api/meta/heroes/:heroId/counters', cacheAware(async (req) => ({
+  heroId: Number(req.params.heroId),
+  ...await buildHeroCounters(Number(req.params.heroId))
+})));
+
+app.get('/api/meta/heroes/:heroId/builds', cacheAware(async (req) => ({
+  heroId: Number(req.params.heroId),
+  ...await buildHeroBuilds(Number(req.params.heroId), await itemCatalogOrNull())
+})));
+
+app.get('/api/meta/heroes/:heroId/changes', cacheAware(async (req) => ({
+  heroId: Number(req.params.heroId),
+  ...await buildHeroChanges(Number(req.params.heroId))
+})));
+
+// ---- 版本英雄榜（按段位 / 位置筛选，带 T0~T3 分级和胜率变化）----
+app.get('/api/meta/hero-board', cacheAware(async (req) => buildHeroBoard({
+  bracket: String(req.query?.bracket || 'all'),
+  position: Number(req.query?.position) || 0,
+  sort: String(req.query?.sort || 'win')
+})));
+
+// ---- 物品资料 ----
+app.get('/api/meta/items', async () => listItems());
+
+app.get('/api/meta/items/:itemId', async (req, reply) => {
+  const item = await itemDetail(Number(req.params.itemId));
+  if (!item) return notFound(reply, '没有这件物品');
+  return item;
+});
 
 // ---- 职业选手榜：最近还在打职业比赛的强队及其现役阵容（约 100 人），每天向 OpenDota 同步一次 ----
 // 没有新鲜数据时先返回内置快照并标记 x-cache: stale，客户端稍后再取一次就是同步后的

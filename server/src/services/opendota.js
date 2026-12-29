@@ -167,6 +167,29 @@ export async function fetchHeroStats() {
   return odGet('/heroStats', {}, 3_600_000 * 4);
 }
 
+/** 只看缓存（内存 / 磁盘），没有返回 undefined，不发请求 */
+export function odPeek(path, query = {}) {
+  const cacheKey = cacheKeyFor(path, query);
+  const fresh = apiCache.get(cacheKey);
+  if (fresh !== undefined) return fresh;
+  const stale = getApiCache(cacheKey);
+  return stale ? stale.value : undefined;
+}
+
+/** 后台预热：缓存里没有（或已超过 maxAgeMs）就请求一次并写入缓存；返回是否真的发了请求 */
+export function odWarm(path, query = {}, ttlMs = 300_000, maxAgeMs = 0) {
+  const cacheKey = cacheKeyFor(path, query);
+  if (inflight.has(cacheKey)) return false;
+  if (apiCache.get(cacheKey) !== undefined) return false;
+  const stale = getApiCache(cacheKey);
+  if (stale && Date.now() - stale.savedAt <= maxAgeMs) {
+    apiCache.set(cacheKey, stale.value, ttlMs);
+    return false;
+  }
+  fetchAndStore(cacheKey, buildUrl(path, query), ttlMs, true, 15_000).catch(() => {});
+  return true;
+}
+
 // 全部装备的清单（编号 / 名称 / 图标）。内置装备表没有的装备（通常是新版本刚加入的）用它兜底；内容基本不变，缓存 7 天
 export async function fetchItemConstants() {
   return odGet('/constants/items', {}, 7 * 24 * 3600 * 1000);
