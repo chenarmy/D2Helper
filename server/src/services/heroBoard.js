@@ -75,6 +75,32 @@ export function bracketStats(row, bracket) {
   return { picks, wins, winRate: picks ? Math.round((wins / picks) * 1000) / 10 : 0 };
 }
 
+/**
+ * 最近 3 个完整天 vs 前 3 天的变化。OpenDota 的 pub_win_trend / pub_pick_trend 是最近 7 天每天的胜场 / 场次
+ * （最后一个是没过完的当天，不算）：胜率变化 = 两段胜率之差（百分点），选择率变化 = 该英雄占全部英雄场次的比例的相对变化（%）
+ */
+export function computeTrends(rows) {
+  const days = 6;
+  const totalPicks = Array.from({ length: days }, () => 0);
+  for (const r of rows) {
+    const t = Array.isArray(r.pub_pick_trend) ? r.pub_pick_trend : [];
+    for (let i = 0; i < days; i++) totalPicks[i] += num(t[i]);
+  }
+  const out = new Map();
+  for (const r of rows) {
+    const picks = Array.isArray(r.pub_pick_trend) ? r.pub_pick_trend.map(num) : [];
+    const wins = Array.isArray(r.pub_win_trend) ? r.pub_win_trend.map(num) : [];
+    if (picks.length < days || wins.length < days) { out.set(Number(r.id), { winTrend: null, pickTrend: null }); continue; }
+    let rp = 0, pp = 0, rw = 0, pw = 0, rt = 0, pt = 0;
+    for (let i = 0; i < 3; i++) { pp += picks[i]; pw += wins[i]; pt += totalPicks[i]; }
+    for (let i = 3; i < 6; i++) { rp += picks[i]; rw += wins[i]; rt += totalPicks[i]; }
+    const winTrend = rp && pp ? Math.round(((rw / rp) - (pw / pp)) * 1000) / 10 : null;
+    const pickTrend = rp && pp && rt && pt ? Math.round(((rp / rt) / (pp / pt) - 1) * 1000) / 10 : null;
+    out.set(Number(r.id), { winTrend, pickTrend });
+  }
+  return out;
+}
+
 /** 按胜率分级：前 10% T0，再 25% T1，再 35% T2，其余 T3；场次太少的英雄不分级 */
 export function assignTiers(rows) {
   const ranked = rows.filter((r) => r.picks >= r.minPicks).sort((a, b) => b.winRate - a.winRate || b.picks - a.picks);
@@ -97,6 +123,7 @@ export async function buildHeroBoard({ bracket = 'all', position = 0, sort = 'wi
   const [positions, zhList] = await Promise.all([getPositionMap(rows), getHeroListZh().catch(() => [])]);
   const zhNames = new Map(zhList.map((h) => [Number(h.id), h.name_loc]));
   const minPicks = Number(bracket) >= 5 ? 30 : 200;
+  const trends = computeTrends(rows);
   const list = rows.map((h) => {
     const id = Number(h.id);
     const meta = getHeroIconUrls(id);
@@ -115,8 +142,8 @@ export async function buildHeroBoard({ bracket = 'all', position = 0, sort = 'wi
       roleLabel: pos >= 4 ? '辅助' : '核心',
       roles: roles.map((r) => OD_ROLE_LABELS[r]).filter(Boolean),
       picks: s.picks, wins: s.wins, winRate: s.winRate,
-      winTrend: String(bracket) === 'all' && h.pub_win_trend != null ? Number(h.pub_win_trend) : null,
-      pickTrend: String(bracket) === 'all' && h.pub_pick_trend != null ? Number(h.pub_pick_trend) : null,
+      winTrend: String(bracket) === 'all' ? trends.get(id).winTrend : null,
+      pickTrend: String(bracket) === 'all' ? trends.get(id).pickTrend : null,
       minPicks
     };
   });

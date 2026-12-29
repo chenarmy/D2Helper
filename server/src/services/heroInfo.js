@@ -5,7 +5,7 @@ import { getHeroData, getPatchList, getPatchNotes, getHeroListZh } from './webCa
 import { HERO_CN_MAP, HERO_SLUG_MAP, getHeroIconUrls } from '../constants/dotaMeta.js';
 import { getItemMeta } from '../constants/itemTable.js';
 import { stripHtml, fmtNum, resolveTalentText, resolveDesc, resolveHeader, behaviorZh, damageTypeZh, statsAtLevel, ROLE_LABELS } from './textUtil.js';
-import { bracketStats } from './heroBoard.js';
+import { bracketStats, computeTrends } from './heroBoard.js';
 
 export const ABILITY_ICON_BASE = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/abilities/';
 const DAY = 24 * 3600 * 1000;
@@ -130,8 +130,10 @@ export async function buildHeroInfo(heroId) {
   const primaryAttr = valve.primary_attr === 0 ? 'str' : valve.primary_attr === 1 ? 'agi' : 'int';
   const valveName = await (HERO_CN_MAP[id] ? Promise.resolve(null) : valveHeroName(id));
   if (valveName) { meta.name = valveName.name_loc || meta.name; meta.short = meta.name.slice(0, 2); }
-  const row = (Array.isArray(statsRows) ? statsRows : []).find((h) => Number(h.id) === id) || {};
+  const rows = Array.isArray(statsRows) ? statsRows : [];
+  const row = rows.find((h) => Number(h.id) === id) || {};
   const all = bracketStats(row, 'all');
+  const trends = computeTrends(rows).get(id) || { winTrend: null, pickTrend: null };
   const totalPicks = (Array.isArray(statsRows) ? statsRows : []).reduce((n, h) => n + bracketStats(h, 'all').picks, 0);
   return {
     ...meta,
@@ -162,8 +164,8 @@ export async function buildHeroInfo(heroId) {
     stats: {
       picks: all.picks, wins: all.wins, winRate: all.winRate,
       pickRate: totalPicks ? Math.round((all.picks / totalPicks) * 1000) / 10 : 0,
-      winTrend: row.pub_win_trend == null ? null : Number(row.pub_win_trend),
-      pickTrend: row.pub_pick_trend == null ? null : Number(row.pub_pick_trend),
+      winTrend: trends.winTrend,
+      pickTrend: trends.pickTrend,
       brackets: Array.from({ length: 8 }, (_, i) => ({ bracket: i + 1, ...bracketStats(row, i + 1) }))
     }
   };
