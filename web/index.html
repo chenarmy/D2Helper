@@ -3608,7 +3608,7 @@ function renderMine() {
         <input type="file" id="backupFile" accept="application/json,.json" style="display:none;" onchange="importBackup(this)"/>
       </div>
     </div>
-    <div class="mine-foot">D2Pulse v1.4.5 · 无广告 · 数据只保存在本机</div>
+    <div class="mine-foot">D2Pulse v1.5.0 · 无广告 · 数据只保存在本机</div>
   `;
 }
 
@@ -4424,7 +4424,7 @@ function heroBoardListHtml(list) {
       <div class="hb-rate" title="胜率 ${fmtPct(h.winRate)} · 选择率 ${fmtPct(h.pickRate)} · ${h.picks} 场">
         <div class="v"><span class="${h.winRate >= 50 ? 'up' : 'down'}">${fmtPct(h.winRate)}</span>${trendHtml(h.winTrend)}</div>
         <div class="hb-bar"><i class="${h.winRate >= 50 ? 'win' : h.winRate < 48 ? 'low' : ''}" style="width:${Math.max(4, Math.min(100, (h.winRate - 40) * 6))}%;"></i></div>
-        <div class="v" style="margin-top:4px;"><small style="font-size:11px;color:var(--text-3);">选择 ${fmtPct(h.pickRate)}</small>${trendHtml(h.pickTrend)}</div>
+        <div class="v" style="margin-top:4px;"><small class="pick" style="font-size:11px;color:var(--text-3);">选择 ${fmtPct(h.pickRate)}</small>${trendHtml(h.pickTrend)}</div>
         <div class="hb-bar"><i style="width:${Math.round((h.pickRate / maxPick) * 100)}%;"></i></div>
       </div>
     </div>`).join('');
