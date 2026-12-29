@@ -29,7 +29,7 @@ export function weekOf(startTime) {
   const year = thursday.getUTCFullYear();
   const jan1 = new Date(Date.UTC(year, 0, 1));
   const jan1IsoDow = ((jan1.getUTCDay() + 6) % 7) + 1; // 周一 = 1 … 周日 = 7
-  const week1Thursday = Date.UTC(year, 0, 1) + (jan1IsoDow <= 4 ? 4 - jan1IsoDow : 11 - jan1IsoDow) * 86400;
+  const week1Thursday = Date.UTC(year, 0, 1) + (jan1IsoDow <= 4 ? 4 - jan1IsoDow : 11 - jan1IsoDow) * 86400000;
   const weekNo = Math.round((thursday.getTime() - week1Thursday) / (7 * 86400000)) + 1;
   return {
     key: `${year}-W${pad(weekNo)}`,
