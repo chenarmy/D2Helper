@@ -59,7 +59,27 @@ db.exec(`
     payload_json TEXT NOT NULL,
     saved_at INTEGER NOT NULL
   );
+
+  -- 用户自己的设置（按 x-user-id 存）：目前只有 Steam Web API Key（查看物品库存用）
+  CREATE TABLE IF NOT EXISTS user_settings (
+    user_id TEXT PRIMARY KEY,
+    steam_api_key TEXT DEFAULT '',
+    updated_at INTEGER NOT NULL
+  );
 `);
+
+// ---- User settings ----
+export function getSteamApiKey(userId) {
+  const row = db.prepare('SELECT steam_api_key AS k FROM user_settings WHERE user_id = ?').get(userId);
+  return row ? String(row.k || '') : '';
+}
+
+export function setSteamApiKey(userId, key) {
+  db.prepare(`
+    INSERT INTO user_settings (user_id, steam_api_key, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET steam_api_key = excluded.steam_api_key, updated_at = excluded.updated_at
+  `).run(userId, String(key || ''), Date.now());
+}
 
 // ---- Bound Accounts ----
 export function listBoundAccounts(userId) {

@@ -45,6 +45,7 @@ import { buildHeroInfo, buildHeroCounters, buildHeroBuilds, buildHeroChanges } f
 import { buildHeroBoard } from './services/heroBoard.js';
 import { listItems, itemDetail } from './services/itemInfo.js';
 import { buildWeeklyReport, buildEventReport } from './services/reports.js';
+import { getInventory, looksLikeSteamKey } from './services/steam.js';
 import { getProScene } from './services/proScene.js';
 import { fetchEsportsOverview, fetchLeagueDetail } from './services/esports.js';
 import {
@@ -59,6 +60,8 @@ import {
   pruneApiCache,
   recordViewHistory,
   saveCachedMatch,
+  getSteamApiKey,
+  setSteamApiKey,
   updateBoundAccount,
   upsertBoundAccount,
   upsertRelation
@@ -835,6 +838,31 @@ app.get('/api/players/:accountId/event', cacheAware(async (req, reply) => {
   if (!id) return reply.code(400).send({ error: '账号 ID 格式不对' });
   return buildEventReport(id);
 }));
+
+// ---- Steam 物品库存（用户自己的 Steam Web API Key，存在 user_settings 里）----
+function steamKeyMask(key) {
+  return key ? `${key.slice(0, 4)}…${key.slice(-4)}` : '';
+}
+
+app.get('/api/settings/steam', async (req) => {
+  const key = getSteamApiKey(getUserId(req));
+  return { hasKey: Boolean(key), masked: steamKeyMask(key) };
+});
+
+app.put('/api/settings/steam', async (req, reply) => {
+  const key = String(req.body?.apiKey || '').trim();
+  if (key && !looksLikeSteamKey(key)) return reply.code(400).send({ error: 'Steam Web API Key 是 32 位字母数字的组合' });
+  setSteamApiKey(getUserId(req), key);
+  return { ok: true, hasKey: Boolean(key), masked: steamKeyMask(key) };
+});
+
+app.get('/api/steam/inventory/:accountId', async (req, reply) => {
+  try {
+    return await getInventory(getSteamApiKey(getUserId(req)), req.params.accountId);
+  } catch (e) {
+    return reply.code(e.statusCode || 502).send({ error: e.message || 'Steam 库存暂时拿不到' });
+  }
+});
 
 // ---- 物品资料 ----
 app.get('/api/meta/items', async () => listItems());
