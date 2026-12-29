@@ -44,6 +44,7 @@ import { parseItemCatalog } from './constants/itemTable.js';
 import { buildHeroInfo, buildHeroCounters, buildHeroBuilds, buildHeroChanges } from './services/heroInfo.js';
 import { buildHeroBoard } from './services/heroBoard.js';
 import { listItems, itemDetail } from './services/itemInfo.js';
+import { buildWeeklyReport, buildEventReport } from './services/reports.js';
 import { getProScene } from './services/proScene.js';
 import { fetchEsportsOverview, fetchLeagueDetail } from './services/esports.js';
 import {
@@ -820,6 +821,20 @@ app.get('/api/meta/hero-board', cacheAware(async (req) => buildHeroBoard({
   position: Number(req.query?.position) || 0,
   sort: String(req.query?.sort || 'win')
 })));
+
+// ---- 每周战报 / 迷乱奇境 ----
+app.get('/api/players/:accountId/weekly', cacheAware(async (req, reply) => {
+  const id = normalizeAccountId(req.params.accountId);
+  if (!id) return reply.code(400).send({ error: '账号 ID 格式不对' });
+  const maxWeeks = Math.min(12, Math.max(1, Number(req.query?.weeks) || 8));
+  return buildWeeklyReport(id, { maxWeeks });
+}));
+
+app.get('/api/players/:accountId/event', cacheAware(async (req, reply) => {
+  const id = normalizeAccountId(req.params.accountId);
+  if (!id) return reply.code(400).send({ error: '账号 ID 格式不对' });
+  return buildEventReport(id);
+}));
 
 // ---- 物品资料 ----
 app.get('/api/meta/items', async () => listItems());
