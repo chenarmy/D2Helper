@@ -478,7 +478,7 @@ enum Reports {
 
     private static func matchIdText(_ v: Any?) -> String {
         if let s = v as? String { return s }
-        if let n = v as? NSNumber { return n.int64Value == n.doubleValue ? String(n.int64Value) : String(n.doubleValue) }
+        if let n = v as? NSNumber { return Double(n.int64Value) == n.doubleValue ? String(n.int64Value) : String(n.doubleValue) }
         return ""
     }
 

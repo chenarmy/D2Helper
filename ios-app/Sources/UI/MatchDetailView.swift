@@ -516,7 +516,7 @@ struct MatchDetailView: View {
                         Text(p.heroName)
                             .font(.system(size: 12))
                             .foregroundColor(theme.text3)
-                            .underline(style: Text.LineStyle(pattern: .dot, color: theme.text4))
+                            .underline(true, color: theme.text4)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

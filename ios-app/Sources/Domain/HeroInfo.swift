@@ -921,7 +921,7 @@ enum HeroLibrary {
         let pop = (popularity as? [String: Any]) ?? [:]
         var stages: [HeroBuildStage] = []
         for (fieldKey, key, label) in buildStages {
-            var entries = ((pop[fieldKey] as? [String: Any]) ?? []).compactMap { itemId, count -> (itemId: Int, count: Int)? in
+            var entries = ((pop[fieldKey] as? [String: Any]) ?? [:]).compactMap { itemId, count -> (itemId: Int, count: Int)? in
                 let id = Int(itemId) ?? 0
                 guard buildItemMeta(id) != nil else { return nil }
                 return (id, num(count))
