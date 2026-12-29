@@ -44,14 +44,22 @@ import com.d2pulse.app.data.LocalStore
 import com.d2pulse.app.domain.BackupCodec
 import com.d2pulse.app.domain.BackupFile
 import com.d2pulse.app.domain.DotaMeta
+import com.d2pulse.app.domain.EventReport
+import com.d2pulse.app.domain.ItemInfo
 import com.d2pulse.app.domain.RankTrendBuilder
+import com.d2pulse.app.domain.SteamItems
+import com.d2pulse.app.domain.WeeklyReport
 import com.d2pulse.app.model.*
 import com.d2pulse.app.network.AiClient
+import com.d2pulse.app.network.HeroInfoClient
 import com.d2pulse.app.network.OpenDotaClient
+import com.d2pulse.app.network.SteamClient
 import com.d2pulse.app.network.UpdateChecker
+import com.d2pulse.app.network.ValveClient
 import com.d2pulse.app.ui.components.*
 import com.d2pulse.app.ui.theme.D2PulseTheme
 import com.d2pulse.app.ui.theme.LocalArco
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -83,6 +91,16 @@ sealed interface Route {
     data object Pros : Route
     data object Esports : Route
     data class League(val leagueId: String) : Route
+    // v1.5.0 英雄资料库 / 物品资料库
+    data object HeroBoard : Route
+    data class Hero(val heroId: Int) : Route
+    data object Items : Route
+    data class Item(val itemId: Int) : Route
+    // v1.5.1 每周战报 / 迷乱奇境（参数 = 账号 ID）
+    data class Weekly(val accountId: String) : Route
+    data class Event(val accountId: String) : Route
+    // v1.5.2 Steam 物品库存
+    data object SteamInventory : Route
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,6 +122,12 @@ fun D2PulseRoot(store: LocalStore) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
+    // 英雄资料库 / 物品资料库：Valve 的中文资料（单独一份磁盘缓存）+ OpenDota 的技能顺序 / 胜率 / 克制 / 出装
+    val heroClient = remember {
+        HeroInfoClient(client, ValveClient(File(context.cacheDir, "valve_cache")))
+    }
+    // Steam 物品库存：Key 只存在本机，请求只发给 Steam；缓存单独一个目录（缓存键里只有 Key 的哈希）
+    val steamClient = remember { SteamClient(File(context.cacheDir, "steam_cache")) }
 
     fun toast(msg: String) {
         scope.launch {
@@ -369,6 +393,13 @@ fun D2PulseRoot(store: LocalStore) {
                             Route.Esports -> "赛事中心"
                             is Route.League -> "赛事详情"
                             Route.AiSettings -> "AI 教练设置"
+                            Route.HeroBoard -> "英雄"
+                            is Route.Hero -> DotaMeta.getHero(current.heroId).name
+                            Route.Items -> "物品"
+                            is Route.Item -> ItemInfo.items[current.itemId]?.name ?: "物品"
+                            is Route.Weekly -> "每周战报"
+                            is Route.Event -> "迷乱奇境"
+                            Route.SteamInventory -> "Steam 物品库存"
                         }
                         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     },
@@ -461,6 +492,9 @@ fun D2PulseRoot(store: LocalStore) {
                             onOpenPlayer = { push(Route.Player(it)) },
                             onOpenPros = { push(Route.Pros) },
                             onOpenEsports = { push(Route.Esports) },
+                            onOpenHeroBoard = { push(Route.HeroBoard) },
+                            onOpenItems = { push(Route.Items) },
+                            onOpenHero = { push(Route.Hero(it)) },
                             onOpenAiSettings = { push(Route.AiSettings) },
                             onCopyText = { clipboard.setText(AnnotatedString(it)); toast("已复制分析内容") },
                             onToast = ::toast,
@@ -500,7 +534,9 @@ fun D2PulseRoot(store: LocalStore) {
                             onOpenBlacklist = { push(Route.Blacklist) },
                             onOpenRank = { showRankDialog = true },
                             onOpenAiSettings = { push(Route.AiSettings) },
-                            onCheckUpdate = { checkAppUpdate(manual = true) }
+                            onCheckUpdate = { checkAppUpdate(manual = true) },
+                            steamApiKey = localData.settings.steamApiKey,
+                            onOpenSteam = { push(Route.SteamInventory) }
                         )
 
                         is Route.Player -> PlayerScreen(
@@ -512,6 +548,9 @@ fun D2PulseRoot(store: LocalStore) {
                             onLocalDataChanged = { localData = it; reloadDashboard() },
                             onOpenMatch = { push(Route.Match(it)) },
                             onOpenPlayer = { push(Route.Player(it)) },
+                            onOpenHero = { push(Route.Hero(it)) },
+                            onOpenWeekly = { push(Route.Weekly(accountId = current.accountId)) },
+                            onOpenEvent = { push(Route.Event(accountId = current.accountId)) },
                             onOpenAiSettings = { push(Route.AiSettings) },
                             onCopyText = {
                                 clipboard.setText(AnnotatedString(it))
@@ -532,6 +571,8 @@ fun D2PulseRoot(store: LocalStore) {
                             aiClient = aiClient,
                             primaryPeers = primaryPeers,
                             onOpenPlayer = { push(Route.Player(it)) },
+                            onOpenHero = { push(Route.Hero(it)) },
+                            onOpenItem = { push(Route.Item(it)) },
                             onOpenAiSettings = { push(Route.AiSettings) },
                             onCopyText = {
                                 clipboard.setText(AnnotatedString(it))
@@ -608,6 +649,59 @@ fun D2PulseRoot(store: LocalStore) {
                             store = store,
                             aiClient = aiClient,
                             onSaved = { localData = it },
+                            onToast = ::toast
+                        )
+
+                        Route.HeroBoard -> HeroBoardScreen(
+                            client = heroClient,
+                            onOpenHero = { push(Route.Hero(it)) }
+                        )
+
+                        is Route.Hero -> HeroDetailScreen(
+                            heroId = current.heroId,
+                            client = heroClient,
+                            onOpenHero = { push(Route.Hero(it)) },
+                            onOpenItem = { push(Route.Item(it)) }
+                        )
+
+                        Route.Items -> ItemsScreen(
+                            client = heroClient,
+                            onOpenItem = { push(Route.Item(it)) }
+                        )
+
+                        is Route.Item -> ItemDetailScreen(
+                            itemId = current.itemId,
+                            client = heroClient,
+                            onOpenItem = { push(Route.Item(it)) }
+                        )
+
+                        // v1.5.1 每周战报 / 迷乱奇境：数据直接从 OpenDota 取、在本机算
+                        is Route.Weekly -> WeeklyReportScreen(
+                            accountId = current.accountId,
+                            client = client,
+                            onOpenHero = { push(Route.Hero(it)) },
+                            onOpenMatch = { push(Route.Match(it)) }
+                        )
+
+                        is Route.Event -> EventReportScreen(
+                            accountId = current.accountId,
+                            client = client,
+                            onOpenHero = { push(Route.Hero(it)) },
+                            onOpenMatch = { push(Route.Match(it)) }
+                        )
+
+                        // v1.5.2 Steam 物品库存：账号列表 = 已绑定的账号（主号在前），名字用 OpenDota 的昵称，退回备注 / 编号
+                        Route.SteamInventory -> SteamInventoryScreen(
+                            apiKey = localData.settings.steamApiKey,
+                            accounts = localData.boundAccounts
+                                .sortedByDescending { it.isPrimary }
+                                .map { acc ->
+                                    val name = accountCards.find { it.account.accountId == acc.accountId }?.personaName.orEmpty()
+                                    acc.accountId to (name.ifBlank { acc.alias.ifBlank { "玩家 ${acc.accountId}" } })
+                                },
+                            store = store,
+                            steam = steamClient,
+                            onLocalDataChanged = { localData = it },
                             onToast = ::toast
                         )
                     }
@@ -1031,7 +1125,11 @@ private fun HomeScreen(
                                         Text("同队 ${pr.withGames}局 (${DotaMeta.fmtPct(pr.winRate)})", fontSize = 12.sp, color = arco.text3)
                                     }
                                 }
-                                ArcoTag(DotaMeta.fmtPct(pr.winRate), if (pr.winRate >= 50.0) "green" else "red")
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    // 队友的段位徽章（peers 接口只给段位阶数，冠绝没有名次）
+                                    pr.rankTier?.takeIf { DotaMeta.rankMedalTier(it) != null }?.let { RankMedal(it, null, size = 18.dp) }
+                                    ArcoTag(DotaMeta.fmtPct(pr.winRate), if (pr.winRate >= 50.0) "green" else "red")
+                                }
                             }
                         }
                     }
@@ -1139,7 +1237,8 @@ private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMat
                         ArcoTag(card.account.alias, if (card.account.isPrimary) "blue" else "gray")
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(card.rankShort.ifBlank { "未定级" }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.goldText)
+                        // 段位徽章（内置图片）+ 段位文字；未定级只显示文字
+                        RankMedalRow(card.rankTier, card.leaderboardRank, card.rankShort.ifBlank { "未定级" }, size = 22.dp)
                         card.displayMmr?.let { mmr ->
                             Text("·", fontSize = 12.sp, color = arco.text4)
                             Text("≈$mmr 分", fontSize = 12.sp, color = arco.text3)
@@ -1201,7 +1300,7 @@ private fun MiniAccountCard(card: BoundAccountCard, onClick: () -> Unit) {
                     ArcoTag(card.account.alias, "gray")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(card.rankShort.ifBlank { "未定级" }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.goldText)
+                    RankMedalRow(card.rankTier, card.leaderboardRank, card.rankShort.ifBlank { "未定级" }, size = 22.dp)
                     card.displayMmr?.let { mmr ->
                         Text("·", fontSize = 12.sp, color = arco.text4)
                         Text("≈$mmr 分", fontSize = 12.sp, color = arco.text3)
@@ -1311,6 +1410,10 @@ private fun PlayerScreen(
     onLocalDataChanged: (LocalStoreData) -> Unit,
     onOpenMatch: (String) -> Unit,
     onOpenPlayer: (String) -> Unit,
+    onOpenHero: (Int) -> Unit,
+    // v1.5.1：每周战报 / 迷乱奇境的详情页
+    onOpenWeekly: () -> Unit,
+    onOpenEvent: () -> Unit,
     onOpenAiSettings: () -> Unit,
     onCopyText: (String) -> Unit,
     onAddRelation: (String, String, String) -> Unit,
@@ -1359,6 +1462,40 @@ private fun PlayerScreen(
     var trend by remember { mutableStateOf<RankTrend?>(null) }
     var trendLoading by remember { mutableStateOf(false) }
 
+    // 每周战报 / 迷乱奇境：概览出来之后在后台慢慢取（不阻塞页面），到了再把卡片插进"近 20 场"下面；失败就先不显示。
+    // 两个接口和模式页签无关（最近 500 场全部模式 / 活动模式），按账号记，切页签不重取
+    var weekly by remember(accountId) { mutableStateOf<WeeklyReport?>(null) }
+    var eventReport by remember(accountId) { mutableStateOf<EventReport?>(null) }
+    // 哪个账号已经取过一次：概览每次重新加载都会走到这里，只对新的账号自动取
+    var reportsLoadedFor by remember { mutableStateOf<String?>(null) }
+
+    fun loadReports() {
+        scope.launch {
+            coroutineScope {
+                val w = async {
+                    runCatching {
+                        client.loadWeeklyReport(
+                            accountId,
+                            onRefreshed = { fresh -> weekly = fresh },
+                            onStatus = { s -> notices.set("weekly", s.toNotice()) }
+                        )
+                    }.onSuccess { weekly = it }.isSuccess
+                }
+                val e = async {
+                    runCatching {
+                        client.loadEventReport(
+                            accountId,
+                            onRefreshed = { fresh -> eventReport = fresh },
+                            onStatus = { s -> notices.set("event", s.toNotice()) }
+                        )
+                    }.onSuccess { eventReport = it }.isSuccess
+                }
+                // 两个都拿到才算取过；有一个失败（例如当时没网）下次概览重新加载时再试
+                if (w.await() && e.await()) reportsLoadedFor = accountId
+            }
+        }
+    }
+
     // AI 分析结果按"玩家 + 模式"保存在本机：再次打开时直接显示上次的结果，想重来点"重新分析"
     val aiKey = "player:$accountId:${mode.key}"
     val savedAnalysis = remember(aiKey) { aiRecall(aiKey) }
@@ -1399,6 +1536,8 @@ private fun PlayerScreen(
                 }
             }
             loading = false
+            // 概览出来之后再取每周战报 / 迷乱奇境：不抢概览的请求；取不到就先不显示卡片，不弹错误
+            if (reportsLoadedFor != accountId) loadReports()
         }
     }
 
@@ -1533,6 +1672,8 @@ private fun PlayerScreen(
             if (subTab == "radar") loadRadar()
             if (subTab == "heroes") loadHeroes()
             if (subTab == "peers") loadPeers()
+            // 战报两张卡也重新校验一遍（本地有缓存时先秒开，再后台刷新）
+            loadReports()
             // 转圈至少停留 800ms，避免一闪而过
             delay((800L - (System.currentTimeMillis() - started)).coerceAtLeast(0L))
             refreshing = false
@@ -1592,8 +1733,14 @@ private fun PlayerScreen(
     }
 
     val ov = overview ?: return
-    // 点英雄榜里的英雄后要滚到的位置：页签卡片前面的条目 = 资料卡 + 近 20 场 +（可选）提示条 +（可选）AI 卡
-    val tabsItemIndex = 2 + (if (notices.overall != null) 1 else 0) + (if (aiProfile.apiKey.isNotBlank()) 1 else 0)
+    // 点英雄榜里的英雄后要滚到的位置：页签卡片前面的条目 = 资料卡 + 近 20 场 +（可选）提示条 +（可选）战报卡 / 活动卡 +（可选）AI 卡
+    val showWeekly = weekly?.weeks?.isNotEmpty() == true
+    val showEvent = (eventReport?.games ?: 0) > 0
+    val tabsItemIndex = 2 +
+        (if (notices.overall != null) 1 else 0) +
+        (if (showWeekly) 1 else 0) +
+        (if (showEvent) 1 else 0) +
+        (if (aiProfile.apiKey.isNotBlank()) 1 else 0)
 
     if (showHeroPicker) {
         HeroPickerDialog(
@@ -1783,8 +1930,9 @@ private fun PlayerScreen(
                         )
                         Column(Modifier.weight(1f)) {
                             Text(ov.personaName, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // 小徽章 + 段位名（和网页的资料卡一致）；未定级时只写文字
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(ov.rankName.ifBlank { ov.rankShort }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.goldText)
+                                RankMedalRow(ov.rankTier, ov.leaderboardRank, ov.rankName.ifBlank { ov.rankShort }, size = 20.dp)
                                 Text(
                                     "· ID ${ov.accountId}",
                                     fontSize = 12.sp,
@@ -1940,6 +2088,14 @@ private fun PlayerScreen(
                     modifier = Modifier.padding(top = 6.dp)
                 )
             }
+        }
+
+        // 每周战报（最新一周的摘要）/ 迷乱奇境（有活动局才显示）：整张卡点进去看详情
+        if (showWeekly) weekly?.let { rep ->
+            item(key = "weekly") { PlayerWeeklyCard(rep, onOpen = { onOpenWeekly() }, onOpenHero = onOpenHero) }
+        }
+        if (showEvent) eventReport?.let { ev ->
+            item(key = "event") { PlayerEventCard(ev) { onOpenEvent() } }
         }
 
         // AI 教练：没配置密钥时不显示（入口在"我的"里）
@@ -2170,13 +2326,7 @@ private fun PlayerScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            // 点英雄看这个英雄的对局历史：切到"最近对局"并按该英雄筛选，滚到页签位置
-                                            resultFilter = "all"
-                                            subTab = "matches"
-                                            applyFilters(MatchFilters(hero = h.heroId))
-                                            scope.launch { playerListState.animateScrollToItem(tabsItemIndex) }
-                                        }
+                                        .clickable { onOpenHero(h.heroId) }
                                         .padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2212,6 +2362,22 @@ private fun PlayerScreen(
                                             trackColor = arco.fill2
                                         )
                                     }
+                                    // 行本身打开英雄资料；"对局"是原来的入口：看这个英雄的对局历史（切到"最近对局"并按该英雄筛选）
+                                    Text(
+                                        "对局",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = arco.blue,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                resultFilter = "all"
+                                                subTab = "matches"
+                                                applyFilters(MatchFilters(hero = h.heroId))
+                                                scope.launch { playerListState.animateScrollToItem(tabsItemIndex) }
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                                    )
                                     Text(
                                         DotaMeta.fmtPct(h.winRate),
                                         fontSize = 13.sp,
@@ -2251,7 +2417,13 @@ private fun PlayerScreen(
                                             Text("同队 ${pr.withGames}局 (${DotaMeta.fmtPct(pr.winRate)})$agTxt", fontSize = 12.sp, color = arco.text3)
                                         }
                                     }
-                                    ArcoTag(DotaMeta.fmtPct(pr.winRate), if (pr.winRate >= 50.0) "green" else "red")
+                                    // 段位徽章 + 同队胜率
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        pr.rankTier?.takeIf { DotaMeta.rankMedalTier(it) != null }?.let {
+                                            RankMedal(it, null, size = 18.dp)
+                                        }
+                                        ArcoTag(DotaMeta.fmtPct(pr.winRate), if (pr.winRate >= 50.0) "green" else "red")
+                                    }
                                 }
                             }
                         }
@@ -2321,6 +2493,9 @@ private fun ExploreScreen(
     onOpenPlayer: (String) -> Unit,
     onOpenPros: () -> Unit,
     onOpenEsports: () -> Unit,
+    onOpenHeroBoard: () -> Unit,
+    onOpenItems: () -> Unit,
+    onOpenHero: (Int) -> Unit,
     onOpenAiSettings: () -> Unit,
     onCopyText: (String) -> Unit,
     onToast: (String) -> Unit,
@@ -2384,6 +2559,16 @@ private fun ExploreScreen(
     ) {
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
 
+        // 英雄资料库 / 物品资料库：资料都是现成的（内置表 + Valve / OpenDota 的接口），点进去直接看
+        item {
+            ArcoCard(padding = 0.dp) {
+                Column(Modifier.padding(horizontal = 12.dp)) {
+                    ListRow(title = "英雄资料库", sub = "全部英雄 · 按段位 / 位置看胜率 · 技能 / 天赋 / 改动", onClick = onOpenHeroBoard, leading = { RowIcon(Icons.Rounded.Insights, "blue") })
+                    ListRow(title = "物品资料库", sub = "基础 / 升级 / 中立物品 · 属性 / 合成 / 胜率", onClick = onOpenItems, leading = { RowIcon(Icons.Rounded.Inventory2, "orange") })
+                }
+            }
+        }
+
         // 赛事中心：进行中的职业比赛 / 近期赛果 / 近期赛事（数据直接来自 OpenDota，见 Esports）
         item {
             val esSub = when {
@@ -2433,12 +2618,15 @@ private fun ExploreScreen(
             }
         }
 
-        // 版本英雄胜率榜：一格一个英雄（头像铺满，名字和胜率压在下沿，前三金框）
+        // 版本英雄胜率榜：一格一个英雄（头像铺满，名字和胜率压在下沿，前三金框）；"全部英雄 ›"进英雄榜（按段位 / 位置看）
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("版本英雄胜率榜", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = arco.text1, modifier = Modifier.weight(1f))
-                ArcoTag("超凡段位", "blue")
-            }
+            SectionHeader(
+                title = "版本英雄胜率榜",
+                modifier = Modifier.padding(horizontal = 0.dp),
+                aside = "超凡段位",
+                actionLabel = "全部英雄 ›",
+                onAction = onOpenHeroBoard
+            )
         }
         item {
             ArcoSegmented(
@@ -2480,7 +2668,8 @@ private fun ExploreScreen(
                                     imageUrl = h.heroIconUrl,
                                     short = h.short,
                                     colorHex = h.colorHex,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onOpenHero(h.heroId) }
                                 )
                             }
                             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -2557,7 +2746,9 @@ private fun MineScreen(
     onOpenBlacklist: () -> Unit,
     onOpenRank: () -> Unit,
     onOpenAiSettings: () -> Unit,
-    onCheckUpdate: () -> Unit
+    onCheckUpdate: () -> Unit,
+    steamApiKey: String,
+    onOpenSteam: () -> Unit
 ) {
     val arco = LocalArco.current
     val curAi = localData.settings.currentAiProfile()
@@ -2681,6 +2872,21 @@ private fun MineScreen(
                         onClick = onCheckUpdate,
                         showChevron = false,
                         leading = { RowIcon(Icons.Rounded.Refresh, "green") }
+                    )
+                }
+            }
+        }
+
+        // Steam 物品库存：用自己的 Steam Web API Key 读饰品 / 信使 / 守卫（Key 只存本机）；副标题写明 Key 的状态
+        item { SectionHeader(title = "Steam") }
+        item {
+            ArcoCard(padding = 0.dp) {
+                Column(Modifier.padding(horizontal = 12.dp)) {
+                    ListRow(
+                        title = "Steam 物品库存",
+                        sub = if (steamApiKey.isNotBlank()) "已配置 Key ${SteamItems.keyMask(steamApiKey)}" else "还没有填写 Steam Web API Key",
+                        onClick = onOpenSteam,
+                        leading = { RowIcon(Icons.Rounded.CardGiftcard, "green") }
                     )
                 }
             }

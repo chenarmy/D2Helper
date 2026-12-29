@@ -32,7 +32,11 @@ object ItemInfo {
         val lore: String
     )
 
-    private const val RAW = """1|blink|跳刀|Blink Dagger|blink.png|2250|0|component|l||600,603,604|15|0|点目标||主动：闪烁\n传送到最远1200距离的位置。\n受到来自敌方英雄或肉山的攻击时，闪烁匕首将在3秒内无法使用。|传说中这片大陆上来去如风的刺客使用的匕首。
+    // JVM 的常量池里一个字符串常量最长 65535 字节（UTF-8），物品表有 80 多 KB：拆成几段（每段都不到上限），运行时再拼起来。
+    // 生成脚本按这个格式输出；分段只按行切，内容和不分段时一字不差。
+    private val RAW: String = RAW_PART_1 + "\n" + RAW_PART_2
+
+    private const val RAW_PART_1 = """1|blink|跳刀|Blink Dagger|blink.png|2250|0|component|l||600,603,604|15|0|点目标||主动：闪烁\n传送到最远1200距离的位置。\n受到来自敌方英雄或肉山的攻击时，闪烁匕首将在3秒内无法使用。|传说中这片大陆上来去如风的刺客使用的匕首。
 2|blades_of_attack|利刃|Blades of Attack|blades_of_attack.png|450|0|component|||50,81,149,151,596,598|0|0||攻击力=+9||里面藏着的小尖刃不容小觑。
 3|broadsword|阔剑|Broadsword|broadsword.png|1000|0|component|||252,127,145,1076|0|0||攻击力=+15||骑士经典的武器选择，这把坚固的利刃用于杀敌相当可靠。
 4|chainmail|锁子甲|Chainmail|chainmail.png|500|0|component|||50,534,79,1852,229|0|0||护甲=+4||金属锁链制成的编织甲。
@@ -216,8 +220,9 @@ object ItemInfo {
 600|overwhelming_blink|大跳|Overwhelming Blink|overwhelming_blink.png|6800|0|upgrade|l|1,53||15|0|点目标|力量=+25|主动：盛势闪光\n传送到最远1200距离的位置。\n传送后，800范围内所有敌人受到100 + 50%力量值的瞬时伤害，并且额外持续受到总计为100%力量值的伤害，被减缓35%移动速度，降低70攻击速度，持续4.5秒。\n受到来自敌方英雄或肉山的攻击时，盛势闪光将在3秒内无法使用。|令人生畏的匕首，在混沌之喉中打造，凡人之手几乎无法企及。
 603|swift_blink|迅疾跳|Swift Blink|swift_blink.png|6800|0|upgrade|l|1,52||15|0|点目标|敏捷=+25|主动：迅疾闪光\n传送到最远1200距离的位置。\n传送后获得40%移动速度加成和相位移动状态，+35点敏捷，持续6秒。\n受到来自敌方英雄或肉山的攻击时，迅疾闪光将在3秒内无法使用。|一把聪颖的战刃，可以预见佩戴者的动向并加以实现。
 604|arcane_blink|秘奥跳|Arcane Blink|arcane_blink.png|6800|0|upgrade|l|1,58||9|0|点目标|智力=+25|主动：秘奥闪光\n传送到最远1400距离的位置。\n传送后回复250点生命和100点魔法。\n受到来自敌方英雄或肉山的攻击时，秘奥闪光将在3秒内无法使用。|让人精神焕发的工具，可以帮忙分担施展奥术耗费的精力。
-609|aghanims_shard|魔晶|Aghanim's Shard|aghanims_shard.png|1400|0|upgrade|l|||0|0|||被动：技能升级\n使英雄升级一个已有技能，或新增一个技能。|这块不可思议的水晶只有一名巫师知晓它的起源，而水晶的碎片几乎与赫赫有名的神杖一样让人梦寐以求。
-610|wind_waker|大风杖|Wind Waker|wind_waker.png|6800|0|upgrade|l|100,58||19|175|单位目标|移动速度=+25;魔法恢复=+3;智力=+35|主动：龙卷风\n使目标单位被卷入龙卷风中，持续2.5秒，并处于无敌状态。可以对自身、敌方单位或友方单位使用龙卷风。对自身使用后，自身能使龙卷风以300的移速进行移动。\n敌方单位落地后将受到50点魔法伤害。\n驱散类型：弱驱散|对于部分人来说，足以证明看不见的势力操控着现实位面发生的事件。
+609|aghanims_shard|魔晶|Aghanim's Shard|aghanims_shard.png|1400|0|upgrade|l|||0|0|||被动：技能升级\n使英雄升级一个已有技能，或新增一个技能。|这块不可思议的水晶只有一名巫师知晓它的起源，而水晶的碎片几乎与赫赫有名的神杖一样让人梦寐以求。"""
+
+    private const val RAW_PART_2 = """610|wind_waker|大风杖|Wind Waker|wind_waker.png|6800|0|upgrade|l|100,58||19|175|单位目标|移动速度=+25;魔法恢复=+3;智力=+35|主动：龙卷风\n使目标单位被卷入龙卷风中，持续2.5秒，并处于无敌状态。可以对自身、敌方单位或友方单位使用龙卷风。对自身使用后，自身能使龙卷风以300的移速进行移动。\n敌方单位落地后将受到50点魔法伤害。\n驱散类型：弱驱散|对于部分人来说，足以证明看不见的势力操控着现实位面发生的事件。
 635|helm_of_the_overlord|大支配|Helm of the Overlord|helm_of_the_overlord.png|5650|0|upgrade|l|164,24||40|50|单位目标|全属性=+21;护甲=+7;生命恢复=+7|主动：支配\n控制一个中立单位，其移动速度变为380。被支配单位的最大生命值将不会少于1900点。另外还将使该单位+70点基础攻击力，+12点/秒生命恢复，+4点/秒魔法恢复，+7点护甲并且目标的部分技能等级提升1级。\n被支配单位的最大生命值大于1900点时将保留原来的最大生命值。施法者会获得被支配单位的原击杀金钱和经验。被支配单位的击杀奖励为固定250金，并且不会被秒杀非英雄单位的技能直接击杀。\n被支配单位受到来自敌方英雄或肉山的伤害后3秒内无法使用支配技能。|不死的死灵法师留下的可怕头盔。
 675|psychic_headband|灵视头带|Psychic Headband|psychic_headband.png|0|1|neutral||||14|0|单位目标||主动：通灵推行\n将目标单位向自己推远400距离。|精进念力控制时发生失败的试验品，在其他方面仍然管用。
 676|ceremonial_robe|祭礼长袍|Ceremonial Robe|ceremonial_robe.png|0|2|neutral||||0|0|||被动：祭礼光环\n降低敌人10%状态抗性和10%魔法抗性。\n作用范围：850|泽伦维尔的圣物箱遭劫时遗失的其中一件物品。
@@ -311,8 +316,8 @@ object ItemInfo {
 
     fun iconUrl(icon: String): String = if (icon.isEmpty()) "" else ICON_BASE_URL + icon
 
-    /** 物品类别标签 */
-    const val CATEGORY_LABELS = mapOf(
+    /** 物品类别标签（Map 不能写成 const val） */
+    val CATEGORY_LABELS = mapOf(
         "consumable" to "消耗品", "component" to "基础配件", "secret" to "神秘商店", "upgrade" to "升级物品", "neutral" to "中立物品"
     )
 }

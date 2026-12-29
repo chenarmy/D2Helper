@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.d2pulse.app.domain.DotaMeta
+import com.d2pulse.app.domain.ItemInfo
 import com.d2pulse.app.domain.ProSceneBuilder
 import com.d2pulse.app.model.AiResultEntry
 import com.d2pulse.app.model.DraftEntry
@@ -83,6 +84,8 @@ fun MatchDetailScreenV2(
     aiClient: AiClient,
     primaryPeers: List<PeerStatItem> = emptyList(),
     onOpenPlayer: (String) -> Unit,
+    onOpenHero: (Int) -> Unit = {},
+    onOpenItem: (Int) -> Unit = {},
     onOpenAiSettings: () -> Unit,
     onCopyText: (String) -> Unit,
     onToast: (String) -> Unit,
@@ -321,6 +324,8 @@ fun MatchDetailScreenV2(
                 localData = localData,
                 primaryPeers = primaryPeers,
                 onOpenPlayer = onOpenPlayer,
+                onOpenHero = onOpenHero,
+                onOpenItem = onOpenItem,
                 onToast = onToast
             )
         }
@@ -336,6 +341,8 @@ fun MatchDetailScreenV2(
                 localData = localData,
                 primaryPeers = primaryPeers,
                 onOpenPlayer = onOpenPlayer,
+                onOpenHero = onOpenHero,
+                onOpenItem = onOpenItem,
                 onToast = onToast
             )
         }
@@ -523,10 +530,16 @@ private fun RatingHelpDialog(onDismiss: () -> Unit) {
 
 /**
  * 一位玩家的头部：英雄、名字和标记、段位 / 等级 / 关系、KDA 和这一局的评分。
- * [win] 是这名玩家所在的队伍这一局是否赢了（评分里用到）。
+ * [win] 是这名玩家所在的队伍这一局是否赢了（评分里用到）。点英雄图 / 英雄名打开英雄资料（整块的其它部分进入玩家主页）。
  */
 @Composable
-private fun PlayerHeader(p: MatchPlayerDetail, localData: LocalStoreData, primaryPeers: List<PeerStatItem>, win: Boolean) {
+private fun PlayerHeader(
+    p: MatchPlayerDetail,
+    localData: LocalStoreData,
+    primaryPeers: List<PeerStatItem>,
+    win: Boolean,
+    onOpenHero: (Int) -> Unit
+) {
     val arco = LocalArco.current
     // 这一局的评分现算，不写进 MatchPlayerDetail（它会被缓存）。刷新后同一个位置的数据可能变（例如刚结束的对局补上了百分位），
     // 所以按整份数据记，而不是只按位置记
@@ -536,7 +549,9 @@ private fun PlayerHeader(p: MatchPlayerDetail, localData: LocalStoreData, primar
     var showRatingHelp by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HeroTile(p.heroShort, p.heroColorHex, p.heroIconUrl)
+            Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { onOpenHero(p.heroId) }) {
+                HeroTile(p.heroShort, p.heroColorHex, p.heroIconUrl)
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -551,17 +566,33 @@ private fun PlayerHeader(p: MatchPlayerDetail, localData: LocalStoreData, primar
                     if (!p.isPublic) ArcoTag("匿名", "gray")
                     p.badges.forEach { b -> ArcoTag(b, badgeTone(b)) }
                 }
-                // 段位、等级、开黑分组、与我的关系：看战报时一眼认出熟人。等级写在这一行：右边一列的第二行留给这一局的评分
+                // 英雄名、段位徽章 + 段位、等级、开黑分组、与我的关系：看战报时一眼认出熟人。
+                // 这一行比原来长了：窄屏上带着开黑 / 关系标签放不下时，这段文字让位（末尾省略），标签照常显示
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        if (p.rankShort.isNotBlank()) "${p.heroName} · ${p.rankShort} · Lv.${p.level}" else "${p.heroName} · Lv.${p.level}",
-                        fontSize = 12.sp,
-                        color = arco.text3,
-                        maxLines = 1,
-                        // 这一行比原来长了"· Lv.等级"：窄屏上带着开黑 / 关系标签放不下时，这段文字让位（末尾省略），标签照常显示
-                        overflow = TextOverflow.Ellipsis,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.weight(1f, fill = false)
-                    )
+                    ) {
+                        Text(
+                            p.heroName,
+                            fontSize = 12.sp,
+                            color = arco.text3,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable { onOpenHero(p.heroId) }
+                                .padding(vertical = 2.dp)
+                        )
+                        Text("·", fontSize = 12.sp, color = arco.text4)
+                        if (p.rankShort.isNotBlank()) {
+                            // 小徽章（14dp）+ 段位文字；未定级（rankTier < 10）时 rankShort 为空，不画
+                            RankMedalRow(p.rankTier, null, p.rankShort, size = 14.dp)
+                            Text("·", fontSize = 12.sp, color = arco.text4)
+                        }
+                        Text("Lv.${p.level}", fontSize = 12.sp, color = arco.text3, maxLines = 1)
+                    }
                     if (p.partySize > 1) ArcoTag("开黑 ${p.partySize}", "orange")
                     RelationTags(p.accountId, localData, primaryPeers)
                 }
@@ -610,6 +641,8 @@ private fun TeamDetailCardV2(
     localData: LocalStoreData,
     primaryPeers: List<PeerStatItem>,
     onOpenPlayer: (String) -> Unit,
+    onOpenHero: (Int) -> Unit,
+    onOpenItem: (Int) -> Unit,
     onToast: (String) -> Unit
 ) {
     val arco = LocalArco.current
@@ -634,13 +667,17 @@ private fun TeamDetailCardV2(
                     }
                     .padding(vertical = 8.dp)
             ) {
-                PlayerHeader(p, localData, primaryPeers, win = isWinner)
+                PlayerHeader(p, localData, primaryPeers, win = isWinner, onOpenHero = onOpenHero)
                 Spacer(Modifier.height(6.dp))
 
                 // 数据都用横条 / 一句话表示，不写成行的文字
                 when (viewTab) {
                     "overview" -> {
-                        ItemBuildRow(items = p.items, backpack = p.backpack, neutral = p.neutralItem, onItemTap = onToast)
+                        // 点装备图标打开物品资料（内置表里没有的装备 — 通常是新版本刚加入的 — 没有资料页，提示一下）
+                        ItemBuildRow(
+                            items = p.items, backpack = p.backpack, neutral = p.neutralItem,
+                            onItemTap = { item -> if (ItemInfo.items.containsKey(item.id)) onOpenItem(item.id) else onToast("这件物品暂时没有资料") }
+                        )
                         Spacer(Modifier.height(6.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             StatBar("输出", fmtK(p.heroDamage), ratio(p.heroDamage, scale.damage), teamColor, Modifier.weight(1f))

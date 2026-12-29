@@ -6,6 +6,9 @@ import com.d2pulse.app.domain.MmrEstimator
 import com.d2pulse.app.domain.ProSceneBuilder
 import com.d2pulse.app.domain.ProSceneSnapshot
 import com.d2pulse.app.domain.RankTrendBuilder
+import com.d2pulse.app.domain.EventReport
+import com.d2pulse.app.domain.Reports
+import com.d2pulse.app.domain.WeeklyReport
 import com.d2pulse.app.model.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -66,7 +69,7 @@ class OpenDotaClient(
     private val cache = ApiCache(cacheDir, json)
 
     /** 一次页面加载的上下文：allowStale=true 时允许直接用过期缓存，由调用方随后后台刷新 */
-    private class LoadScope(val allowStale: Boolean) {
+    class LoadScope internal constructor(val allowStale: Boolean) {
         @Volatile
         var usedStale = false
 
@@ -118,8 +121,9 @@ class OpenDotaClient(
     /**
      * 读接口：新鲜缓存 → 过期缓存（允许时）→ 网络；网络失败再退回过期缓存。
      * 同一 URL 的并发请求只会真正发一次。force=true 时跳过缓存直接请求（例如下拉刷新）。
+     * 英雄资料 / 物品资料（HeroInfoClient）也走这里：和其它页面共用同一份磁盘缓存。
      */
-    private suspend fun getJson(
+    internal suspend fun getJson(
         scope: LoadScope,
         path: String,
         query: Map<String, String> = emptyMap(),
@@ -186,7 +190,7 @@ class OpenDotaClient(
      * 不传 onRefreshed 时，过期数据只在网络失败时兜底使用。
      * onStatus 用来告诉页面"现在显示的数据有多旧 / 刷新是否失败"。
      */
-    private suspend fun <T> loadCached(
+    internal suspend fun <T> loadCached(
         onRefreshed: ((T) -> Unit)? = null,
         onStatus: ((LoadStatus) -> Unit)? = null,
         loader: suspend (LoadScope) -> T
@@ -222,6 +226,20 @@ class OpenDotaClient(
             }
         }
         return result
+    }
+
+    /** 只看缓存（内存 / 磁盘），没有就返回 null，不发请求。给"算好一份存起来"的数据用（例如英雄榜的位置统计） */
+    internal suspend fun cachePeek(key: String): ApiCache.Entry? = cache.get(key)
+
+    /** 把算好的结果写进缓存（[ttlMs] 内视为新鲜）。写不进去只影响下次冷启动 */
+    internal suspend fun cacheStore(key: String, body: String, ttlMs: Long) {
+        try {
+            cache.put(key, body, ttlMs)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 磁盘写入失败不影响本次请求的返回
+        }
     }
 
     private fun matchTtlMs(match: JsonObject, nowMs: Long): Long {
@@ -295,7 +313,10 @@ class OpenDotaClient(
                     weekLose = wl?.intOrNull("lose") ?: 0,
                     recentOutcomes = outcomes,
                     avatarUrl = profileObj?.strOrNull("avatarfull").orEmpty(),
-                    recentMatches = matches.take(10).mapNotNull { parseMatchSummary(it.jsonObject) }
+                    recentMatches = matches.take(10).mapNotNull { parseMatchSummary(it.jsonObject) },
+                    // 段位阶数：首页卡片画段位徽章用
+                    rankTier = rankTier,
+                    leaderboardRank = prof?.intOrNull("leaderboard_rank")
                 )
             }
         }.awaitAll()
@@ -313,7 +334,7 @@ class OpenDotaClient(
                 val prof = runCatching { getJson(scope, "/players/${item.accountId}") }.getOrNull()?.jsonObject
                 val rank = DotaMeta.decodeRankTier(prof?.intOrNull("rank_tier"), prof?.intOrNull("leaderboard_rank"))
                 val name = prof?.get("profile")?.jsonObject?.strOrNull("personaname") ?: "玩家 ${item.accountId}"
-                EnrichedRelation(item, name, rank.rankShort, rank.tag)
+                EnrichedRelation(item, name, rank.rankShort, rank.tag, prof?.intOrNull("rank_tier"))
             }
         }.awaitAll()
     }
@@ -511,7 +532,8 @@ class OpenDotaClient(
             val ag = o.intOrNull("against_games") ?: 0
             val aw = o.intOrNull("against_win") ?: 0
             val awr = if (ag > 0) ((aw * 1000.0 / ag).roundToInt() / 10.0) else 0.0
-            PeerStatItem(id, o.strOrNull("personaname") ?: "玩家 $id", games, wins, wr, ag, aw, awr)
+            // peers 接口只给段位阶数、不给名次：冠绝的徽章上没有 #名次
+            PeerStatItem(id, o.strOrNull("personaname") ?: "玩家 $id", games, wins, wr, ag, aw, awr, rankTier = o.intOrNull("rank_tier"))
         }
     }
 
@@ -581,6 +603,7 @@ class OpenDotaClient(
                     accountId = accId,
                     isPublic = accId != null,
                     name = p.strOrNull("personaname") ?: (if (accId != null) "玩家 $accId" else "匿名玩家"),
+                    heroId = heroId,
                     heroName = hero.name,
                     heroShort = hero.short,
                     heroColorHex = hero.colorHex,
@@ -775,13 +798,54 @@ class OpenDotaClient(
 
     private suspend fun fetchRankTrend(accountId: String, scope: LoadScope): RankTrend = coroutineScope {
         // 段位历史一天内不会变，缓存 1 小时；大多数玩家没有历史，OpenDota 返回空数组，不算失败
-        val ratingsRes = async { runCatching { getJson(scope, "/players/$accountId/ratings", emptyMap(), 3_600_000L).jsonArray } }
+        val ratingsRes = async { runCatching { getJson(scope, "/players/$accountId/ratings", emptyMap(), TTL_RATINGS_MS).jsonArray } }
         val matchesRes = async { runCatching { getJson(scope, "/players/$accountId/matches", mapOf("lobby_type" to "7", "limit" to "100")).jsonArray } }
         val ratings = ratingsRes.await().getOrNull()
         val matches = matchesRes.await()
         // 两个都失败（没有段位历史的玩家靠对局估算，对局列表也拿不到就真的没数据可画）：把错误抛给页面
         if (ratings == null && matches.isFailure) throw matches.exceptionOrNull() ?: IllegalStateException("段位走势获取失败，请稍后再试")
         RankTrendBuilder.build(ratings, matches.getOrNull())
+    }
+
+    // ==================== 每周战报 / 迷乱奇境（v1.5.1） ====================
+
+    /**
+     * 每周战报（整理规则见 [Reports.buildWeeklyReport]）：最近 500 场对局（全部模式，缓存 4 分钟，和其它对局列表接口一样）
+     * + 段位变化历史 /ratings（缓存 1 小时，和段位走势共用一份缓存）。对局列表拿不到才算失败；段位历史拿不到按空算。
+     */
+    suspend fun loadWeeklyReport(
+        accountId: String,
+        onRefreshed: ((WeeklyReport) -> Unit)? = null,
+        onStatus: ((LoadStatus) -> Unit)? = null
+    ): WeeklyReport = loadCached(onRefreshed, onStatus) { scope -> fetchWeeklyReport(accountId, scope) }
+
+    private suspend fun fetchWeeklyReport(accountId: String, scope: LoadScope): WeeklyReport = coroutineScope {
+        val matchesDef = async { getJson(scope, "/players/$accountId/matches", mapOf("limit" to "500"), TTL_REPORT_MATCHES_MS).jsonArray }
+        // 段位历史拿不到不影响战报：只是周初 / 周末的段位显示成"无段位记录"
+        val ratingsDef = async { runCatching { getJson(scope, "/players/$accountId/ratings", emptyMap(), TTL_RATINGS_MS).jsonArray }.getOrNull() }
+        val matches = matchesDef.await()
+        val ratings = ratingsDef.await()
+        // 500 场分桶 + 统计放到后台线程
+        withContext(Dispatchers.Default) {
+            Reports.buildWeeklyReport(accountId, matches, ratings) ?: throw HttpException(502, "战报整理失败，请稍后再试")
+        }
+    }
+
+    /**
+     * 迷乱奇境（整理规则见 [Reports.buildEventReport]）：活动模式（game_mode 19）最近 100 场，缓存 4 分钟。
+     * 不带 significant=0 OpenDota 不返回活动局。
+     */
+    suspend fun loadEventReport(
+        accountId: String,
+        onRefreshed: ((EventReport) -> Unit)? = null,
+        onStatus: ((LoadStatus) -> Unit)? = null
+    ): EventReport = loadCached(onRefreshed, onStatus) { scope ->
+        val rows = getJson(
+            scope, "/players/$accountId/matches",
+            mapOf("game_mode" to Reports.EVENT_MODE.toString(), "limit" to "100", "significant" to "0"),
+            TTL_REPORT_MATCHES_MS
+        ).jsonArray
+        withContext(Dispatchers.Default) { Reports.buildEventReport(rows) ?: throw HttpException(502, "活动数据整理失败，请稍后再试") }
     }
 
     /**
@@ -989,6 +1053,10 @@ class OpenDotaClient(
 
     companion object {
         private const val TTL_MATCH_MS = 30L * 24 * 3600_000
+        /** 段位变化历史（/ratings）：一天内不会变 */
+        private const val TTL_RATINGS_MS = 60 * 60_000L
+        /** 每周战报 / 迷乱奇境用的对局列表（最近 500 场 / 活动模式 100 场）：和其它对局列表接口一样 4 分钟 */
+        private const val TTL_REPORT_MATCHES_MS = 240_000L
         private const val TTL_PRO_TEAMS_MS = 24 * 3600_000L
         private const val TTL_PRO_ROSTER_MS = 7L * 24 * 3600_000
         private const val TTL_PRO_PLAYERS_MS = 7L * 24 * 3600_000

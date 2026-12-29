@@ -229,6 +229,46 @@ object DotaMeta {
         return HeroMeta(heroId, clean, clean.take(2).uppercase(), 0xFF4E5969)
     }
 
+    /** 内置英雄表里有这个英雄时返回它；新版本刚加入、表里还没有的英雄返回 null（名字用 Valve 的英雄列表兜底） */
+    fun knownHero(heroId: Int): HeroMeta? = HERO_MAP[heroId]
+
+    /** 英雄的内部名（npc_dota_hero_ 后面那一段）：OpenDota 的 hero_abilities 按它分组 */
+    fun heroSlug(heroId: Int): String? = HERO_SLUG_MAP[heroId]
+
+    /** 英雄在 OpenDota 常量里的键，例如 npc_dota_hero_ember_spirit */
+    fun heroKey(heroId: Int): String? = HERO_SLUG_MAP[heroId]?.let { "npc_dota_hero_$it" }
+
+    /** [heroKey] 的反查：npc_dota_hero_axe → 2。Steam 的饰品标签里给的就是这种键；表里没有的英雄返回 null */
+    fun heroIdForKey(key: String): Int? = HERO_SLUG_MAP.entries.firstOrNull { "npc_dota_hero_${it.value}" == key }?.key
+
+    // ---- 段位徽章 ----
+    // 段位图片内置在 drawable-nodpi（rank_1..8 + rank_star），不依赖网络。
+    // rankTier = 阶数 × 10 + 星数（74 = 超凡 IV）；< 10 是未定级，不显示徽章；冠绝（80+）没有星，显示名次。
+
+    val BRACKET_NAMES = listOf("先锋", "卫士", "中军", "统帅", "传奇", "万古", "超凡", "冠绝")
+    private val ROMAN_NUM = listOf("", "I", "II", "III", "IV", "V")
+
+    /** 徽章的阶数（1 先锋 … 8 冠绝，超过 8 也按 8 算）；未定级（< 10 或没有）时为 null */
+    fun rankMedalTier(rankTier: Int?): Int? {
+        val t = rankTier ?: return null
+        if (t < 10) return null
+        return min(8, t / 10)
+    }
+
+    /** 徽章下面画几颗星；冠绝没有星（显示名次），未定级为 0 */
+    fun rankMedalStars(rankTier: Int?): Int {
+        val tier = rankMedalTier(rankTier) ?: return 0
+        return if (tier == 8) 0 else (rankTier ?: 0) % 10
+    }
+
+    /** 徽章的文字说明（无障碍描述、悬停提示）："超凡 IV" / "冠绝 #12" */
+    fun rankMedalLabel(rankTier: Int?, leaderboardRank: Int? = null): String {
+        val tier = rankMedalTier(rankTier) ?: return ""
+        val name = BRACKET_NAMES[tier - 1]
+        if (tier == 8) return if (leaderboardRank != null && leaderboardRank > 0) "$name #$leaderboardRank" else name
+        return "$name ${ROMAN_NUM.getOrElse(rankMedalStars(rankTier)) { "" }}".trim()
+    }
+
     fun normalizeAccountId(raw: String): String? {
         val cleaned = raw.trim()
         if (cleaned.isEmpty() || !cleaned.all { it.isDigit() }) return null

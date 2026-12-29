@@ -65,7 +65,9 @@ data class AppSettings(
         baseUrl = "https://open.bigmodel.cn/api/coding/paas/v4",
         apiKey = "",
         model = "glm-4.7"
-    )
+    ),
+    // Steam Web API Key（Steam 物品库存用）：只存在本机、只发给 Steam；备份文件里不导出（BackupCodec 只导出账号和名单）
+    val steamApiKey: String = ""
 ) {
     fun currentAiProfile(): LlmProfile = if (activeAiProvider == "zhipu") zhipu else deepseek
 }
@@ -100,14 +102,18 @@ data class BoundAccountCard(
     val recentOutcomes: List<Boolean>,
     // 头像和最近 10 场天梯对局：首页的本周战绩卡直接摆出来，不用点进档案
     val avatarUrl: String = "",
-    val recentMatches: List<MatchSummary> = emptyList()
+    val recentMatches: List<MatchSummary> = emptyList(),
+    // 段位阶数（rankTier = 阶数 × 10 + 星数）和冠绝名次：卡片上画段位徽章
+    val rankTier: Int? = null,
+    val leaderboardRank: Int? = null
 )
 
 data class EnrichedRelation(
     val item: RelationItem,
     val personaName: String,
     val rankShort: String,
-    val rankTag: String
+    val rankTag: String,
+    val rankTier: Int? = null
 )
 
 data class SearchCandidate(
@@ -248,7 +254,9 @@ data class PeerStatItem(
     val winRate: Double,
     val againstGames: Int = 0,
     val againstWins: Int = 0,
-    val againstWinRate: Double = 0.0
+    val againstWinRate: Double = 0.0,
+    // 段位阶数（阶数 × 10 + 星数），列表里画段位徽章用；未定级时为 null 或 < 10
+    val rankTier: Int? = null
 )
 
 /** 一件装备：[name] 用于显示，[iconUrl] 为空或加载失败时界面回退成文字 */
@@ -262,6 +270,8 @@ data class MatchPlayerDetail(
     val accountId: String?,
     val isPublic: Boolean,
     val name: String,
+    // 英雄编号：点英雄名 / 英雄图打开英雄资料
+    val heroId: Int = 0,
     val heroName: String,
     val heroShort: String,
     val heroColorHex: Long,

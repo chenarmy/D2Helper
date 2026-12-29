@@ -256,7 +256,7 @@ fun HeroTile(
 /**
  * 出装：一排装备图标，依次是身上的 6 格、背包、中立物品（用一条细竖线和身上的装备隔开，不加文字和边框）。
  * 没有图标地址、或图标加载失败时，格子回退为装备名称的前两个字。
- * 点一下图标会通过 [onItemTap] 报出装备名称（浅色图标在小尺寸下不容易认出来）。
+ * 点一下图标会通过 [onItemTap] 报出这件装备（浅色图标在小尺寸下不容易认出来；对局战报里用它打开物品资料）。
  */
 @Composable
 fun ItemBuildRow(
@@ -264,7 +264,7 @@ fun ItemBuildRow(
     modifier: Modifier = Modifier,
     backpack: List<MatchItem> = emptyList(),
     neutral: MatchItem? = null,
-    onItemTap: (String) -> Unit = {}
+    onItemTap: (MatchItem) -> Unit = {}
 ) {
     val arco = LocalArco.current
     // 10 件（6 + 3 背包 + 1 中立）全有时 30dp 的格子会超出小屏宽度，格子多时整体缩小
@@ -287,13 +287,13 @@ fun ItemBuildRow(
 
 /** 一格装备：有图标就显示图标，没有或加载失败时回退为名称的前两个字 */
 @Composable
-private fun ItemTile(item: MatchItem, size: Dp = 30.dp, onTap: (String) -> Unit) {
+private fun ItemTile(item: MatchItem, size: Dp = 30.dp, onTap: (MatchItem) -> Unit) {
     val arco = LocalArco.current
     val tileMod = Modifier
         .size(size)
         .clip(RoundedCornerShape(5.dp))
         .background(arco.fill2)
-        .clickable { onTap(item.name) }
+        .clickable { onTap(item) }
     if (item.iconUrl.isNotBlank()) {
         SubcomposeAsyncImage(
             model = item.iconUrl,

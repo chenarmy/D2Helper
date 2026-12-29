@@ -1,5 +1,6 @@
 package com.d2pulse.app.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,6 +56,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
+import com.d2pulse.app.R
+import com.d2pulse.app.domain.DotaMeta
 import com.d2pulse.app.model.MatchSummary
 import com.d2pulse.app.ui.theme.LocalArco
 
@@ -220,7 +224,7 @@ fun HeroFormTile(m: MatchSummary, modifier: Modifier = Modifier, onClick: () -> 
     }
 }
 
-/// 版本胜率榜的一格：英雄图铺满正方形，名字和胜率压在下沿；前三名金框
+/// 版本胜率榜的一格：英雄图铺满正方形，名字和胜率压在下沿；前三名金框。点一下打开这个英雄的资料
 @Composable
 fun HeroBoardTile(
     rank: Int,
@@ -233,7 +237,8 @@ fun HeroBoardTile(
     imageUrl: String,
     short: String,
     colorHex: Long,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {}
 ) {
     val arco = LocalArco.current
     val shape = RoundedCornerShape(12.dp)
@@ -243,6 +248,7 @@ fun HeroBoardTile(
             .clip(shape)
             .background(Color(colorHex))
             .then(if (top) Modifier.border(2.dp, arco.gold, shape) else Modifier)
+            .clickable { onClick() }
     ) {
         if (imageUrl.isNotBlank()) {
             PlainImage(imageUrl, name, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
@@ -462,38 +468,68 @@ fun StatStrip(values: List<Pair<String, String>>, modifier: Modifier = Modifier,
     }
 }
 
+/** 段位徽章用的内置图片：drawable-nodpi/rank_1..8.png（64×64），不依赖网络 */
+private fun rankMedalDrawable(tier: Int): Int = when (tier) {
+    1 -> R.drawable.rank_1
+    2 -> R.drawable.rank_2
+    3 -> R.drawable.rank_3
+    4 -> R.drawable.rank_4
+    5 -> R.drawable.rank_5
+    6 -> R.drawable.rank_6
+    7 -> R.drawable.rank_7
+    else -> R.drawable.rank_8
+}
+
 /**
- * 段位徽章：Valve 的段位图（OpenDota 托管），星星条叠在徽章下沿；冠绝只有徽章。
- * [rankTier] = 阶数（1~8）× 10 + 星数；阶数不在范围内时什么都不画。
+ * 段位徽章：内置的段位图（rank_1..8）+ 星星（rank_star 重复"星数"次）叠在徽章下沿；冠绝没有星，有名次时显示 #名次。
+ * [rankTier] = 阶数（1~8）× 10 + 星数；未定级（< 10 或没有）时什么都不画。
+ * 星星按徽章宽度的 0.42 倍排一行（和 H5 一致），星多时缩小到不超出徽章宽度。
+ * 资料卡用 56dp，列表 / 对局行里用 14~22dp（见 [RankMedalRow]）。
  */
 @Composable
 fun RankMedal(rankTier: Int?, leaderboardRank: Int?, size: Dp = 56.dp, modifier: Modifier = Modifier) {
-    if (rankTier == null) return
-    val tier = rankTier / 10
-    val star = rankTier % 10
-    if (tier !in 1..8) return
-    val base = "https://www.opendota.com/assets/images/dota2/rank_icons/"
-    val label = if (tier == 8 && leaderboardRank != null) "冠绝 #$leaderboardRank" else "段位徽章"
-    Box(modifier.size(width = size, height = size * 1.1f)) {
-        PlainImage(
-            base + "rank_icon_$tier.png",
-            label,
-            Modifier
-                .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .fillMaxHeight(0.8f)
+    val arco = LocalArco.current
+    val tier = DotaMeta.rankMedalTier(rankTier) ?: return
+    val stars = DotaMeta.rankMedalStars(rankTier)
+    val rank = leaderboardRank?.takeIf { it > 0 }
+    Column(modifier.width(size), horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(
+            painter = painterResource(rankMedalDrawable(tier)),
+            contentDescription = DotaMeta.rankMedalLabel(rankTier, leaderboardRank),
+            modifier = Modifier.size(size),
+            contentScale = ContentScale.Fit
         )
-        if (tier < 8 && star >= 1) {
-            PlainImage(
-                base + "rank_star_$star.png",
-                null,
-                Modifier
-                    .align(Alignment.TopStart)
-                    .offset(y = size * 0.56f)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.6f)
+        if (stars > 0) {
+            Row(Modifier.offset(y = (-2).dp)) {
+                repeat(stars) {
+                    Image(
+                        painter = painterResource(R.drawable.rank_star),
+                        contentDescription = null,
+                        modifier = Modifier.size(size * minOf(0.42f, 1f / stars)),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+            }
+        } else if (tier == 8 && rank != null) {
+            Text(
+                text = "#$rank",
+                fontSize = (size.value * 0.2f).coerceIn(9f, 11f).sp,
+                fontWeight = FontWeight.Bold,
+                color = arco.textRed,
+                lineHeight = 11.sp,
+                maxLines = 1
             )
         }
+    }
+}
+
+/** 徽章 + 段位文字（资料卡、对局行、好友列表里用）：未定级时只画文字 */
+@Composable
+fun RankMedalRow(rankTier: Int?, leaderboardRank: Int?, text: String, size: Dp = 22.dp, modifier: Modifier = Modifier, textColor: Color? = null) {
+    val arco = LocalArco.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (DotaMeta.rankMedalTier(rankTier) != null) RankMedal(rankTier, leaderboardRank, size)
+        Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = textColor ?: arco.goldText, maxLines = 1)
     }
 }
 

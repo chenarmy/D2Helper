@@ -4,6 +4,7 @@ import android.content.Context
 import com.d2pulse.app.domain.BackupCodec
 import com.d2pulse.app.domain.BackupFile
 import com.d2pulse.app.domain.ImportResult
+import com.d2pulse.app.domain.SteamItems
 import com.d2pulse.app.model.AiResultEntry
 import com.d2pulse.app.model.AppSettings
 import com.d2pulse.app.model.BoundAccount
@@ -98,6 +99,16 @@ class LocalStore(context: Context) {
 
     fun updateSettings(patch: (AppSettings) -> AppSettings): LocalStoreData {
         return save(cache.copy(settings = patch(cache.settings)))
+    }
+
+    /**
+     * 保存 Steam Web API Key（只存本机）。空串 = 清除；不是 32 位十六进制的不保存、返回 null（页面据此提示）。
+     * 要改它只能走这里（要校验格式）；别处的 updateSettings 不会碰它。
+     */
+    fun setSteamApiKey(raw: String): LocalStoreData? {
+        val trimmed = raw.trim()
+        if (trimmed.isNotEmpty() && !SteamItems.looksLikeSteamKey(trimmed)) return null
+        return save(cache.copy(settings = cache.settings.copy(steamApiKey = trimmed)))
     }
 
     /** 记录"刚刚为已绑定账号提交过自动刷新"，用于 10 分钟节流 */

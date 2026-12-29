@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.d2pulse.app.domain.DotaMeta
@@ -185,8 +186,9 @@ private fun SocialRelationRow(
             AvatarBadge(r.personaName, size = 36.dp, circle = true)
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(r.personaName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1)
-                    ArcoTag(r.rankShort, r.rankTag)
+                    Text(r.personaName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    // 段位徽章 + 段位名（和首页卡片一致）；未定级时只有文字
+                    RankMedalRow(r.rankTier, null, r.rankShort.ifBlank { "未定级" }, size = 16.dp)
                     if (type == "FOLLOW") ArcoTag("关注", "purple")
                 }
                 Text(r.item.remark.ifBlank { "ID ${r.item.accountId}" }, fontSize = 12.sp, color = arco.text3)
