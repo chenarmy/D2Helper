@@ -431,18 +431,21 @@ page {
   box-sizing: border-box;
 }
 
-/* ---------- 段位徽章（v1.5.0）：内置的段位图 + 星星条，模板在 templates/medal.wxml ----------
-   徽章 + 星星 / 名次竖着排；尺寸只有三档：xs（对局行、好友条）sm（资料行）lg（玩家页资料卡）。
-   星星宽约徽章的 42%，挨着排；冠绝（8 阶）没有星星，徽章下面写名次 */
+/* ---------- 段位徽章（v1.5.0）：内置的段位图 + 星图，模板在 templates/medal.wxml ----------
+   徽章 + 名次竖着排；尺寸只有三档：xs（对局行、好友条）sm（资料行）lg（玩家页资料卡）。
+   星图 rank_star_N 是一整幅画布（顶部弧形排着 N 颗星），和徽章同尺寸、左上角对齐叠放（和 OpenDota 一样）；
+   冠绝（8 阶）没有星星，徽章下面写名次 */
 .md { display: inline-flex; flex-direction: column; align-items: center; justify-content: flex-start; flex-shrink: 0; line-height: 0; vertical-align: middle; }
-.md-img { display: block; width: 100%; }
-.md-stars { display: flex; justify-content: center; margin-top: -2rpx; }
-.md-star { display: block; width: 42%; }
+.md-box { position: relative; width: 100%; }
+.md-img, .md-stars { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 .md-rank { font-size: 20rpx; font-weight: 700; color: var(--text-red); line-height: 1.2; margin-top: 2rpx; }
 .md-row { display: inline-flex; align-items: center; gap: 8rpx; min-width: 0; }
 .md-xs { width: 36rpx; }
+.md-xs .md-box { width: 36rpx; height: 36rpx; }
 .md-sm { width: 48rpx; }
+.md-sm .md-box { width: 48rpx; height: 48rpx; }
 .md-lg { width: 112rpx; filter: drop-shadow(0 8rpx 16rpx rgba(0, 0, 0, 0.35)); }
+.md-lg .md-box { width: 112rpx; height: 112rpx; }
 
 /* ---------- v1.5.1 每周战报 / 迷乱奇境（玩家页的入口卡、每周战报页、活动页共用）----------
    一周 = 标签 + "N 场 · 胜率" + 胜率条；细节展开后是 3 列的数字格（.wk-stats）和几行说明（.wk-sub） */

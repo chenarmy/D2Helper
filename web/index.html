@@ -809,10 +809,8 @@
   .hero-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); margin-top: 2px; cursor: pointer; text-shadow: 0 1px 8px var(--hero-shade); }
   .hero-sub .t-gold { font-weight: 700; }
   .hero-rank { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
-  .medal { position: relative; display: inline-block; flex-shrink: 0; }
-  .medal img { display: block; pointer-events: none; }
-  .medal .medal-tier { width: 100%; height: 80%; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35)); }
-  .medal .medal-star { position: absolute; left: 0; top: 56%; width: 100%; height: 60%; object-fit: contain; }
+  .medal img { pointer-events: none; }
+  .medal-lg .medal-img { filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35)); }
   .hero-mmr { font-size: 24px; font-weight: 800; line-height: 1.05; color: var(--gold-text); letter-spacing: -0.5px; margin-top: 0; }
   .hero-mmr-lbl { font-size: 12px; color: var(--text-3); margin-top: 2px; }
   /* 浅色主题的资料卡换成"封面横幅"：英雄原图铺在卡片顶部，文字全部落在白底上，保证可读 */
@@ -1065,10 +1063,10 @@
 </style>
 <style>
 /* ---- v1.5.0 英雄资料 / 物品资料 / 段位图片 ---- */
-.medal { display: inline-flex; flex-direction: column; align-items: center; justify-content: flex-start; line-height: 0; vertical-align: middle; }
-.medal > img { width: var(--medal, 22px); height: var(--medal, 22px); display: block; image-rendering: auto; }
-.medal-stars { display: flex; gap: 0; margin-top: -2px; }
-.medal-stars img { width: calc(var(--medal, 22px) * 0.42); height: calc(var(--medal, 22px) * 0.42); display: block; }
+.medal { display: inline-flex; flex-direction: column; align-items: center; justify-content: flex-start; line-height: 0; vertical-align: middle; flex-shrink: 0; }
+.medal-img { position: relative; display: block; width: var(--medal, 22px); height: var(--medal, 22px); }
+.medal-img > img { width: 100%; height: 100%; display: block; image-rendering: auto; }
+.medal-stars { position: absolute; left: 0; top: 0; }
 .medal-rank { font-size: 10px; font-weight: 700; color: var(--text-red); line-height: 1; margin-top: 1px; }
 .medal-row { display: inline-flex; align-items: center; gap: 6px; }
 .hb-toolbar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
@@ -1081,7 +1079,7 @@
 .hb-chips::-webkit-scrollbar { display: none; }
 .hb-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border-2); background: var(--bg-card); color: var(--text-2); font-size: 12px; white-space: nowrap; cursor: pointer; }
 .hb-chip.active { background: var(--arcoblue-1); color: var(--text-blue); border-color: var(--arcoblue-5); font-weight: 600; }
-.hb-chip .medal > img { width: 16px; height: 16px; }
+.hb-chip .medal-img { width: 16px; height: 16px; }
 .hb-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--bg-card); border-bottom: 1px solid var(--border-1); cursor: pointer; }
 .hb-row:active { background: var(--fill-1); }
 .hb-tier { flex: 0 0 30px; text-align: center; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 3px 0; background: var(--fill-2); color: var(--text-3); }
@@ -1719,15 +1717,9 @@ function icon(name) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 }
 
-// 段位徽章：Valve 的段位图（OpenDota 托管），星星条叠在徽章下沿；冠绝只有徽章
+// 资料页右侧的大徽章：和其它地方同一套本地图（medalHtml），大尺寸带一点投影
 function rankMedalHtml(rankTier, leaderboardRank = null, size = 56) {
-  const tier = Math.floor(Number(rankTier) / 10);
-  const star = Number(rankTier) % 10;
-  if (!rankTier || tier < 1 || tier > 8) return '';
-  const base = 'https://www.opendota.com/assets/images/dota2/rank_icons/';
-  const stars = (tier < 8 && star >= 1) ? `<img class="medal-star" src="${base}rank_star_${star}.png" alt=""/>` : '';
-  const label = tier === 8 && leaderboardRank ? `冠绝 #${leaderboardRank}` : '段位徽章';
-  return `<span class="medal" style="width:${size}px;height:${size * 1.1}px" title="${label}"><img class="medal-tier" src="${base}rank_icon_${tier}.png" alt="${label}"/>${stars}</span>`;
+  return `<span class="medal-lg">${medalHtml(rankTier, leaderboardRank, size)}</span>`;
 }
 
 
@@ -2258,22 +2250,30 @@ function openPartyPicker() {
 }
 // ==================== RENDER ====================
 // ==================== v1.5.0 段位图片 / 英雄资料 / 物品资料 ====================
-// 段位图片在 /assets/rank（小程序 / Android / iOS 内置同名资源）：tier 1~8 对应先锋 ~ 冠绝，星数叠在下面
+// 段位图片在 /assets/rank（小程序 / Android / iOS 内置同名资源）：tier 1~8 对应先锋 ~ 冠绝，星图叠在上面
 const BRACKET_LABELS = { all: '全部段位', 1: '先锋', 2: '卫士', 3: '中军', 4: '统帅', 5: '传奇', 6: '万古', 7: '超凡', 8: '冠绝' };
 const ROMAN_NUM = ['', 'I', 'II', 'III', 'IV', 'V'];
 const POSITION_LABELS = { 1: '优势路', 2: '中路', 3: '劣势路', 4: '半辅助', 5: '纯辅助' };
 
-// rankTier：段位编号（74 = 超凡 IV；< 10 未定级）。size：徽章边长（px）
+// 段位图的路径：冠绝名次 ≤ 10 用 rank_8c、≤ 100 用 rank_8b（OpenDota 的高阶徽章），其余按阶数
+function medalSrc(tier, leaderboardRank = null) {
+  const rank = Number(leaderboardRank) || 0;
+  const variant = tier === 8 && rank > 0 ? (rank <= 10 ? 'c' : rank <= 100 ? 'b' : '') : '';
+  return `/assets/rank/rank_${tier}${variant}.png`;
+}
+// rankTier：段位编号（74 = 超凡 IV；< 10 未定级）；size：徽章边长（px）。
+// 星图用 OpenDota 的 rank_star_N（一整幅画布，顶部弧形排着 N 颗星），和徽章同尺寸、左上角对齐叠在一起；
+// 冠绝没有星，有名次时显示 #名次，名次 ≤ 100 / ≤ 10 用高阶徽章 rank_8b / rank_8c（和 OpenDota 一致）
 function medalHtml(rankTier, leaderboardRank = null, size = 22) {
   const t = Number(rankTier) || 0;
   if (t < 10) return '';
   const tier = Math.min(8, Math.floor(t / 10));
-  const star = tier === 8 ? 0 : (t % 10);
-  const label = tier === 8 ? `冠绝${leaderboardRank ? ' #' + leaderboardRank : ''}` : `${BRACKET_LABELS[tier]} ${ROMAN_NUM[star] || ''}`.trim();
-  const stars = tier === 8
-    ? (leaderboardRank ? `<span class="medal-rank">#${escapeHtml(String(leaderboardRank))}</span>` : '')
-    : `<span class="medal-stars">${'<img src="/assets/rank/rank_star.png" alt="★">'.repeat(star)}</span>`;
-  return `<span class="medal" style="--medal:${Number(size) || 22}px" title="${escapeHtml(label)}"><img src="/assets/rank/rank_${tier}.png" alt="${escapeHtml(label)}">${stars}</span>`;
+  const star = tier === 8 ? 0 : Math.min(5, t % 10);
+  const rankNum = Number(leaderboardRank) || 0;
+  const label = tier === 8 ? `冠绝${rankNum > 0 ? ' #' + rankNum : ''}` : `${BRACKET_LABELS[tier]} ${ROMAN_NUM[star] || ''}`.trim();
+  const stars = star > 0 ? `<img class="medal-stars" src="/assets/rank/rank_star_${star}.png" alt="">` : '';
+  const rank = tier === 8 && rankNum > 0 ? `<span class="medal-rank">#${escapeHtml(String(rankNum))}</span>` : '';
+  return `<span class="medal" style="--medal:${Number(size) || 22}px" title="${escapeHtml(label)}"><span class="medal-img"><img src="${medalSrc(tier, rankNum)}" alt="${escapeHtml(label)}">${stars}</span>${rank}</span>`;
 }
 
 // 徽章 + 文字（资料卡、对局行里用）
@@ -2519,7 +2519,7 @@ function renderHome() {
         ${avatarHtml(a.avatarUrl, a.personaName)}
         <div class="week-id">
           <div class="week-name">${escapeHtml(a.personaName)}${a.alias ? `<span class="a-tag ${a.isPrimary ? 'a-tag-blue' : 'a-tag-gray'}">${escapeHtml(a.alias)}</span>` : ''}</div>
-          <div class="week-sub">${medalRowHtml(a.rankTier, a.leaderboardRank, a.rankShort || '未定级', 20)}${a.displayMmr != null ? `<span class="dot">·</span><span>≈${a.displayMmr} 分</span>` : ''}</div>
+          <div class="week-sub">${medalRowHtml(a.rankTier, a.leaderboardRank, a.rankShort || '未定级', 22)}${a.displayMmr != null ? `<span class="dot">·</span><span>≈${a.displayMmr} 分</span>` : ''}</div>
         </div>
         <div class="week-wl"><span class="t-win">${a.weekWin} 胜</span> <span class="t-dim">/</span> <span class="t-loss">${a.weekLose} 负</span></div>
         <span class="row-chev">${icon('chevron')}</span>
@@ -2535,7 +2535,7 @@ function renderHome() {
       ${avatarHtml(a.avatarUrl, a.personaName)}
       <div class="mini-acct-main">
         <div class="week-name"><span class="wn">${escapeHtml(a.personaName)}</span>${a.alias ? `<span class="a-tag a-tag-gray">${escapeHtml(a.alias)}</span>` : ''}</div>
-        <div class="week-sub">${medalRowHtml(a.rankTier, a.leaderboardRank, a.rankShort || '未定级', 20)}${a.displayMmr != null ? `<span class="dot">·</span><span>≈${a.displayMmr} 分</span>` : ''}</div>
+        <div class="week-sub">${medalRowHtml(a.rankTier, a.leaderboardRank, a.rankShort || '未定级', 22)}${a.displayMmr != null ? `<span class="dot">·</span><span>≈${a.displayMmr} 分</span>` : ''}</div>
       </div>
       <div class="week-wl"><span class="t-win">${a.weekWin} 胜</span> <span class="t-dim">/</span> <span class="t-loss">${a.weekLose} 负</span></div>
       <span class="row-chev">${icon('chevron')}</span>

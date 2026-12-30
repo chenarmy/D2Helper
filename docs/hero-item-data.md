@@ -16,7 +16,7 @@
 | 物品中文描述 / 属性 / 背景 / 合成 / 分类 | 发版前跑 `node tools/item-info/generate.mjs`，生成四端共用的物品表（Android `ItemInfo.kt`、iOS `ItemInfo.swift`、小程序 `utils/itemInfo.js`、服务端 `constants/itemInfo.js`） | 静态 |
 | 物品胜率 | OpenDota `/scenarios/itemTimings?item=<内部名>` 各行 games / wins 加总（只覆盖会"做出来"的装备；消耗品显示 --） | 1 天 |
 | 物品改动 | 同补丁说明：`items[]` / `neutral_items[]` 的 `ability_id` 就是物品编号 | 1 天 |
-| 段位图片 | OpenDota 段位图标缩小后内置：`tools/rank-icons/generate.ps1` → `web/assets/rank/`、`miniprogram/assets/rank/`、Android `drawable-nodpi/rank_1..8.png + rank_star.png`、iOS `RankMedal1..8` / `RankStar` 图像集 | 静态 |
+| 段位图片 | OpenDota 段位图标缩小后内置（`tools/rank-icons/generate.ps1`）：`web/assets/rank/`、`miniprogram/assets/rank/`、Android `drawable-nodpi/rank_1..8 + rank_8b/8c + rank_star_1..5.png`、iOS `RankMedal1..8` / `RankMedal8b` / `RankMedal8c` / `RankStar1..5` 图集。星图 `rank_star_N` 是 256 画布、顶部弧形排着 N 颗星的整图，必须和徽章同尺寸、左上角对齐叠放（OpenDota 的摆法），不能裁切或按星重复；冠绝名次 ≤ 100 用 `rank_8b`、≤ 10 用 `rank_8c` | 静态 |
 
 Valve 接口成功时 `result.status` 是 1（或没有这个字段）；8 = 没有这份数据。请求带浏览器 `User-Agent`。
 
@@ -49,7 +49,7 @@ Valve 接口成功时 `result.status` 是 1（或没有这个字段）；8 = 没
 - `GET /api/meta/heroes/:id/changes` → `{ patches: [{ version, date, notes: [{ key, name, lines[] }] }] }`
 - `GET /api/meta/items` → `{ groups: [basic / upgrade / neutral → sections → items], ratesReady, maxGames }`
 - `GET /api/meta/items/:id` → 物品资料 + `components[]` + `builds[]` + `changes[]` + `rates`
-- `GET /api/meta/ranks` → 每档段位带 `medal` / `star` 图片路径
+- `GET /api/meta/ranks` → 每档段位带 `medal` / `stars`（冠绝另有 `variants`：前 100 / 前 10）图片路径
 - 账号 / 关系列表多了 `rankTier`、`leaderboardRank`（段位图片用）
 
 ## 各端落点

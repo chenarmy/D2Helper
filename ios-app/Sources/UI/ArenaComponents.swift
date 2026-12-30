@@ -394,45 +394,42 @@ struct StatStrip: View {
 }
 
 /**
- 段位徽章（v1.5.0）：内置的段位图 RankMedal1…8（先锋 … 冠绝，OpenDota 的段位图标缩小后随 App 打包）
- + 叠在下沿的星星 RankStar × 星数；冠绝没有星，有名次时在下面写 "#名次"。
- rankTier = 阶数（1~8）× 10 + 星数（见 DotaMeta.rankMedal）；未定级（< 10）时什么都不画。
+ * 段位徽章（v1.5.0）：内置的段位图 RankMedal1…8（先锋 … 冠绝，OpenDota 的段位图标缩小后随 App 打包；冠绝百名 /
+ * 十名以内用 RankMedal8b / RankMedal8c）+ 同尺寸叠在上面的星图 RankStar1…5（每张是一整幅画布、顶部弧形排着 N 颗星，
+ * 和 OpenDota 的摆法一致：左上角对齐叠放，星星弧在徽章上沿）；冠绝没有星，有名次时在下面写 "#名次"。
+ * rankTier = 阶数（1~8）× 10 + 星数（见 DotaMeta.rankMedal）；未定级（< 10）时什么都不画。
  */
 struct RankMedal: View {
     let rankTier: Int?
     let leaderboardRank: Int?
-    /// 徽章边长；星星约 0.42 倍
+    /// 徽章边长（星图和徽章同边长）
     var size: CGFloat = 56
     let theme: ArcoTheme
 
     var body: some View {
-        if let medal = DotaMeta.rankMedal(rankTier: rankTier) {
+        if let medal = DotaMeta.rankMedal(rankTier: rankTier, leaderboardRank: leaderboardRank) {
             VStack(spacing: 0) {
-                Image("RankMedal\(medal.tier)")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: size, height: size)
-                    .accessibilityLabel(DotaMeta.decodeRankTier(rankTier, leaderboardRank: leaderboardRank).rankName)
-                if medal.tier == 8 {
-                    if let rank = leaderboardRank {
-                        Text("#\(rank)")
-                            .font(.system(size: max(9, size * 0.18), weight: .bold))
-                            .foregroundColor(theme.textRed)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .padding(.top, 1)
+                // 徽章和星图同尺寸、左上角对齐叠放（星图的 256 画布顶部弧形排着星，和 OpenDota 的摆法一致）
+                ZStack(alignment: .topLeading) {
+                    Image("RankMedal\(medal.tier)\(medal.variant)")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: size, height: size)
+                        .accessibilityLabel(DotaMeta.decodeRankTier(rankTier, leaderboardRank: leaderboardRank).rankName)
+                    if medal.star > 0 {
+                        Image("RankStar\(medal.star)")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: size, height: size)
                     }
-                } else if medal.star > 0 {
-                    // 星星压在徽章下沿上（不占布局，小尺寸的行里也不会把行撑高）
-                    HStack(spacing: 0) {
-                        ForEach(0..<medal.star, id: \.self) { _ in
-                            Image("RankStar")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: size * 0.42, height: size * 0.42)
-                        }
-                    }
-                    .offset(y: -size * 0.08)
+                }
+                if medal.tier == 8, let rank = leaderboardRank, rank > 0 {
+                    Text("#\(rank)")
+                        .font(.system(size: max(9, size * 0.18), weight: .bold))
+                        .foregroundColor(theme.textRed)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.top, 1)
                 }
             }
         }
@@ -444,7 +441,7 @@ struct RankMedalRow: View {
     let rankTier: Int?
     let leaderboardRank: Int?
     let text: String
-    var size: CGFloat = 18
+    var size: CGFloat = 22
     /// 文字颜色，默认是段位的金色
     var color: Color? = nil
     let theme: ArcoTheme
@@ -766,7 +763,7 @@ struct WeekCard: View {
                             ArcoTagView(text: card.account.alias, tone: card.account.isPrimary ? "blue" : "gray", theme: theme)
                         }
                         HStack(spacing: 6) {
-                            RankMedalRow(rankTier: card.rankTier, leaderboardRank: card.leaderboardRank, text: card.rankShort.isEmpty ? "未定级" : card.rankShort, size: 18, theme: theme)
+                            RankMedalRow(rankTier: card.rankTier, leaderboardRank: card.leaderboardRank, text: card.rankShort.isEmpty ? "未定级" : card.rankShort, size: 22, theme: theme)
                             if let mmr = card.displayMmr {
                                 Text("·").font(.system(size: 12)).foregroundColor(theme.text4)
                                 Text("≈\(mmr) 分").font(.system(size: 12)).foregroundColor(theme.text3)
@@ -840,7 +837,7 @@ struct MiniAccountCard: View {
                         ArcoTagView(text: card.account.alias, tone: "gray", theme: theme)
                     }
                     HStack(spacing: 6) {
-                        RankMedalRow(rankTier: card.rankTier, leaderboardRank: card.leaderboardRank, text: card.rankShort.isEmpty ? "未定级" : card.rankShort, size: 18, theme: theme)
+                        RankMedalRow(rankTier: card.rankTier, leaderboardRank: card.leaderboardRank, text: card.rankShort.isEmpty ? "未定级" : card.rankShort, size: 22, theme: theme)
                         if let mmr = card.displayMmr {
                             Text("·").font(.system(size: 12)).foregroundColor(theme.text4)
                             Text("≈\(mmr) 分").font(.system(size: 12)).foregroundColor(theme.text3)

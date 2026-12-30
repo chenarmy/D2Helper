@@ -1,12 +1,13 @@
-<!-- 段位徽章（v1.5.0）：内置的段位图 + 下面的星星条；冠绝只有徽章 + 名次 #N。
+<!-- 段位徽章（v1.5.0）：内置的段位图 + 同尺寸叠在上面的星图；冠绝只有徽章 + 名次 #N。
      用法：<import src="../../templates/medal.wxml" /> 然后 <template is="medal" data="{{ medal: item.medal, size: 'xs' }}" />
      medal 来自 utils/dota.js 的 medal(rankTier, leaderboardRank)；未定级（rankTier < 10）时 shown = false，什么都不画。
+     星图 rank_star_N 是一整幅画布（顶部弧形排着 N 颗星），所以 .md-box 里两张图都绝对定位铺满、左上角对齐（和 OpenDota 一样）。
      size：xs（对局行、好友条）| sm（资料行）| lg（玩家页资料卡），对应 app.wxss 里的 .md-xs / .md-sm / .md-lg -->
 <template name="medal">
   <view wx:if="{{medal.shown}}" class="md md-{{size || 'sm'}}">
-    <image class="md-img" src="{{medal.img}}" mode="aspectFit" />
-    <view wx:if="{{medal.stars.length}}" class="md-stars">
-      <image wx:for="{{medal.stars}}" wx:key="i" class="md-star" src="{{item.src}}" mode="aspectFit" />
+    <view class="md-box">
+      <image class="md-img" src="{{medal.img}}" mode="aspectFit" />
+      <image wx:if="{{medal.starImg}}" class="md-stars" src="{{medal.starImg}}" mode="aspectFit" />
     </view>
     <text wx:if="{{medal.rankText}}" class="md-rank">{{medal.rankText}}</text>
   </view>

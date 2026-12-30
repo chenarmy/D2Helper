@@ -242,7 +242,7 @@ object DotaMeta {
     fun heroIdForKey(key: String): Int? = HERO_SLUG_MAP.entries.firstOrNull { "npc_dota_hero_${it.value}" == key }?.key
 
     // ---- 段位徽章 ----
-    // 段位图片内置在 drawable-nodpi（rank_1..8 + rank_star），不依赖网络。
+    // 段位图片内置在 drawable-nodpi（rank_1..8，冠绝百名 / 十名以内用 rank_8b / rank_8c）+ 星图 rank_star_1..5，不依赖网络。
     // rankTier = 阶数 × 10 + 星数（74 = 超凡 IV）；< 10 是未定级，不显示徽章；冠绝（80+）没有星，显示名次。
 
     val BRACKET_NAMES = listOf("先锋", "卫士", "中军", "统帅", "传奇", "万古", "超凡", "冠绝")
@@ -255,10 +255,17 @@ object DotaMeta {
         return min(8, t / 10)
     }
 
-    /** 徽章下面画几颗星；冠绝没有星（显示名次），未定级为 0 */
+    /** 徽章上沿的星数（0~5）；冠绝没有星（显示名次），未定级为 0 */
     fun rankMedalStars(rankTier: Int?): Int {
         val tier = rankMedalTier(rankTier) ?: return 0
-        return if (tier == 8) 0 else (rankTier ?: 0) % 10
+        return if (tier == 8) 0 else min(5, (rankTier ?: 0) % 10)
+    }
+
+    /** 冠绝高阶徽章后缀：名次 1~10 返回 "c"，11~100 返回 "b"，其余 / 非冠绝返回 "" */
+    fun rankMedalVariant(rankTier: Int?, leaderboardRank: Int? = null): String {
+        val tier = rankMedalTier(rankTier) ?: return ""
+        val rank = leaderboardRank?.takeIf { it > 0 } ?: return ""
+        return if (tier == 8) (if (rank <= 10) "c" else if (rank <= 100) "b" else "") else ""
     }
 
     /** 徽章的文字说明（无障碍描述、悬停提示）："超凡 IV" / "冠绝 #12" */

@@ -236,19 +236,26 @@ enum DotaMeta {
         return map
     }()
 
-    // MARK: - 段位徽章（v1.5.0，内置图片 RankMedal1…8 / RankStar）
+    // MARK: - 段位徽章（v1.5.0）：内置图片 RankMedal1…8 / RankMedal8b、RankMedal8c（冠绝百名 / 十名以内）/ RankStar1…5
 
-    /// 段位徽章的阶数和星数。rankTier = 阶数 × 10 + 星数（74 = 超凡 IV → (7, 4)）；
-    /// 冠绝（80 以上）没有星，阶数夹到 8，名次另用 leaderboardRank 显示；rankTier < 10 是未定级，不显示徽章 → nil。
-    /// 和网页 / 小程序 / Android 的 medalHtml 同一套规则。
+    /// 段位徽章的阶数、星数和冠绝徽章的样式后缀。rankTier = 阶数 × 10 + 星数（74 = 超凡 IV → (tier: 7, star: 4, variant: "")）。
+    /// 冠绝（80 以上）没有星（star 为 0）；variant 按 leaderboardRank 选 OpenDota 的高阶徽章：名次 ≤ 10 "c"、≤ 100 "b"、其余 ""；
+    /// 名次本身显示在徽章下方。rankTier < 10（未定级）或没有时返回 nil。和网页端 / 小程序 / Android 的 medalHtml 同一套规则。
     ///
-    /// 向量：nil → nil；0 → nil；9 → nil；10 → (1, 0)；15 → (1, 5)；64 → (6, 4)；74 → (7, 4)；
-    ///       80 → (8, 0)；85 → (8, 0)；95 → (8, 0)
-    static func rankMedal(rankTier: Int?) -> (tier: Int, star: Int)? {
+    /// 向量：nil → nil；0 → nil；9 → nil；10 → (1, 0, "")；15 → (1, 5, "")；64 → (6, 4, "")；74 → (7, 4, "")；76 → (7, 5, "")（星数夹到 5）；
+    ///       80 → (8, 0, "")；80 + 名次 137 → (8, 0, "")；80 + 名次 42 → (8, 0, "b")；80 + 名次 3 → (8, 0, "c")；
+    ///       74 + 名次 3 → (7, 4, "")（只有冠绝看名次）；85 → (8, 0, "")
+    static func rankMedal(rankTier: Int?, leaderboardRank: Int? = nil) -> (tier: Int, star: Int, variant: String)? {
         guard let t = rankTier, t >= 10 else { return nil }
         let tier = min(8, t / 10)
-        let star = tier == 8 ? 0 : t % 10
-        return (tier, star)
+        let star = tier == 8 ? 0 : min(5, t % 10)
+        let variant: String
+        if tier == 8, let rank = leaderboardRank, rank > 0 {
+            variant = rank <= 10 ? "c" : rank <= 100 ? "b" : ""
+        } else {
+            variant = ""
+        }
+        return (tier, star, variant)
     }
 
     static func compareSemVer(_ remote: String, _ local: String) -> Int {

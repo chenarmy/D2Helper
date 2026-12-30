@@ -34,21 +34,24 @@ const itemPath = (id) => `/api/meta/items/${normId(id)}`;
 
 // ==================== 段位徽章 ====================
 // rankTier：段位编号（74 = 超凡 IV；< 10 未定级，不显示徽章）；冠绝（80+）显示名次 #N 而不是星星。
-// 返回 { shown, tier, star, img, stars[], rankText, label }：stars 是星星图的数组（模板里重复 star 次），label 是完整段位名
+// 星图用 OpenDota 的 rank_star_N（一整幅画布，顶部弧形排着 N 颗星），模板里和徽章同尺寸、左上角对齐叠放；
+// 冠绝名次 ≤ 100 / ≤ 10 用高阶徽章 rank_8b / rank_8c（和 OpenDota 一致）。
+// 返回 { shown, tier, star, img, starImg, rankText, label }：starImg 没有星时为空串，label 是完整段位名
 function medal(rankTier, leaderboardRank) {
   const t = Math.floor(Number(rankTier) || 0);
-  if (t < 10) return { shown: false, tier: 0, star: 0, img: '', stars: [], rankText: '', label: '' };
+  if (t < 10) return { shown: false, tier: 0, star: 0, img: '', starImg: '', rankText: '', label: '' };
   const tier = Math.min(8, Math.floor(t / 10));
-  const star = tier === 8 ? 0 : t % 10;
-  const rankText = tier === 8 && leaderboardRank ? `#${leaderboardRank}` : '';
+  const star = tier === 8 ? 0 : Math.min(5, t % 10);
+  const rank = Number(leaderboardRank) || 0;
+  const rankText = tier === 8 && rank > 0 ? `#${rank}` : '';
+  const variant = tier === 8 && rank > 0 ? (rank <= 10 ? 'c' : rank <= 100 ? 'b' : '') : '';
   const label = tier === 8 ? `冠绝${rankText ? ` ${rankText}` : ''}` : `${BRACKET_LABELS[tier]} ${ROMAN_NUM[star] || ''}`.trim();
   return {
     shown: true,
     tier,
     star,
-    img: `${RANK_DIR}rank_${tier}.png`,
-    // 星星重复 star 次（模板里 wx:for）；带序号是为了给 wx:key 一个不重复的值
-    stars: Array.from({ length: star }, (_, i) => ({ i, src: `${RANK_DIR}rank_star.png` })),
+    img: `${RANK_DIR}rank_${tier}${variant}.png`,
+    starImg: star > 0 ? `${RANK_DIR}rank_star_${star}.png` : '',
     rankText,
     label
   };

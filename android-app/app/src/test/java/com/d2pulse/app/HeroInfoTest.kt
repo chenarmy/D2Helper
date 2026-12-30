@@ -700,9 +700,22 @@ class HeroInfoTest {
         assertEquals(8, DotaMeta.rankMedalTier(80))
         assertEquals(8, DotaMeta.rankMedalTier(85))
         assertEquals(0, DotaMeta.rankMedalStars(80))
+        assertEquals(0, DotaMeta.rankMedalStars(85))
         assertEquals("冠绝 #123", DotaMeta.rankMedalLabel(80, 123))
         assertEquals("冠绝", DotaMeta.rankMedalLabel(80, null))
         assertEquals("冠绝", DotaMeta.rankMedalLabel(80, 0))
+        // 冠绝高阶徽章后缀：仅冠绝且名次 > 0 时区分 b（11~100）/ c（1~10）
+        assertEquals("", DotaMeta.rankMedalVariant(80, null))
+        assertEquals("", DotaMeta.rankMedalVariant(80, 0))
+        assertEquals("", DotaMeta.rankMedalVariant(80, 101))
+        assertEquals("b", DotaMeta.rankMedalVariant(80, 100))
+        assertEquals("b", DotaMeta.rankMedalVariant(80, 11))
+        assertEquals("c", DotaMeta.rankMedalVariant(80, 10))
+        assertEquals("c", DotaMeta.rankMedalVariant(80, 1))
+        assertEquals("", DotaMeta.rankMedalVariant(74, 3))
+        // 旧赛季可能出现超过 5 星的记录，星数夹到 5
+        assertEquals(5, DotaMeta.rankMedalStars(76))
+        assertEquals(5, DotaMeta.rankMedalStars(77))
         // 其它阶：1 星 ~ 5 星
         assertEquals(1, DotaMeta.rankMedalTier(10))
         assertEquals(0, DotaMeta.rankMedalStars(10))

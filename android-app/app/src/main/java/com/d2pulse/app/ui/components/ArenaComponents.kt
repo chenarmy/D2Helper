@@ -468,8 +468,8 @@ fun StatStrip(values: List<Pair<String, String>>, modifier: Modifier = Modifier,
     }
 }
 
-/** 段位徽章用的内置图片：drawable-nodpi/rank_1..8.png（64×64），不依赖网络 */
-private fun rankMedalDrawable(tier: Int): Int = when (tier) {
+/** 段位徽章用的内置图片：drawable-nodpi/rank_1..8.png + 冠绝百名 / 十名以内的 rank_8b / rank_8c.png，不依赖网络 */
+private fun rankMedalDrawable(tier: Int, variant: String): Int = when (tier) {
     1 -> R.drawable.rank_1
     2 -> R.drawable.rank_2
     3 -> R.drawable.rank_3
@@ -477,13 +477,28 @@ private fun rankMedalDrawable(tier: Int): Int = when (tier) {
     5 -> R.drawable.rank_5
     6 -> R.drawable.rank_6
     7 -> R.drawable.rank_7
-    else -> R.drawable.rank_8
+    // OpenDota 的冠绝徽章：名次 1~10 用 8c，11~100 用 8b，其余 / 没有名次用 8
+    else -> when (variant) {
+        "c" -> R.drawable.rank_8c
+        "b" -> R.drawable.rank_8b
+        else -> R.drawable.rank_8
+    }
+}
+
+/** 星图（drawable-nodpi/rank_star_1..5.png）：每张是一整幅 256 画布、顶部弧形排着 N 颗星的图，和徽章同尺寸叠放 */
+private fun rankStarDrawable(stars: Int): Int = when (stars) {
+    1 -> R.drawable.rank_star_1
+    2 -> R.drawable.rank_star_2
+    3 -> R.drawable.rank_star_3
+    4 -> R.drawable.rank_star_4
+    else -> R.drawable.rank_star_5
 }
 
 /**
- * 段位徽章：内置的段位图（rank_1..8）+ 星星（rank_star 重复"星数"次）叠在徽章下沿；冠绝没有星，有名次时显示 #名次。
+ * 段位徽章：内置的段位图（rank_1..8，冠绝百名 / 十名以内用 rank_8b / rank_8c）+ 叠在上面的星图。
+ * 星图 rank_star_1..5 是 OpenDota 的整图（256 画布、顶部弧形排着 N 颗星），要和徽章同尺寸、左上角对齐叠放
+ * （和 OpenDota 的摆法一致，星星弧在徽章上沿），不能当成"一颗星"重复 N 次；冠绝没有星，有名次时在下面显示 #名次。
  * [rankTier] = 阶数（1~8）× 10 + 星数；未定级（< 10 或没有）时什么都不画。
- * 星星按徽章宽度的 0.42 倍排一行（和 H5 一致），星多时缩小到不超出徽章宽度。
  * 资料卡用 56dp，列表 / 对局行里用 14~22dp（见 [RankMedalRow]）。
  */
 @Composable
@@ -491,26 +506,27 @@ fun RankMedal(rankTier: Int?, leaderboardRank: Int?, size: Dp = 56.dp, modifier:
     val arco = LocalArco.current
     val tier = DotaMeta.rankMedalTier(rankTier) ?: return
     val stars = DotaMeta.rankMedalStars(rankTier)
+    val variant = DotaMeta.rankMedalVariant(rankTier, leaderboardRank)
     val rank = leaderboardRank?.takeIf { it > 0 }
     Column(modifier.width(size), horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(
-            painter = painterResource(rankMedalDrawable(tier)),
-            contentDescription = DotaMeta.rankMedalLabel(rankTier, leaderboardRank),
-            modifier = Modifier.size(size),
-            contentScale = ContentScale.Fit
-        )
-        if (stars > 0) {
-            Row(Modifier.offset(y = (-2).dp)) {
-                repeat(stars) {
-                    Image(
-                        painter = painterResource(R.drawable.rank_star),
-                        contentDescription = null,
-                        modifier = Modifier.size(size * minOf(0.42f, 1f / stars)),
-                        contentScale = ContentScale.Fit
-                    )
-                }
+        // 徽章和星图同尺寸、左上角对齐叠放（星图的 256 画布顶部弧形排着星，和 OpenDota 的摆法一致）
+        Box(Modifier.size(size)) {
+            Image(
+                painter = painterResource(rankMedalDrawable(tier, variant)),
+                contentDescription = DotaMeta.rankMedalLabel(rankTier, leaderboardRank),
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit
+            )
+            if (stars > 0) {
+                Image(
+                    painter = painterResource(rankStarDrawable(stars)),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit
+                )
             }
-        } else if (tier == 8 && rank != null) {
+        }
+        if (tier == 8 && rank != null) {
             Text(
                 text = "#$rank",
                 fontSize = (size.value * 0.2f).coerceIn(9f, 11f).sp,

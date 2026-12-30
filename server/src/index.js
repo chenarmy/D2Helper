@@ -781,8 +781,14 @@ app.get('/api/meta/heroes', cacheAware(async (req) => {
 }));
 
 app.get('/api/meta/ranks', async () => ({
-  // medal：段位图片（web/assets/rank，三个原生端内置同名资源）
-  ranks: RANK_TABLE.map((r, i) => ({ ...r, tier: i + 1, medal: `/assets/rank/rank_${i + 1}.png`, star: '/assets/rank/rank_star.png' }))
+  // medal：段位图片（web/assets/rank，三个原生端内置同名资源）；stars：顶部弧形星图（整幅画布同尺寸叠放）；variants：冠绝高阶徽章
+  ranks: RANK_TABLE.map((r, i) => ({
+    ...r,
+    tier: i + 1,
+    medal: `/assets/rank/rank_${i + 1}.png`,
+    stars: i + 1 < 8 ? [1, 2, 3, 4, 5].map((s) => `/assets/rank/rank_star_${s}.png`) : [],
+    ...(i + 1 === 8 ? { variants: { top100: '/assets/rank/rank_8b.png', top10: '/assets/rank/rank_8c.png' } } : {})
+  }))
 }));
 
 // ---- 英雄资料（概况 / 克制 / 攻略 / 改动）----
