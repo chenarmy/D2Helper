@@ -159,9 +159,8 @@ app.get('/api/accounts', cacheAware(async (req) => {
 
   const enriched = await Promise.all(
     accounts.map(async (acc) => {
-      const [profile, weekWl, recentMatches] = await Promise.all([
+      const [profile, recentMatches] = await Promise.all([
         safe(fetchPlayerProfile(acc.accountId), null),
-        safe(fetchPlayerWL(acc.accountId, { date: 7, lobby_type: 7 }), { win: 0, lose: 0 }),
         // 和玩家页"天梯"页签是同一个请求（最近 20 场天梯）：共用服务端缓存，估算样本也才完全一样
         safe(fetchPlayerMatches(acc.accountId, { ...MODE_QUERY_MAP.ranked.params, limit: 20 }), [])
       ]);
@@ -173,6 +172,8 @@ app.get('/api/accounts', cacheAware(async (req) => {
       const formattedRecent = Array.isArray(recentMatches)
         ? recentMatches.slice(0, 10).map(formatMatchSummary)
         : [];
+      const recentWin = formattedRecent.filter((m) => m.win).length;
+      const recentLose = formattedRecent.length - recentWin;
       // manualMmr 是旧版本"手动记录天梯分"留下的字段（数据保留，方便旧备份来回导入），不再下发给页面
       const { manualMmr: _manual, mmrUpdatedAt: _mmrAt, ...accInfo } = acc;
 
@@ -189,10 +190,10 @@ app.get('/api/accounts', cacheAware(async (req) => {
         displayMmr: mmr.mmr,
         mmrSource: mmr.source,
         mmrSample: mmr.sample,
-        // 最近 10 场天梯对局（英雄、胜负、KDA）：首页直接摆出来，不用点进档案才知道最近打得怎么样
+        // 最近 10 场天梯对局（英雄、胜负、KDA）：首页胜率与胜负均按这 10 场统计
         recentMatches: formattedRecent,
-        weekWin: Number(weekWl?.win) || 0,
-        weekLose: Number(weekWl?.lose) || 0,
+        weekWin: recentWin,
+        weekLose: recentLose,
         recentOutcomes: formattedRecent.map(m => m.win)
       };
     })

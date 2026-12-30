@@ -59,12 +59,16 @@ Page({
     const applyAccounts = (d) => {
       if (!isLatest()) return;
       const accounts = (d.accounts || []).map((a) => {
-        const t = (a.weekWin || 0) + (a.weekLose || 0);
-        const pct = t > 0 ? Math.round((a.weekWin / t) * 100) : 0;
         const recentMatches = (a.recentMatches || []).slice(0, 10);
+        const recentWin = recentMatches.filter((m) => m.win).length;
+        const recentLose = recentMatches.length - recentWin;
+        const t = recentWin + recentLose;
+        const pct = t > 0 ? Math.round((recentWin / t) * 100) : 0;
         const streak = api.currentStreak(recentMatches);
         return {
           ...dota.withMedal(a),
+          weekWin: recentWin,
+          weekLose: recentLose,
           initial: initialsOf(a.personaName),
           weekPct: t > 0 ? pct : 50,
           weekText: t > 0 ? `${pct}%` : '--',

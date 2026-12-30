@@ -1218,12 +1218,15 @@ private fun AvatarStripChip(avatarUrl: String, name: String, sub: String, onClic
     }
 }
 
-/** 本周战绩卡：头像、名字和段位在第一行，胜率大字 + 胜负条，下面是最近 10 场的英雄格子 */
+/** 最近 10 场战绩卡：头像、名字和段位在第一行，最近 10 场胜率大字 + 胜负条，下面是最近 10 场的英雄格子 */
 @Composable
 private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMatch: (String) -> Unit) {
     val arco = LocalArco.current
-    val total = card.weekWin + card.weekLose
-    val pct = if (total > 0) card.weekWin * 100 / total else 0
+    val recent10 = card.recentMatches.take(10)
+    val win = recent10.count { it.win }
+    val lose = recent10.size - win
+    val total = win + lose
+    val pct = if (total > 0) Math.round(win * 100.0 / total).toInt() else 0
     ArcoCard(padding = 0.dp) {
         Column(
             modifier = Modifier
@@ -1248,9 +1251,9 @@ private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMat
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${card.weekWin} 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen)
+                    Text("$win 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen)
                     Text(" / ", fontSize = 13.sp, color = arco.text4)
-                    Text("${card.weekLose} 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed)
+                    Text("$lose 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed)
                 }
                 Chevron(Modifier.padding(start = 4.dp))
             }
@@ -1262,30 +1265,33 @@ private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMat
                     fontWeight = FontWeight.ExtraBold,
                     color = if (total == 0) arco.text3 else if (pct >= 50) arco.textGreen else arco.textRed
                 )
-                Text("本周胜率", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(bottom = 4.dp))
-                DotaMeta.currentStreak(card.recentMatches)?.let { (n, win) ->
-                    ArcoTag("$n ${if (win) "连胜" else "连败"}", if (win) "green" else "red", Modifier.padding(bottom = 2.dp))
+                Text("最近 10 场", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(bottom = 4.dp))
+                DotaMeta.currentStreak(recent10)?.let { (n, isWin) ->
+                    ArcoTag("$n ${if (isWin) "连胜" else "连败"}", if (isWin) "green" else "red", Modifier.padding(bottom = 2.dp))
                 }
             }
             Spacer(Modifier.height(6.dp))
-            SplitWinBar(card.weekWin, card.weekLose)
-            if (card.recentMatches.isNotEmpty()) {
+            SplitWinBar(win, lose)
+            if (recent10.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    card.recentMatches.take(10).forEach { m ->
+                    recent10.forEach { m ->
                         Box(Modifier.weight(1f)) { HeroFormTile(m) { onOpenMatch(m.matchId) } }
                     }
-                    repeat(10 - card.recentMatches.size.coerceAtMost(10)) { Spacer(Modifier.weight(1f)) }
+                    repeat(10 - recent10.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
     }
 }
 
-/** 小号：一行摘要卡（完整本周战绩卡只给主号，突出主号） */
+/** 小号：一行摘要卡（完整战绩卡只给主号，突出主号） */
 @Composable
 private fun MiniAccountCard(card: BoundAccountCard, onClick: () -> Unit) {
     val arco = LocalArco.current
+    val recent10 = card.recentMatches.take(10)
+    val win = recent10.count { it.win }
+    val lose = recent10.size - win
     ArcoCard(padding = 0.dp) {
         Row(
             modifier = Modifier
@@ -1309,9 +1315,9 @@ private fun MiniAccountCard(card: BoundAccountCard, onClick: () -> Unit) {
                     }
                 }
             }
-            Text("${card.weekWin} 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen)
+            Text("$win 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen)
             Text(" / ", fontSize = 13.sp, color = arco.text4)
-            Text("${card.weekLose} 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed)
+            Text("$lose 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed)
             Chevron(Modifier.padding(start = 2.dp))
         }
     }

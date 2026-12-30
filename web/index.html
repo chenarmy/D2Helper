@@ -2533,14 +2533,19 @@ function renderHome() {
         </button>`).join('')}
     </div>` : '';
 
-  // 本周战绩卡：主号是完整卡片（胜率大字 + 当前连胜/连败 + 最近 8 场的英雄格子）；小号只留一行摘要，突出主号
+  // 最近 10 场战绩卡：主号是完整卡片（最近 10 场胜率与胜负 + 当前连胜/连败 + 10 场英雄格子）；小号只留一行摘要，突出主号
   const primaryAccount = filtered.find(a => a.isPrimary) || (state.homeFilter === 'all' ? filtered[0] : null);
   const otherAccounts = filtered.filter(a => a !== primaryAccount);
+  const recentStats = (a) => {
+    const list = (a.recentMatches || []).slice(0, 10);
+    const w = list.filter(m => m.win).length;
+    const l = list.length - w;
+    return { list, w, l, t: list.length, pct: list.length ? Math.round((w / list.length) * 100) : 0 };
+  };
   const weekCards = (primaryAccount ? [primaryAccount].map(a => {
-    const t = a.weekWin + a.weekLose;
-    const pct = t ? Math.round((a.weekWin / t) * 100) : 0;
-    const streak = currentStreak(a.recentMatches || []);
-    const tiles = (a.recentMatches || []).slice(0, 10).map(m => `
+    const { list, w, l, t, pct } = recentStats(a);
+    const streak = currentStreak(list);
+    const tiles = list.map(m => `
       <div class="form-cell ${m.win?'w':'l'} ${m.mvp?'mvp':''}" onclick="event.stopPropagation();openMatchDetail('${m.matchId}')" title="${escapeHtml(m.heroName)} ${m.win?'胜':'负'} ${m.kills}/${m.deaths}/${m.assists}">
         <span>${escapeHtml(m.heroShort)}</span>
         <img src="${escapeHtml(cachedImgUrl(m.heroIconUrl))}" alt="" loading="lazy" onerror="onHeroImgError(this,'${escapeHtml(m.heroFallbackUrl)}','')"/>
@@ -2553,25 +2558,28 @@ function renderHome() {
           <div class="week-name">${escapeHtml(a.personaName)}${a.alias ? `<span class="a-tag ${a.isPrimary ? 'a-tag-blue' : 'a-tag-gray'}">${escapeHtml(a.alias)}</span>` : ''}</div>
           <div class="week-sub">${medalRowHtml(a.rankTier, a.leaderboardRank, a.rankShort || '未定级', 22)}${a.displayMmr != null ? `<span class="dot">·</span><span>≈${a.displayMmr} 分</span>` : ''}</div>
         </div>
-        <div class="week-wl"><span class="t-win">${a.weekWin} 胜</span> <span class="t-dim">/</span> <span class="t-loss">${a.weekLose} 负</span></div>
+        <div class="week-wl"><span class="t-win">${w} 胜</span> <span class="t-dim">/</span> <span class="t-loss">${l} 负</span></div>
         <span class="row-chev">${icon('chevron')}</span>
       </div>
       <div class="week-body">
-        <div class="week-rate"><b class="${t ? (pct >= 50 ? 't-win' : 't-loss') : 't-dim'}">${t ? `${pct}%` : '--'}</b><span>本周胜率</span>${streak ? `<span class="a-tag ${streak.win ? 'a-tag-green' : 'a-tag-red'}">${streak.count} ${streak.win ? '连胜' : '连败'}</span>` : ''}</div>
-        <div class="a-progress-split"><div class="win-part" style="width:${pct}%;"></div><div class="loss-part" style="width:${100 - pct}%;"></div></div>
+        <div class="week-rate"><b class="${t ? (pct >= 50 ? 't-win' : 't-loss') : 't-dim'}">${t ? `${pct}%` : '--'}</b><span>最近 10 场</span>${streak ? `<span class="a-tag ${streak.win ? 'a-tag-green' : 'a-tag-red'}">${streak.count} ${streak.win ? '连胜' : '连败'}</span>` : ''}</div>
+        <div class="a-progress-split"><div class="win-part" style="width:${t ? pct : 50}%;"></div><div class="loss-part" style="width:${t ? 100 - pct : 50}%;"></div></div>
         ${tiles ? `<div class="form-matrix" style="margin-top:10px;">${tiles}</div>` : ''}
       </div>
     </div>`;
-  }).join('') : '') + otherAccounts.map(a => `
+  }).join('') : '') + otherAccounts.map(a => {
+    const { w, l } = recentStats(a);
+    return `
     <div class="a-card mini-acct" onclick="openPlayer('${a.accountId}')">
       ${avatarHtml(a.avatarUrl, a.personaName)}
       <div class="mini-acct-main">
         <div class="week-name"><span class="wn">${escapeHtml(a.personaName)}</span>${a.alias ? `<span class="a-tag a-tag-gray">${escapeHtml(a.alias)}</span>` : ''}</div>
         <div class="week-sub">${medalRowHtml(a.rankTier, a.leaderboardRank, a.rankShort || '未定级', 22)}${a.displayMmr != null ? `<span class="dot">·</span><span>≈${a.displayMmr} 分</span>` : ''}</div>
       </div>
-      <div class="week-wl"><span class="t-win">${a.weekWin} 胜</span> <span class="t-dim">/</span> <span class="t-loss">${a.weekLose} 负</span></div>
+      <div class="week-wl"><span class="t-win">${w} 胜</span> <span class="t-dim">/</span> <span class="t-loss">${l} 负</span></div>
       <span class="row-chev">${icon('chevron')}</span>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 
   // 开黑的人：好友优先，没有好友就显示最近的队友；都没有就不摆
   const people = state.friends.length ? { list: state.friends, tab: 'FRIEND', title: '好友' }
@@ -4060,11 +4068,14 @@ async function callAi(boxKey, systemPrompt, userPrompt) {
 function runAiWeekly() {
   const filtered = state.homeFilter === 'all' ? state.accounts : state.accounts.filter(a => a.accountId === state.homeFilter);
   const summary = filtered.map(a => {
-    const t = (a.weekWin || 0) + (a.weekLose || 0);
-    return `- ${a.personaName}(${a.alias}, ${a.rankShort}, 估算天梯分约 ${a.displayMmr ?? '--'}): 本周 ${a.weekWin}胜${a.weekLose}负 (胜率 ${fmtPct(calcPct(a.weekWin, t))})`;
+    const list = (a.recentMatches || []).slice(0, 10);
+    const w = list.length ? list.filter(m => m.win).length : (a.weekWin || 0);
+    const l = list.length ? list.length - w : (a.weekLose || 0);
+    const t = w + l;
+    return `- ${a.personaName}(${a.alias}, ${a.rankShort}, 估算天梯分约 ${a.displayMmr ?? '--'}): 最近 10 场 ${w}胜${l}负 (胜率 ${fmtPct(calcPct(w, t))})`;
   }).join('\n');
   callAi('weekly', '你是资深 Dota 2 冠绝教练，语言精炼直接，用中文输出不超过 220 字。',
-    `本周已绑定账号战绩：\n${summary}\n\n请给出：1）本周状态定性；2）连胜连败心态建议；3）下阶段上分行动建议（2条）。`);
+    `已绑定账号最近 10 场天梯战绩：\n${summary}\n\n请给出：1）近期状态定性；2）连胜连败心态建议；3）下阶段上分行动建议（2条）。`);
 }
 
 async function runAiPlayer(accountId) {

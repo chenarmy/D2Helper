@@ -1003,22 +1003,18 @@ actor OpenDotaClient {
         var result: [BoundAccountCard] = []
         for acc in accounts {
             async let profAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)", scope: scope)
-            async let wlAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)/wl", query: ["date": "7", "lobby_type": "7"], scope: scope)
             // 和玩家页"天梯"页签是同一个请求（最近 20 场天梯），两处共用一份缓存，估算样本也才完全一样
             async let matchesAny = try? fetchJSON(base: base, apiKey: apiKey, path: "/players/\(acc.accountId)/matches", query: modeQuery(.ranked).merging(["limit": "20"], uniquingKeysWith: { _, b in b }), scope: scope)
 
             let prof = await profAny as? [String: Any]
-            let wl = await wlAny as? [String: Any]
             let matches = (await matchesAny as? [[String: Any]]) ?? []
             let profileObj = prof?["profile"] as? [String: Any]
             let rankTier = intVal(prof?["rank_tier"])
             let leaderboardRank = intVal(prof?["leaderboard_rank"])
             let rank = DotaMeta.decodeRankTier(rankTier, leaderboardRank: leaderboardRank)
-            let outcomes = matches.prefix(8).map { m -> Bool in
-                let slot = intVal(m["player_slot"]) ?? 0
-                let radWin = (m["radiant_win"] as? Bool) ?? false
-                return slot < 128 ? radWin : !radWin
-            }
+            let recent10 = matches.prefix(10).compactMap { parseMatchSummary($0) }
+            let recentWin = recent10.filter(\.win).count
+            let recentLose = recent10.count - recentWin
             // 天梯分自动估算（见 MmrEstimator）：段位为准绳，最近天梯对局的平均段位修正。
             // 样本和玩家页完全一样：最近 20 场天梯里最靠前的 10 场有效样本（刚打完还没解析的那场没有 average_rank，自动跳过），
             // 首页卡片和玩家页显示的天梯分才一定一致
@@ -1030,11 +1026,11 @@ actor OpenDotaClient {
                 rankShort: rank.rankShort,
                 rankTag: rank.tag,
                 displayMmr: mmr.mmr,
-                weekWin: intVal(wl?["win"]) ?? 0,
-                weekLose: intVal(wl?["lose"]) ?? 0,
-                recentOutcomes: outcomes,
+                weekWin: recentWin,
+                weekLose: recentLose,
+                recentOutcomes: recent10.map(\.win),
                 avatarUrl: (profileObj?["avatarfull"] as? String) ?? "",
-                recentMatches: matches.prefix(10).compactMap { parseMatchSummary($0) },
+                recentMatches: recent10,
                 rankTier: rankTier,
                 leaderboardRank: leaderboardRank
             ))

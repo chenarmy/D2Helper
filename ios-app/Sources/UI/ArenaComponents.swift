@@ -742,14 +742,17 @@ struct QuickActionLabel: View {
     }
 }
 
-/// 本周战绩卡：头像、名字和段位在第一行，胜率大字 + 胜负条，下面是最近 10 场的英雄格子
+/// 最近 10 场战绩卡：头像、名字和段位在第一行，最近 10 场胜率大字 + 胜负条，下面是最近 10 场的英雄格子
 struct WeekCard: View {
     let card: BoundAccountCard
     let theme: ArcoTheme
 
     var body: some View {
-        let total = card.weekWin + card.weekLose
-        let pct = total > 0 ? card.weekWin * 100 / total : 0
+        let recent10 = Array(card.recentMatches.prefix(10))
+        let win = recent10.filter(\.win).count
+        let lose = recent10.count - win
+        let total = win + lose
+        let pct = total > 0 ? Int((Double(win) * 100.0 / Double(total)).rounded()) : 0
         VStack(alignment: .leading, spacing: 0) {
             NavigationLink(value: AppNavDest.player(card.account.accountId)) {
                 HStack(spacing: 12) {
@@ -772,11 +775,11 @@ struct WeekCard: View {
                     }
                     Spacer(minLength: 4)
                     HStack(spacing: 0) {
-                        Text("\(card.weekWin) 胜")
+                        Text("\(win) 胜")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(theme.textGreen)
                         Text(" / ").font(.system(size: 13)).foregroundColor(theme.text4)
-                        Text("\(card.weekLose) 负")
+                        Text("\(lose) 负")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(theme.textRed)
                     }
@@ -791,19 +794,19 @@ struct WeekCard: View {
                 Text(total > 0 ? "\(pct)%" : "--")
                     .font(.system(size: 24, weight: .heavy))
                     .foregroundColor(total == 0 ? theme.text3 : (pct >= 50 ? theme.textGreen : theme.textRed))
-                Text("本周胜率").font(.system(size: 12)).foregroundColor(theme.text3).padding(.bottom, 4)
-                if let s = currentStreak(card.recentMatches) {
+                Text("最近 10 场").font(.system(size: 12)).foregroundColor(theme.text3).padding(.bottom, 4)
+                if let s = currentStreak(recent10) {
                     ArcoTagView(text: "\(s.count) \(s.win ? "连胜" : "连败")", tone: s.win ? "green" : "red", theme: theme)
                         .padding(.bottom, 2)
                 }
                 Spacer(minLength: 0)
             }
             Spacer().frame(height: 6)
-            SplitWinBarView(win: card.weekWin, lose: card.weekLose, theme: theme)
-            if !card.recentMatches.isEmpty {
+            SplitWinBarView(win: win, lose: lose, theme: theme)
+            if !recent10.isEmpty {
                 Spacer().frame(height: 10)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 10), spacing: 4) {
-                    ForEach(Array(card.recentMatches.prefix(10))) { m in
+                    ForEach(recent10) { m in
                         NavigationLink(value: AppNavDest.match(m.matchId)) {
                             HeroFormTile(m: m, theme: theme)
                         }
@@ -819,12 +822,15 @@ struct WeekCard: View {
     }
 }
 
-/// 小号：一行摘要卡（完整本周战绩卡只给主号，突出主号）
+/// 小号：一行摘要卡（完整战绩卡只给主号，突出主号）
 struct MiniAccountCard: View {
     let card: BoundAccountCard
     let theme: ArcoTheme
 
     var body: some View {
+        let recent10 = Array(card.recentMatches.prefix(10))
+        let win = recent10.filter(\.win).count
+        let lose = recent10.count - win
         NavigationLink(value: AppNavDest.player(card.account.accountId)) {
             HStack(spacing: 10) {
                 AvatarImage(url: card.avatarUrl, name: card.personaName, size: 36, circle: false, theme: theme)
@@ -846,11 +852,11 @@ struct MiniAccountCard: View {
                 }
                 Spacer(minLength: 4)
                 HStack(spacing: 0) {
-                    Text("\(card.weekWin) 胜")
+                    Text("\(win) 胜")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(theme.textGreen)
                     Text(" / ").font(.system(size: 13)).foregroundColor(theme.text4)
-                    Text("\(card.weekLose) 负")
+                    Text("\(lose) 负")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(theme.textRed)
                 }

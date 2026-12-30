@@ -277,15 +277,11 @@ class OpenDotaClient(
         accounts.map { acc ->
             async {
                 val profDef = async { runCatching { getJson(scope, "/players/${acc.accountId}") }.getOrNull() }
-                val wlDef = async {
-                    runCatching { getJson(scope, "/players/${acc.accountId}/wl", mapOf("date" to "7", "lobby_type" to "7")) }.getOrNull()
-                }
                 val matchDef = async {
                     // 和玩家页"天梯"页签是同一个请求（最近 20 场天梯）：两处共用一份缓存，估算样本也才完全一样
                     runCatching { getJson(scope, "/players/${acc.accountId}/matches", modeQuery(GameModeFilter.RANKED) + ("limit" to "20")) }.getOrNull()
                 }
                 val prof = profDef.await()?.jsonObject
-                val wl = wlDef.await()?.jsonObject
                 val matches = matchDef.await()?.jsonArray ?: JsonArray(emptyList())
 
                 val profileObj = prof?.get("profile")?.jsonObject
@@ -295,13 +291,9 @@ class OpenDotaClient(
                 // 样本和玩家页完全一样：最近 20 场天梯里最靠前的 10 场有效样本（估算器最多只取 10 个）。
                 // 刚打完还没解析的那场没有 average_rank，会被自动跳过——首页卡片和玩家页显示的天梯分才一定一致
                 val mmr = MmrEstimator.estimate(rankTier, prof?.intOrNull("leaderboard_rank"), matches.map { it.jsonObject.intOrNull("average_rank") })
-                // 近期胜负序列只给 AI 周报当上下文（不是估算样本），取最近 8 场
-                val outcomes = matches.take(8).mapNotNull { el ->
-                    val o = el.jsonObject
-                    val slot = o.intOrNull("player_slot") ?: return@mapNotNull null
-                    val radWin = o.boolOrNull("radiant_win") ?: false
-                    if (slot < 128) radWin else !radWin
-                }
+                val recent10 = matches.take(10).mapNotNull { parseMatchSummary(it.jsonObject) }
+                val recentWin = recent10.count { it.win }
+                val recentLose = recent10.size - recentWin
 
                 BoundAccountCard(
                     account = acc,
@@ -309,11 +301,11 @@ class OpenDotaClient(
                     rankShort = rank.rankShort,
                     rankTag = rank.tag,
                     displayMmr = mmr.mmr,
-                    weekWin = wl?.intOrNull("win") ?: 0,
-                    weekLose = wl?.intOrNull("lose") ?: 0,
-                    recentOutcomes = outcomes,
+                    weekWin = recentWin,
+                    weekLose = recentLose,
+                    recentOutcomes = recent10.map { it.win },
                     avatarUrl = profileObj?.strOrNull("avatarfull").orEmpty(),
-                    recentMatches = matches.take(10).mapNotNull { parseMatchSummary(it.jsonObject) },
+                    recentMatches = recent10,
                     // 段位阶数：首页卡片画段位徽章用
                     rankTier = rankTier,
                     leaderboardRank = prof?.intOrNull("leaderboard_rank")

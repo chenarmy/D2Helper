@@ -28,16 +28,19 @@ actor AiClient {
 
     func analyzeWeekly(profile: LlmProfile, cards: [BoundAccountCard]) async throws -> String {
         let summary = cards.map { c -> String in
-            let t = c.weekWin + c.weekLose
-            let wr = DotaMeta.fmtPct(DotaMeta.calcPct(c.weekWin, t))
-            let seq = c.recentOutcomes.map { $0 ? "胜" : "负" }.joined()
-            return "- \(c.personaName)(\(c.account.alias), \(c.rankShort), 估算天梯分约 \(c.displayMmr.map(String.init) ?? "--")): 本周 \(c.weekWin)胜\(c.weekLose)负 (胜率 \(wr)), 近期: \(seq)"
+            let recent10 = Array(c.recentMatches.prefix(10))
+            let w = recent10.isEmpty ? c.weekWin : recent10.filter(\.win).count
+            let l = recent10.isEmpty ? c.weekLose : (recent10.count - w)
+            let t = w + l
+            let wr = DotaMeta.fmtPct(DotaMeta.calcPct(w, t))
+            let seq = (recent10.isEmpty ? c.recentOutcomes : recent10.map(\.win)).map { $0 ? "胜" : "负" }.joined()
+            return "- \(c.personaName)(\(c.account.alias), \(c.rankShort), 估算天梯分约 \(c.displayMmr.map(String.init) ?? "--")): 最近 10 场 \(w)胜\(l)负 (胜率 \(wr)), 近期: \(seq)"
         }.joined(separator: "\n")
 
         return try await chat(
             profile: profile,
             systemPrompt: "你是资深 Dota 2 冠绝教练与数据分析师，语言精炼直接、有洞察力，用中文输出，不超过 220 字。",
-            userPrompt: "以下是玩家已绑定账号的本周天梯战绩汇总：\n\(summary)\n\n请给出：1）本周状态一句话定性；2）账号分工/连胜连败心态建议；3）下阶段上分行动建议（2条）。"
+            userPrompt: "以下是玩家已绑定账号的最近 10 场天梯战绩汇总：\n\(summary)\n\n请给出：1）近期状态一句话定性；2）账号分工/连胜连败心态建议；3）下阶段上分行动建议（2条）。"
         )
     }
 

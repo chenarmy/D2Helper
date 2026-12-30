@@ -85,7 +85,7 @@
       <view class="chev"></view>
     </view>
     <view class="week-body">
-      <view class="week-rate"><text class="wr {{item.weekCls}}">{{item.weekText}}</text><text class="wr-lbl">本周胜率</text><text wx:if="{{item.streakText}}" class="a-tag {{item.streakWin ? 'a-tag-green' : 'a-tag-red'}}">{{item.streakText}}</text></view>
+      <view class="week-rate"><text class="wr {{item.weekCls}}">{{item.weekText}}</text><text class="wr-lbl">最近 10 场</text><text wx:if="{{item.streakText}}" class="a-tag {{item.streakWin ? 'a-tag-green' : 'a-tag-red'}}">{{item.streakText}}</text></view>
       <view class="split-bar">
         <view class="w-bar" style="width:{{item.weekPct}}%;"></view>
         <view class="l-bar" style="width:{{100 - item.weekPct}}%;"></view>
