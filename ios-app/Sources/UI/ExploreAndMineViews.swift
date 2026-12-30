@@ -43,7 +43,7 @@ struct ExploreView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 8) {
+                VStack(spacing: 12) {
                     // 英雄资料库 / 物品资料库（v1.5.0）
                     NavigationLink(value: AppNavDest.heroBoard) {
                         entryRow(icon: "chart.bar.fill", tone: "blue", title: "英雄资料库", sub: "全部英雄 · 按段位 / 位置看胜率 · 技能 / 天赋 / 改动")
@@ -121,7 +121,7 @@ struct ExploreView: View {
                         }
                     } else {
                         let shown = expanded ? heroes : Array(heroes.prefix(ExploreView.metaDefaultShown))
-                        VStack(spacing: 8) {
+                        VStack(spacing: 12) {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                                 ForEach(Array(shown.enumerated()), id: \.element.id) { idx, h in
                                     // 点一格进这个英雄的资料
@@ -186,7 +186,8 @@ struct ExploreView: View {
                         )
                     }
                 }
-                .padding(12)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
             .background(theme.canvas)
             .navigationTitle("版本与发现")
@@ -329,7 +330,7 @@ struct MineView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 8) {
+                VStack(spacing: 12) {
                     // 数据概览
                     ArcoCard(theme: theme, spacing: 0) {
                         HStack(spacing: 0) {
@@ -527,7 +528,8 @@ struct MineView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 2)
                 }
-                .padding(12)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
             .background(theme.canvas)
             .navigationTitle("账号与设置")
@@ -751,7 +753,7 @@ struct RelationListView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 ArcoCard(theme: theme, spacing: 6) {
                     HStack {
                         Text("\(type == "FRIEND" ? "好友列表" : "避坑黑名单") (\(list.count))")
@@ -796,7 +798,8 @@ struct RelationListView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle(type == "FRIEND" ? "好友通讯录" : "避坑黑名单")
@@ -944,7 +947,7 @@ struct AiSettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 if !statusMsg.isEmpty {
                     Text(statusMsg)
                         .font(.system(size: 12, weight: .medium))
@@ -1022,7 +1025,8 @@ struct AiSettingsView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle("AI 模型与数据源设置")
@@ -1112,7 +1116,7 @@ struct SocialCenterView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 ArcoSegmented(
                     options: [("FRIEND", "好友 (\(friends.count))"), ("FOLLOW", "关注 (\(follows.count))"), ("PEERS", "队友 (\(peers.count))")],
                     selected: tab,
@@ -1199,7 +1203,8 @@ struct SocialCenterView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle("社交关系")
@@ -1346,7 +1351,8 @@ struct UpdateReleaseSheet: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(12)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
             .background(theme.canvas)
             .navigationTitle("应用更新")

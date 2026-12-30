@@ -6,7 +6,7 @@ struct HeroCountersTabView: View {
     let theme: ArcoTheme
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             listCard(title: "克制", aside: "面对这些英雄时胜率最高", rows: counters.good, good: true)
             listCard(title: "被克制", aside: "面对这些英雄时胜率最低", rows: counters.bad, good: false)
             Text("数据来自 OpenDota 近期的对局统计（matchups）")
@@ -23,7 +23,7 @@ struct HeroCountersTabView: View {
             if rows.isEmpty {
                 Text("暂无数据").font(.system(size: 12)).foregroundColor(theme.text3).padding(.vertical, 8)
             } else {
-                VStack(spacing: 8) {
+                VStack(spacing: 12) {
                     ForEach(rows) { c in
                         NavigationLink(value: AppNavDest.hero(c.heroId)) {
                             HStack(spacing: 10) {

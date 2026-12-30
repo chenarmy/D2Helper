@@ -51,27 +51,28 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 8) {
+                VStack(spacing: 12) {
                     // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
                     if let n = notices.overall {
                         StaleBannerView(notice: n, theme: theme, onRetry: { Task { await pullToRefresh() } })
                     }
 
                     // 搜索框
-                    ArcoCard(theme: theme, padding: 6, spacing: 0) {
+                    ArcoCard(theme: theme, padding: 7, spacing: 0) {
                         HStack(spacing: 8) {
                             Image(systemName: "magnifyingglass").foregroundColor(theme.text3)
+                                .padding(.leading, 5)
                             TextField("输入 32位ID / Steam64 / 昵称", text: $query)
-                                .font(.system(size: 13))
+                                .font(.system(size: 14))
                                 .submitLabel(.search)
                                 .onSubmit { runSearch() }
                             Button(searching ? "..." : "查询") { runSearch() }
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.system(size: 14, weight: .semibold))
                                 .foregroundColor(theme.onAccent)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
                                 .background(theme.accentFill)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
                                 .buttonStyle(.plain)
                         }
                     }
@@ -218,9 +219,9 @@ struct HomeView: View {
                     }
 
                     // 好友 / 关注 / 队友
-                    ArcoCard(theme: theme, spacing: 8) {
+                    ArcoCard(theme: theme, spacing: 10) {
                         HStack {
-                            Text("好友 / 关注 / 队友").font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text1)
+                            Text("好友 / 关注 / 队友").font(.system(size: 16, weight: .bold)).foregroundColor(theme.text1)
                             Spacer()
                             if socialTab == "PEERS" {
                                 NavigationLink(value: AppNavDest.social("PEERS")) {
@@ -321,7 +322,8 @@ struct HomeView: View {
                         }
                     }
                 }
-                .padding(12)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
             .background(theme.canvas)
             .navigationTitle("D2Pulse · 战绩")

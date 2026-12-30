@@ -48,7 +48,7 @@ struct MatchDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 // 只在刷新失败、页面还在显示旧数据时提示
                 if let n = notices.overall {
                     StaleBannerView(notice: n, theme: theme, onRetry: { Task { await refreshAll() } })
@@ -121,7 +121,8 @@ struct MatchDetailView: View {
                     teamCard(title: "夜魇", winner: !d.radiantWin, isRad: false, players: d.dire, scale: scale)
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle("对局战报")
@@ -144,7 +145,7 @@ struct MatchDetailView: View {
     }
 
     private var loadingSkeleton: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             ArcoCard(theme: theme, spacing: 8) {
                 SkeletonLine(theme: theme, width: 96)
                 Spacer().frame(height: 4)
@@ -184,26 +185,29 @@ struct MatchDetailView: View {
                 }
                 .frame(maxWidth: .infinity)
 
-                Spacer().frame(height: 8)
+                Spacer().frame(height: 12)
                 HStack(spacing: 4) {
                     scoreSide(name: "天辉", won: d.radiantWin, tagOnRight: false)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text("\(d.radiantScore)")
-                        .font(.system(size: 30, weight: .heavy))
+                        .font(.system(size: 32, weight: .heavy))
+                        .monospacedDigit()
                         .foregroundColor(theme.textGreen)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity)
                     Text(d.duration)
                         .font(.system(size: 12, weight: .semibold))
+                        .monospacedDigit()
                         .foregroundColor(theme.text3)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
                         .background(theme.fill2)
                         .clipShape(Capsule())
                         .lineLimit(1)
                     Text("\(d.direScore)")
-                        .font(.system(size: 30, weight: .heavy))
+                        .font(.system(size: 32, weight: .heavy))
+                        .monospacedDigit()
                         .foregroundColor(theme.textRed)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -212,13 +216,13 @@ struct MatchDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
 
-                Spacer().frame(height: 10)
+                Spacer().frame(height: 14)
                 RowDivider(theme: theme)
-                Spacer().frame(height: 6)
+                Spacer().frame(height: 10)
                 teamCompareStrip("经济", d.radiantNetWorth, d.direNetWorth)
-                Spacer().frame(height: 4)
+                Spacer().frame(height: 8)
                 teamCompareStrip("英雄伤害", d.radiantHeroDamage, d.direHeroDamage)
-                Spacer().frame(height: 4)
+                Spacer().frame(height: 8)
                 teamCompareStrip("建筑伤害", d.radiantTowerDamage, d.direTowerDamage)
 
                 Button(action: {
@@ -266,9 +270,9 @@ struct MatchDetailView: View {
                 Spacer()
                 Text("上排选用 · 下排禁用").font(.system(size: 12)).foregroundColor(theme.text3)
             }
-            Spacer().frame(height: 6)
+            Spacer().frame(height: 10)
             draftRow(side: "天辉", entries: d.draft.filter { $0.radiant }, color: theme.textGreen)
-            Spacer().frame(height: 6)
+            Spacer().frame(height: 8)
             draftRow(side: "夜魇", entries: d.draft.filter { !$0.radiant }, color: theme.textRed)
         }
     }
@@ -289,9 +293,9 @@ struct MatchDetailView: View {
                 .foregroundColor(color)
                 .frame(width: 30, alignment: .leading)
                 .padding(.top, 6)
-            VStack(spacing: 4) {
+            VStack(spacing: 5) {
                 ForEach(rows.indices, id: \.self) { r in
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         ForEach(rows[r]) { e in
                             draftTile(e).frame(maxWidth: .infinity)
                         }
@@ -339,8 +343,8 @@ struct MatchDetailView: View {
             }
         }
         .aspectRatio(16.0 / 9.0, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(e.isPick ? Color.clear : theme.border, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(e.isPick ? Color.clear : theme.border, lineWidth: 1))
     }
 
     // MARK: - 数据
@@ -358,11 +362,11 @@ struct MatchDetailView: View {
         ArcoCard(theme: theme, spacing: 0) {
             HStack(spacing: 8) {
                 Circle().fill(isRad ? theme.green : theme.red).frame(width: 8, height: 8)
-                Text(title).font(.system(size: 14, weight: .bold)).foregroundColor(isRad ? theme.textGreen : theme.textRed)
+                Text(title).font(.system(size: 15, weight: .bold)).foregroundColor(isRad ? theme.textGreen : theme.textRed)
                 Spacer()
                 Text(winner ? "胜利" : "失败").font(.system(size: 12, weight: .semibold)).foregroundColor(theme.text3)
             }
-            Spacer().frame(height: 4)
+            Spacer().frame(height: 8)
             ForEach(Array(players.enumerated()), id: \.element.id) { idx, p in
                 // 这一名所在的队伍赢了还是输了：评分要用到胜负
                 playerBlock(p, isRad: isRad, win: winner, scale: scale)
@@ -433,7 +437,7 @@ struct MatchDetailView: View {
         let teamColor = isRad ? theme.green : theme.red
         let tags = relationTags(p)
         let bench = benchmarkParts(p.benchmarks)
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 10) {
             // 名字 → 玩家主页；英雄图 / 英雄名 → 英雄资料；评分那一行只弹评分说明（playerHeader 里各自是一个跳转）
             playerHeader(p, tags: tags, win: win)
 
@@ -443,7 +447,7 @@ struct MatchDetailView: View {
                     items: p.items, theme: theme, backpack: p.backpack, neutral: p.neutralItem,
                     link: { AppNavDest.item($0.id) }
                 )
-                HStack(spacing: 6) {
+                HStack(spacing: 10) {
                     StatBarView(label: "输出", value: fmtK(p.heroDamage), fraction: ratio(p.heroDamage, scale.damage), color: teamColor, theme: theme)
                         .frame(maxWidth: .infinity)
                     StatBarView(label: "经济", value: fmtK(p.netWorth), fraction: ratio(p.netWorth, scale.net), color: teamColor, theme: theme)
@@ -460,7 +464,7 @@ struct MatchDetailView: View {
                 statGrid(economyStats(p, scale: scale, teamColor: teamColor))
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 12)
     }
 
     /// 玩家一行：英雄图（进英雄资料）、名字（进玩家主页）和标记；第二行是英雄名（进英雄资料）· 段位徽章 · 等级 · 开黑 / 关系标签，
@@ -536,7 +540,7 @@ struct MatchDetailView: View {
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\(p.kills) / \(p.deaths) / \(p.assists)").font(.system(size: 15, weight: .bold)).foregroundColor(theme.text1).lineLimit(1)
+                Text("\(p.kills) / \(p.deaths) / \(p.assists)").font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundColor(theme.text1).lineLimit(1)
                 // 第二行：这一局的评分 + "评分"两个字，首行基线对齐。15pt 的文字本身有 18pt 高，
                 // 压到 14pt（和原来 "Lv.x" 那一行差不多高），这一列不会变高
                 HStack(alignment: .firstTextBaseline, spacing: 4) {

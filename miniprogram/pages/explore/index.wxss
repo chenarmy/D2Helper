@@ -4,12 +4,12 @@
 .es-entry .row-title { font-size: 30rpx; font-weight: 700; }
 
 /* 版本英雄胜率榜：一格一个英雄（头像铺满，名字和胜率压在下沿；前三金框） */
-.hgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12rpx; }
+.hgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16rpx; }
 .htile {
   position: relative;
   width: 100%;
   padding-top: 100%;
-  border-radius: 24rpx;
+  border-radius: 26rpx;
   overflow: hidden;
   background: var(--fill-3);
   box-shadow: var(--shadow-card);
@@ -57,7 +57,7 @@
   background: rgba(0, 0, 0, 0.5);
   box-sizing: border-box;
 }
-.ht-body { position: absolute; left: 0; right: 0; bottom: 0; padding: 12rpx; }
+.ht-body { position: absolute; left: 0; right: 0; bottom: 0; padding: 16rpx; }
 .ht-name {
   display: block;
   font-size: 28rpx;

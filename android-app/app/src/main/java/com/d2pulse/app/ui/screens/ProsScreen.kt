@@ -99,7 +99,7 @@ fun ProsScreen(scene: ProScene?, onOpenPlayer: (String) -> Unit) {
         }
 
         when {
-            scene == null || scene.teams.isEmpty() -> Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            scene == null || scene.teams.isEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 repeat(3) {
                     ArcoCard {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -127,7 +127,7 @@ fun ProsScreen(scene: ProScene?, onOpenPlayer: (String) -> Unit) {
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 cards.forEach { team -> item { TeamCard(team, onOpenPlayer) } }
             }

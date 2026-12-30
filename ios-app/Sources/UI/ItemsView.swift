@@ -44,7 +44,8 @@ struct ItemsView: View {
                         .padding(.top, 4)
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle("物品资料库")

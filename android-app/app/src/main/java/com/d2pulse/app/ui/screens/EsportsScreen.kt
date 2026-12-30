@@ -183,8 +183,8 @@ fun EsportsScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // 页面正在显示本地缓存、且刷新失败时的提示
                 notice?.let { n -> item { StaleBanner(n, onRetry = ::refresh) } }
@@ -253,7 +253,7 @@ private fun EsportsSkeleton() {
     val arco = LocalArco.current
     // 本地有缓存时加载瞬间完成，转圈延迟出现，避免一闪而过
     if (!rememberDelayedLoading(loading = true)) return
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ArcoCard { Skeleton(Modifier.fillMaxWidth().height(36.dp), radius = 12.dp) }
         repeat(2) {
             ArcoCard {
@@ -625,8 +625,8 @@ fun LeagueScreen(
             val lg = data.league
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refresh) } }
 
@@ -683,7 +683,7 @@ fun LeagueScreen(
 /** 加载中：先摆出头部卡和两个系列赛的形状 */
 @Composable
 private fun LeagueSkeleton() {
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ArcoCard {
             SkeletonLine(160.dp, height = 18.dp)
             Spacer(Modifier.height(10.dp))

@@ -81,9 +81,9 @@ fun ItemsScreen(client: HeroInfoClient, onOpenItem: (Int) -> Unit) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (sections.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) { ArcoCard { EmptyState(title = "没有匹配的物品", text = "换个名字试试") } }

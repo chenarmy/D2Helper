@@ -6,7 +6,7 @@ struct HeroBuildsTabView: View {
     let theme: ArcoTheme
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             ArcoCard(theme: theme, spacing: 8) {
                 CardCaption(title: "常见出装", aside: "按对局时段统计", theme: theme)
                 ForEach(builds.stages, id: \.key) { stage in

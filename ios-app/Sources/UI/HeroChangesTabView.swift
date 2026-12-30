@@ -6,7 +6,7 @@ struct HeroChangesTabView: View {
     let theme: ArcoTheme
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             if changes.patches.isEmpty {
                 ArcoCard(theme: theme) {
                     EmptyStateView(title: "最近几个版本没有改动", text: "只看最近 8 个有改动的补丁", theme: theme)

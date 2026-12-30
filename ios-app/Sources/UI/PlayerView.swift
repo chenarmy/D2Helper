@@ -78,7 +78,7 @@ struct PlayerView: View {
     var body: some View {
         ScrollViewReader { proxy in
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
                 if let n = notices.overall {
                     StaleBannerView(notice: n, theme: theme, onRetry: { Task { await refreshAll() } })
@@ -138,7 +138,8 @@ struct PlayerView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle(boundAccount != nil ? "我的档案" : (overview?.personaName ?? "玩家档案"))
@@ -211,7 +212,7 @@ struct PlayerView: View {
     // MARK: - 加载中 / 异常状态
 
     private var loadingSkeleton: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             ArcoCard(theme: theme, padding: 0, spacing: 0) {
                 theme.fill2.frame(height: 72)
                 VStack(alignment: .leading, spacing: 0) {
@@ -389,7 +390,8 @@ struct PlayerView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
                         Text(ov.displayMmr.map { "≈\($0)" } ?? "--")
-                            .font(.system(size: 24, weight: .heavy))
+                            .font(.system(size: 26, weight: .heavy))
+                            .monospacedDigit()
                             .foregroundColor(theme.goldText)
                         Text("天梯分 · 估算").font(.system(size: 12)).foregroundColor(theme.text3)
                     }

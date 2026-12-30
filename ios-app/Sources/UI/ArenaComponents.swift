@@ -90,7 +90,7 @@ struct SectionHeader: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(title).font(.system(size: 14, weight: .bold)).foregroundColor(theme.text1)
+            Text(title).font(.system(size: 15, weight: .bold)).foregroundColor(theme.text1)
             Spacer(minLength: 0)
             if !aside.isEmpty {
                 Text(aside).font(.system(size: 12)).foregroundColor(theme.text3)
@@ -107,6 +107,7 @@ struct SectionHeader: View {
                 }
             }
         }
+        .padding(.top, 4)
         .padding(.horizontal, 4)
     }
 
@@ -210,14 +211,15 @@ struct HeroBoardTile: View {
             ], startPoint: .top, endPoint: .bottom)
         }
         .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(top ? theme.gold : Color.clear, lineWidth: 2))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(top ? theme.gold : Color.clear, lineWidth: 2))
         .overlay(alignment: .bottomLeading) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.system(size: 14, weight: .bold)).foregroundColor(.white).lineLimit(1)
                 HStack(alignment: .bottom, spacing: 4) {
                     Text(rateText)
                         .font(.system(size: 15, weight: .heavy))
+                        .monospacedDigit()
                         .foregroundColor(up ? Color(hex: 0x6BEA96) : Color(hex: 0xFF857C))
                         .lineLimit(1)
                     Text(role)
@@ -226,7 +228,7 @@ struct HeroBoardTile: View {
                         .lineLimit(1)
                 }
             }
-            .padding(6)
+            .padding(8)
         }
         .overlay(alignment: .topLeading) {
             Text("\(rank)")
@@ -236,7 +238,7 @@ struct HeroBoardTile: View {
                 .padding(.vertical, 1)
                 .background(top ? theme.gold : Color.black.opacity(0.5))
                 .clipShape(Capsule())
-                .padding(4)
+                .padding(6)
         }
         .overlay(alignment: .topTrailing) {
             if !picksText.isEmpty {
@@ -248,7 +250,7 @@ struct HeroBoardTile: View {
                     .padding(.vertical, 1)
                     .background(Color.black.opacity(0.5))
                     .clipShape(Capsule())
-                    .padding(4)
+                    .padding(6)
             }
         }
     }
@@ -282,11 +284,11 @@ struct RowIcon: View {
     var body: some View {
         let pair = theme.tagColors(tone)
         Image(systemName: icon)
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: 15, weight: .semibold))
             .foregroundColor(pair.1)
-            .frame(width: 32, height: 32)
+            .frame(width: 36, height: 36)
             .background(pair.0)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -301,9 +303,9 @@ struct MenuRow: View {
     let theme: ArcoTheme
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             RowIcon(icon: icon, tone: tone, theme: theme)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
                 if !sub.isEmpty {
                     Text(sub).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
@@ -315,7 +317,8 @@ struct MenuRow: View {
             }
             if showChevron { Chevron(theme: theme) }
         }
-        .frame(minHeight: 48)
+        .padding(.vertical, 4)
+        .frame(minHeight: 54)
     }
 }
 
@@ -326,13 +329,13 @@ struct EmptyStateView: View {
     let theme: ArcoTheme
 
     var body: some View {
-        VStack(spacing: 2) {
-            Text(title).font(.system(size: 14, weight: .semibold)).foregroundColor(theme.text2)
-            Text(text).font(.system(size: 12)).foregroundColor(theme.text3).multilineTextAlignment(.center).lineSpacing(3)
+        VStack(spacing: 6) {
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text2)
+            Text(text).font(.system(size: 13)).foregroundColor(theme.text3).multilineTextAlignment(.center).lineSpacing(4)
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 22)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 28)
     }
 }
 
@@ -377,9 +380,10 @@ struct StatStrip: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(items.indices, id: \.self) { i in
-                VStack(spacing: 2) {
+                VStack(spacing: 4) {
                     Text(items[i].1)
-                        .font(.system(size: 18, weight: .heavy))
+                        .font(.system(size: 20, weight: .heavy))
+                        .monospacedDigit()
                         .foregroundColor(colors.indices.contains(i) ? colors[i] : theme.text1)
                         .lineLimit(1)
                     Text(items[i].0)
@@ -390,6 +394,7 @@ struct StatStrip: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .padding(.vertical, 4)
     }
 }
 
@@ -507,7 +512,7 @@ struct MatchRow: View {
                 cornerRadius: 8
             )
             .mvpGlow(active: m.mvp, cornerRadius: 8, theme: theme)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     // 只有英雄名可以让位（放不下时末尾省略）；胜负和连胜标记保持完整，不被挤成"6…"
                     Text(m.heroName).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text1).lineLimit(1)
@@ -530,13 +535,15 @@ struct MatchRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // 右边一列按内容宽度放、不压缩（和网页 / Android 一致）：中间一列吃掉剩下的宽度
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: .trailing, spacing: 3) {
                 Text("\(m.kills) / \(m.deaths) / \(m.assists)")
                     .font(.system(size: 15, weight: .bold))
+                    .monospacedDigit()
                     .foregroundColor(theme.text1)
                     .lineLimit(1)
                 Text("KDA \(m.kdaText) · \(m.duration)")
                     .font(.system(size: 12))
+                    .monospacedDigit()
                     .foregroundColor(theme.text3)
                     .lineLimit(1)
             }
@@ -544,11 +551,11 @@ struct MatchRow: View {
             Chevron(theme: theme, size: 14)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .frame(minHeight: 52)
+        .padding(.vertical, 9)
+        .frame(minHeight: 58)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(m.win ? theme.rowWin : theme.rowLoss)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }
 
@@ -577,11 +584,13 @@ struct BenchSentence: View {
 
     var body: some View {
         sentence
+            .lineSpacing(3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
             .background(theme.fill1)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border.opacity(0.5), lineWidth: 0.5))
     }
 }
 
@@ -593,27 +602,27 @@ struct ArcoSegmented: View {
     let onSelect: (String) -> Void
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 4) {
             ForEach(options, id: \.0) { key, label in
                 Button {
                     onSelect(key)
                 } label: {
                     Text(label)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundColor(key == selected ? theme.blue : theme.text2)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
-                        .frame(minHeight: 32)
+                        .frame(minHeight: 36)
                         .background(key == selected ? theme.card : Color.clear)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(3)
+        .padding(4)
         .background(theme.fill2)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }
 
@@ -649,12 +658,12 @@ struct UnderlineTabBar: View {
                     // 375pt 宽的屏幕上每项有 65pt，四个字 56pt 放得下；更窄时才缩到 13pt，再窄才省略
                     .minimumScaleFactor(13.0 / 14.0)
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 10)
-                    .padding(.bottom, 8)
+                    .padding(.top, 11)
+                    .padding(.bottom, 9)
                 // 选中项的下划线：铺满这一项的宽度；没选中时留同样高度的空位，各项高度才一致
                 Capsule()
                     .fill(active ? theme.accentFill : Color.clear)
-                    .frame(height: 2)
+                    .frame(height: 2.5)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -674,11 +683,11 @@ struct FilterChipButton: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 12, weight: active ? .semibold : .regular))
+                .font(.system(size: 13, weight: active ? .semibold : .regular))
                 .foregroundColor(active ? theme.blue : theme.text2)
                 .lineLimit(1)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
                 .background(active ? theme.blueBg : theme.card)
                 .clipShape(Capsule())
                 .overlay(Capsule().stroke(active ? theme.blue : theme.border, lineWidth: 1))
@@ -725,19 +734,19 @@ struct QuickActionLabel: View {
 
     var body: some View {
         let pair = theme.tagColors(tone)
-        VStack(spacing: 4) {
+        VStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: 20, weight: .semibold))
                 .foregroundColor(pair.1)
-                .frame(width: 44, height: 44)
+                .frame(width: 48, height: 48)
                 .background(pair.0)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .clipShape(RoundedRectangle(cornerRadius: 15))
             Text(label)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(theme.text2)
                 .lineLimit(1)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity)
     }
 }
@@ -777,10 +786,12 @@ struct WeekCard: View {
                     HStack(spacing: 0) {
                         Text("\(win) 胜")
                             .font(.system(size: 13, weight: .bold))
+                            .monospacedDigit()
                             .foregroundColor(theme.textGreen)
                         Text(" / ").font(.system(size: 13)).foregroundColor(theme.text4)
                         Text("\(lose) 负")
                             .font(.system(size: 13, weight: .bold))
+                            .monospacedDigit()
                             .foregroundColor(theme.textRed)
                     }
                     .lineLimit(1)
@@ -789,23 +800,24 @@ struct WeekCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Spacer().frame(height: 10)
+            Spacer().frame(height: 14)
             HStack(alignment: .bottom, spacing: 8) {
                 Text(total > 0 ? "\(pct)%" : "--")
-                    .font(.system(size: 24, weight: .heavy))
+                    .font(.system(size: 28, weight: .heavy))
+                    .monospacedDigit()
                     .foregroundColor(total == 0 ? theme.text3 : (pct >= 50 ? theme.textGreen : theme.textRed))
-                Text("最近 10 场").font(.system(size: 12)).foregroundColor(theme.text3).padding(.bottom, 4)
+                Text("最近 10 场").font(.system(size: 12)).foregroundColor(theme.text3).padding(.bottom, 5)
                 if let s = currentStreak(recent10) {
                     ArcoTagView(text: "\(s.count) \(s.win ? "连胜" : "连败")", tone: s.win ? "green" : "red", theme: theme)
-                        .padding(.bottom, 2)
+                        .padding(.bottom, 3)
                 }
                 Spacer(minLength: 0)
             }
-            Spacer().frame(height: 6)
+            Spacer().frame(height: 8)
             SplitWinBarView(win: win, lose: lose, theme: theme)
             if !recent10.isEmpty {
-                Spacer().frame(height: 10)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 10), spacing: 4) {
+                Spacer().frame(height: 12)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 10), spacing: 5) {
                     ForEach(recent10) { m in
                         NavigationLink(value: AppNavDest.match(m.matchId)) {
                             HeroFormTile(m: m, theme: theme)
@@ -815,10 +827,15 @@ struct WeekCard: View {
                 }
             }
         }
-        .padding(12)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(theme.dark ? Color(hex: 0xFFE1AA, opacity: 0.07) : theme.border.opacity(0.85), lineWidth: 0.75)
+        )
+        .shadow(color: theme.dark ? .clear : Color(hex: 0x1A1715, opacity: 0.04), radius: 10, x: 0, y: 3)
     }
 }
 
@@ -832,9 +849,9 @@ struct MiniAccountCard: View {
         let win = recent10.filter(\.win).count
         let lose = recent10.count - win
         NavigationLink(value: AppNavDest.player(card.account.accountId)) {
-            HStack(spacing: 10) {
-                AvatarImage(url: card.avatarUrl, name: card.personaName, size: 36, circle: false, theme: theme)
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 12) {
+                AvatarImage(url: card.avatarUrl, name: card.personaName, size: 40, circle: false, theme: theme)
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(card.personaName)
                             .font(.system(size: 15, weight: .semibold))
@@ -854,20 +871,27 @@ struct MiniAccountCard: View {
                 HStack(spacing: 0) {
                     Text("\(win) 胜")
                         .font(.system(size: 13, weight: .bold))
+                        .monospacedDigit()
                         .foregroundColor(theme.textGreen)
                     Text(" / ").font(.system(size: 13)).foregroundColor(theme.text4)
                     Text("\(lose) 负")
                         .font(.system(size: 13, weight: .bold))
+                        .monospacedDigit()
                         .foregroundColor(theme.textRed)
                 }
                 .lineLimit(1)
                 Chevron(theme: theme)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.card)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18)
+                    .stroke(theme.dark ? Color(hex: 0xFFE1AA, opacity: 0.07) : theme.border.opacity(0.85), lineWidth: 0.75)
+            )
+            .shadow(color: theme.dark ? .clear : Color(hex: 0x1A1715, opacity: 0.04), radius: 10, x: 0, y: 3)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

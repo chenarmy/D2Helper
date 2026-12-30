@@ -29,7 +29,7 @@
 .st-sec-n { font-size: 24rpx; color: var(--text-3); }
 
 /* 库存格：3 列，图标（正方形）· 品质色条 · 两行名字 · 英雄名 / 类型 · 数量 */
-.st-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12rpx; }
+.st-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16rpx; }
 .st-card { position: relative; padding: 16rpx 16rpx 18rpx; border-radius: 24rpx; background: var(--bg-card); box-shadow: var(--shadow-card); overflow: hidden; box-sizing: border-box; }
 .st-img { display: block; width: 100%; height: 160rpx; border-radius: 16rpx; background: radial-gradient(circle at 50% 40%, var(--fill-2), transparent 70%); }
 .st-noimg { display: flex; align-items: center; justify-content: center; width: 100%; height: 160rpx; border-radius: 16rpx; background: var(--fill-2); font-size: 22rpx; color: var(--text-3); }

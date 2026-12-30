@@ -21,7 +21,7 @@
 
 /* 榜单卡：行自己带分割线，点一下进英雄资料 */
 .hb-card { padding: 0; overflow: hidden; }
-.hb-row { display: flex; align-items: center; gap: 16rpx; padding: 18rpx 24rpx; border-bottom: 1rpx solid var(--border-1); }
+.hb-row { display: flex; align-items: center; gap: 18rpx; padding: 22rpx 28rpx; border-bottom: 1rpx solid var(--border-1); }
 .hb-row:last-child { border-bottom: none; }
 .hb-row:active { background: var(--fill-1); }
 /* 分级标记：T0 橙、T1 金、T2 绿，场次不足（T3 / 空）灰 */

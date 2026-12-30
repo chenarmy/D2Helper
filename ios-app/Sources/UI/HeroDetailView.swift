@@ -41,7 +41,7 @@ struct HeroDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 if loading && info == nil {
                     skeleton
                 } else if let err = errorMsg, info == nil {
@@ -81,7 +81,8 @@ struct HeroDetailView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle(info?.name ?? DotaMeta.getHero(heroId).name)
@@ -174,7 +175,7 @@ struct HeroDetailView: View {
     }
 
     private var skeleton: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             ArcoCard(theme: theme, padding: 0, spacing: 0) {
                 theme.fill2.frame(height: 150)
                 VStack(alignment: .leading, spacing: 8) {

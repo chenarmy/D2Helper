@@ -30,7 +30,7 @@ struct ProsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 // 搜索框
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundColor(theme.text3)
@@ -61,7 +61,7 @@ struct ProsView: View {
                 }
 
                 if scene == nil || (scene?.teams.isEmpty ?? true) {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 12) {
                         ForEach(0..<3, id: \.self) { _ in
                             ArcoCard(theme: theme, spacing: 8) {
                                 HStack(spacing: 10) {
@@ -89,14 +89,15 @@ struct ProsView: View {
                         EmptyStateView(title: "没有匹配的选手或队伍", text: "换个名字或队伍试试", theme: theme)
                     }
                 } else {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 12) {
                         ForEach(cards) { team in
                             teamCard(team)
                         }
                     }
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle("职业选手")

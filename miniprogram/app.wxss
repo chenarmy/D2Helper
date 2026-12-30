@@ -18,8 +18,8 @@ page {
   --border-1: #F1EEE9; --border-2: #E9E5DF; --border-3: #D3CDC4;
   --text-1: #1A1715; --text-2: #57504A; --text-3: #8A8178; --text-4: #CFC8BF;
   --row-win: rgba(46, 158, 79, 0.1); --row-loss: rgba(212, 69, 58, 0.09);
-  --card-border: 1rpx solid transparent;
-  --shadow-card: 0 2rpx 4rpx rgba(26, 23, 21, 0.04), 0 12rpx 40rpx rgba(26, 23, 21, 0.05);
+  --card-border: 1rpx solid rgba(26, 23, 21, 0.06);
+  --shadow-card: 0 4rpx 12rpx rgba(26, 23, 21, 0.04), 0 16rpx 48rpx rgba(26, 23, 21, 0.05);
   --shadow-popup: 0 28rpx 72rpx rgba(26, 23, 21, 0.16);
   --sk-shine: rgba(255, 255, 255, 0.8);
   /* 资料卡封面下沿的过渡色（卡片底色的半透明版） */
@@ -49,8 +49,8 @@ page {
   --border-1: #26211D; --border-2: #332C27; --border-3: #4A4038;
   --text-1: #F4EEE6; --text-2: #BFB3A6; --text-3: #8C8177; --text-4: rgba(255, 240, 215, 0.22);
   --row-win: rgba(111, 191, 74, 0.1); --row-loss: rgba(224, 82, 63, 0.11);
-  --card-border: 1rpx solid rgba(255, 225, 170, 0.05);
-  --shadow-card: 0 2rpx 4rpx rgba(0, 0, 0, 0.3);
+  --card-border: 1rpx solid rgba(255, 225, 170, 0.08);
+  --shadow-card: 0 4rpx 16rpx rgba(0, 0, 0, 0.28);
   --shadow-popup: 0 32rpx 80rpx rgba(0, 0, 0, 0.5);
   --sk-shine: rgba(255, 255, 255, 0.07);
   --hero-mid: rgba(28, 24, 22, 0.7);
@@ -60,7 +60,7 @@ page {
   min-height: 100vh;
   background: var(--bg-canvas);
   color: var(--text-1);
-  padding: 16rpx 24rpx 32rpx;
+  padding: 20rpx 28rpx 48rpx;
   box-sizing: border-box;
 }
 
@@ -68,19 +68,19 @@ page {
 .a-card {
   background: var(--bg-card);
   border: var(--card-border);
-  border-radius: 32rpx;
-  padding: 24rpx;
-  margin-bottom: 16rpx;
+  border-radius: 34rpx;
+  padding: 28rpx;
+  margin-bottom: 24rpx;
   box-shadow: var(--shadow-card);
 }
-.a-card.tight { padding: 20rpx 24rpx; }
+.a-card.tight { padding: 22rpx 28rpx; }
 /* 列表卡：行自己带左右内边距，分割线才能通到卡片两边 */
-.a-card.list { padding: 0 24rpx; }
+.a-card.list { padding: 0 28rpx; }
 .a-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16rpx;
+  margin-bottom: 20rpx;
 }
 .a-card-title {
   font-size: 32rpx;
@@ -98,16 +98,16 @@ page {
   padding: 22rpx 0 22rpx 22rpx;
   margin: -22rpx 0 -22rpx 0;
 }
-.sec { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin: 20rpx 8rpx 12rpx; }
-.sec-title { font-size: 28rpx; font-weight: 700; color: var(--text-1); }
+.sec { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin: 28rpx 8rpx 16rpx; }
+.sec-title { font-size: 30rpx; font-weight: 700; color: var(--text-1); }
 .sec-aside { font-size: 24rpx; color: var(--text-3); }
 
 /* ---------- 标签、按钮、分段控件、页签 ---------- */
 .a-tag {
   display: inline-flex;
   align-items: center;
-  padding: 2rpx 12rpx;
-  border-radius: 12rpx;
+  padding: 4rpx 14rpx;
+  border-radius: 14rpx;
   font-size: 24rpx;
   font-weight: 600;
   line-height: 1.5;
@@ -145,21 +145,21 @@ page {
 .a-segmented {
   display: flex;
   background: var(--fill-2);
-  padding: 6rpx;
-  border-radius: 24rpx;
-  gap: 6rpx;
+  padding: 8rpx;
+  border-radius: 26rpx;
+  gap: 8rpx;
 }
 .a-seg-item {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 64rpx;
-  padding: 8rpx 6rpx;
+  min-height: 68rpx;
+  padding: 10rpx 6rpx;
   font-size: 28rpx;
   font-weight: 600;
   color: var(--text-2);
-  border-radius: 18rpx;
+  border-radius: 20rpx;
   box-sizing: border-box;
 }
 .a-seg-item.active {
@@ -233,7 +233,7 @@ page {
 .hero-tile image { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 
 /* 近 20 场：一格一场，赢绿框、输红框、MVP 金框（正方形用 padding-top 撑出来） */
-.form-matrix { display: grid; grid-template-columns: repeat(10, 1fr); gap: 8rpx; }
+.form-matrix { display: grid; grid-template-columns: repeat(10, 1fr); gap: 10rpx; }
 .form-matrix.cols-8 { grid-template-columns: repeat(8, 1fr); }
 .form-cell {
   position: relative;
@@ -274,10 +274,10 @@ page {
   display: flex;
   align-items: center;
   gap: 16rpx;
-  min-height: 104rpx;
-  padding: 12rpx 16rpx;
-  border-radius: 24rpx;
-  margin-bottom: 8rpx;
+  min-height: 116rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 26rpx;
+  margin-bottom: 14rpx;
   background: var(--fill-1);
   box-sizing: border-box;
 }
@@ -307,7 +307,7 @@ page {
 .m-streak { font-size: 24rpx; font-weight: 700; border-radius: 10rpx; padding: 0 10rpx; line-height: 1.5; white-space: nowrap; }
 .m-streak.win { background: var(--green-1); color: var(--text-green); }
 .m-streak.loss { background: var(--red-1); color: var(--text-red); }
-.m-meta { font-size: 24rpx; color: var(--text-3); margin-top: 2rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-meta { font-size: 24rpx; color: var(--text-3); margin-top: 6rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-kda { text-align: right; flex-shrink: 0; }
 .m-kda-num { display: block; font-size: 30rpx; font-weight: 700; color: var(--text-1); white-space: nowrap; }
 .m-kda-sub { display: block; font-size: 24rpx; color: var(--text-3); margin-top: 2rpx; white-space: nowrap; }
@@ -331,22 +331,22 @@ page {
 .list-row {
   display: flex;
   align-items: center;
-  gap: 20rpx;
-  min-height: 96rpx;
-  padding: 12rpx 0;
+  gap: 24rpx;
+  min-height: 108rpx;
+  padding: 16rpx 0;
   border-bottom: 1rpx solid var(--border-2);
 }
 .list-row:last-child { border-bottom: none; }
 .row-ico {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: 16rpx;
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 20rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
-.row-ico image { width: 36rpx; height: 36rpx; }
+.row-ico image { width: 38rpx; height: 38rpx; }
 .row-ico.accent { background: var(--accent-soft); }
 .row-ico.purple { background: var(--purple-1); }
 .row-ico.orange { background: var(--orange-1); }
@@ -362,7 +362,7 @@ page {
   min-width: 0;
 }
 .row-title .rt-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row-sub { font-size: 24rpx; color: var(--text-3); margin-top: 2rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-sub { font-size: 24rpx; color: var(--text-3); margin-top: 6rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-end { flex-shrink: 0; display: flex; align-items: center; gap: 10rpx; font-size: 26rpx; color: var(--text-3); }
 
 /* 开关 */
@@ -391,7 +391,7 @@ page {
 .a-switch.on::after { transform: translateX(36rpx); }
 
 /* ---------- 空状态、骨架屏、提示 ---------- */
-.empty { display: flex; flex-direction: column; align-items: center; gap: 4rpx; padding: 40rpx 24rpx; text-align: center; }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 8rpx; padding: 52rpx 28rpx; text-align: center; }
 .empty .empty-ico { width: 56rpx; height: 56rpx; margin-bottom: 8rpx; opacity: 0.45; }
 .empty-t { font-size: 28rpx; font-weight: 600; color: var(--text-2); }
 .empty-s { font-size: 24rpx; color: var(--text-3); line-height: 1.6; }

@@ -86,14 +86,15 @@ struct SteamInventoryView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 if hasKey {
                     inventoryContent
                 } else {
                     noKeyCard
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle("Steam 物品库存")
@@ -111,7 +112,7 @@ struct SteamInventoryView: View {
     // MARK: - 有 Key
 
     private var inventoryContent: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             headerCard
             if let inv = inventory {
                 toolbar
@@ -333,7 +334,7 @@ struct SteamInventoryView: View {
     private var gridSkeleton: some View {
         LazyVGrid(columns: columns, spacing: 8) {
             ForEach(0..<6, id: \.self) { _ in
-                VStack(spacing: 8) {
+                VStack(spacing: 12) {
                     Skeleton(theme: theme, radius: 8).aspectRatio(1, contentMode: .fit)
                     SkeletonLine(theme: theme, width: 64, height: 12)
                     SkeletonLine(theme: theme, width: 40, height: 10)

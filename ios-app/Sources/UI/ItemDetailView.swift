@@ -17,7 +17,7 @@ struct ItemDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 if let it = item {
                     headerCard(it)
                     detailCard(it)
@@ -38,7 +38,8 @@ struct ItemDetailView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle(item?.name ?? "物品资料")

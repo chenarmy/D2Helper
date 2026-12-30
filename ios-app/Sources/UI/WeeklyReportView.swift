@@ -22,7 +22,7 @@ struct WeeklyReportView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 if let r = report {
                     content(r)
                 } else if loading {
@@ -47,7 +47,8 @@ struct WeeklyReportView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle("每周战报")
@@ -234,7 +235,7 @@ struct WeeklyReportView: View {
     }
 
     private var skeleton: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             ArcoCard(theme: theme) {
                 HStack(spacing: 0) {
                     ForEach(0..<3, id: \.self) { _ in

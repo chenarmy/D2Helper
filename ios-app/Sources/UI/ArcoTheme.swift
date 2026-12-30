@@ -73,7 +73,7 @@ struct ArcoCard<Content: View>: View {
     var spacing: CGFloat = 10
     let content: Content
 
-    init(theme: ArcoTheme, padding: CGFloat = 12, spacing: CGFloat = 8, @ViewBuilder content: () -> Content) {
+    init(theme: ArcoTheme, padding: CGFloat = 15, spacing: CGFloat = 10, @ViewBuilder content: () -> Content) {
         self.theme = theme
         self.padding = padding
         self.spacing = spacing
@@ -87,7 +87,12 @@ struct ArcoCard<Content: View>: View {
         .padding(padding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(theme.dark ? Color(hex: 0xFFE1AA, opacity: 0.07) : theme.border.opacity(0.85), lineWidth: 0.75)
+        )
+        .shadow(color: theme.dark ? .clear : Color(hex: 0x1A1715, opacity: 0.04), radius: 10, x: 0, y: 3)
     }
 }
 
@@ -101,8 +106,8 @@ struct ArcoTagView: View {
         Text(text)
             .font(.system(size: 12, weight: .semibold))
             .foregroundColor(pair.1)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
             .background(pair.0)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .lineLimit(1)
@@ -246,8 +251,9 @@ struct ItemIconView: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 5))
-        .contentShape(RoundedRectangle(cornerRadius: 5))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border.opacity(0.5), lineWidth: 0.5))
+        .contentShape(RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -266,11 +272,11 @@ struct StatBarView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 4) {
                 Text(label).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
                 Spacer(minLength: 2)
-                Text(value).font(.system(size: 13, weight: .bold)).foregroundColor(theme.text1).lineLimit(1)
+                Text(value).font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundColor(theme.text1).lineLimit(1)
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -278,7 +284,7 @@ struct StatBarView: View {
                     Capsule().fill(color).frame(width: max(3, geo.size.width * fill))
                 }
             }
-            .frame(height: 5)
+            .frame(height: 6)
         }
     }
 }
@@ -306,7 +312,7 @@ struct SplitWinBarView: View {
                 }
             }
         }
-        .frame(height: 6)
+        .frame(height: 7)
     }
 }
 
@@ -404,8 +410,8 @@ struct AiAnalysisCardView: View {
                         .disabled(loading)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(loading ? theme.text3 : theme.blue)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 7)
                         .background(loading ? theme.fill2 : theme.blueBg)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
@@ -419,12 +425,13 @@ struct AiAnalysisCardView: View {
             } else if let err = error, !err.isEmpty {
                 Text(err).font(.system(size: 12)).foregroundColor(theme.red)
             } else if let text = result, !text.isEmpty {
-                MarkdownTextView(markdown: text, color: theme.text1, markerColor: theme.blue)
-                    .lineSpacing(4)
-                    .padding(10)
+                MarkdownTextView(markdown: text, color: theme.text1, markerColor: theme.blue, fontSize: 13.5)
+                    .lineSpacing(6)
+                    .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(theme.fill1)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border.opacity(0.5), lineWidth: 0.5))
                 HStack {
                     Spacer()
                     Button(copied ? "已复制" : "复制") {
@@ -432,8 +439,9 @@ struct AiAnalysisCardView: View {
                         copied = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
                     }
-                    .font(.system(size: 12))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundColor(theme.blue)
+                    .padding(.top, 2)
                 }
             } else {
                 Text(hasApiKey ? "点右上角按钮生成" : "配置 API Key 后可用")

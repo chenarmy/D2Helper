@@ -23,11 +23,11 @@
 .hero-sub { display: flex; align-items: center; gap: 10rpx; font-size: 24rpx; color: var(--text-3); margin-top: 2rpx; }
 .hero-sub .t-gold { font-weight: 600; }
 .dot { color: var(--text-4); margin: 0 4rpx; }
-.hero-body { position: relative; padding: 24rpx; }
+.hero-body { position: relative; padding: 28rpx; }
 
 /* 段位徽章（模板 templates/medal.wxml，尺寸 .md-lg 在 app.wxss 里）+ 天梯分大字 */
 .hero-rank { display: flex; align-items: center; gap: 24rpx; min-height: 136rpx; }
-.hero-mmr { font-size: 48rpx; font-weight: 800; line-height: 1.05; color: var(--gold-text); letter-spacing: -1rpx; }
+.hero-mmr { font-size: 52rpx; font-weight: 800; line-height: 1.05; color: var(--gold-text); letter-spacing: -1rpx; font-variant-numeric: tabular-nums; }
 .hero-mmr-lbl { font-size: 24rpx; color: var(--text-3); margin-top: 4rpx; }
 
 .a-alert {
@@ -53,7 +53,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 20rpx;
-  padding: 12rpx 0;
+  padding: 18rpx 0;
   border-bottom: 1rpx solid var(--border-2);
 }
 .hero-row:last-child { border-bottom: none; }

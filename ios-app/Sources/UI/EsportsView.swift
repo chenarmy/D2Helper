@@ -26,7 +26,7 @@ struct EsportsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 if let n = notices.overall {
                     StaleBannerView(notice: n, theme: theme, onRetry: { Task { await reload(force: true) } })
                 }
@@ -50,7 +50,8 @@ struct EsportsView: View {
                     loadingCards
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle("赛事中心")
@@ -116,7 +117,7 @@ struct EsportsView: View {
 
     /// 首次拿到数据前的占位
     private var loadingCards: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             ForEach(0..<2, id: \.self) { _ in
                 ArcoCard(theme: theme, spacing: 8) {
                     SkeletonLine(theme: theme, width: 120, height: 12)
@@ -262,7 +263,7 @@ struct LeagueView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 if let n = notices.overall {
                     StaleBannerView(notice: n, theme: theme, onRetry: { Task { await reload(force: true) } })
                 }
@@ -286,7 +287,8 @@ struct LeagueView: View {
                     loadingCards
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle(leagueName)
@@ -358,7 +360,7 @@ struct LeagueView: View {
 
     /// 首次拿到数据前的占位
     private var loadingCards: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             ArcoCard(theme: theme, spacing: 8) {
                 SkeletonLine(theme: theme, width: 160, height: 20)
                 SkeletonLine(theme: theme, width: 220)

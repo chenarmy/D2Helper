@@ -47,14 +47,15 @@ import kotlin.math.sin
 @Composable
 fun ArcoCard(
     modifier: Modifier = Modifier,
-    padding: Dp = 12.dp,
+    padding: Dp = 15.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val arco = LocalArco.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = arco.card
+        shape = RoundedCornerShape(18.dp),
+        color = arco.card,
+        border = BorderStroke(0.75.dp, arco.border.copy(alpha = 0.7f))
     ) {
         Column(modifier = Modifier.padding(padding), content = content)
     }
@@ -71,7 +72,7 @@ fun ArcoTag(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(bg)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(text = text, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -109,11 +110,11 @@ fun ArcoSegmented(
         // 每项留给文字的宽度 =（总宽 - 外框留白 8dp - 项间距）/ 项数 - 项内留白
         val count = options.size.coerceAtLeast(1)
         val textWidth = (maxWidth - 8.dp - gap * (count - 1)) / count - innerPad * 2
-        val fontSize = if (dense) fittedTabFontSize(options.map { it.second }, textWidth) else 13.sp
+        val fontSize = if (dense) fittedTabFontSize(options.map { it.second }, textWidth) else 13.5.sp
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(arco.fill2)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(gap)
@@ -123,11 +124,11 @@ fun ArcoSegmented(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 34.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .heightIn(min = 36.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(if (active) arco.card else Color.Transparent)
                         .clickable { onSelect(key) }
-                        .padding(vertical = 5.dp, horizontal = innerPad),
+                        .padding(vertical = 6.dp, horizontal = innerPad),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -291,8 +292,9 @@ private fun ItemTile(item: MatchItem, size: Dp = 30.dp, onTap: (MatchItem) -> Un
     val arco = LocalArco.current
     val tileMod = Modifier
         .size(size)
-        .clip(RoundedCornerShape(5.dp))
+        .clip(RoundedCornerShape(6.dp))
         .background(arco.fill2)
+        .border(0.5.dp, arco.border.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
         .clickable { onTap(item) }
     if (item.iconUrl.isNotBlank()) {
         SubcomposeAsyncImage(
@@ -327,13 +329,20 @@ fun StatBar(
     Column(modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(label, fontSize = 12.sp, color = arco.text3, maxLines = 1)
-            Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1)
+            Text(
+                value,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = arco.text1,
+                maxLines = 1,
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+            )
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(6.dp))
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(5.dp)
+                .height(6.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .background(arco.fill3)
         ) {
@@ -358,11 +367,13 @@ fun BenchSentence(columns: List<Pair<String, Int>>, modifier: Modifier = Modifie
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(arco.fill1)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .border(0.5.dp, arco.border.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
         Text(
+            lineHeight = 19.sp,
             text = buildAnnotatedString {
                 withStyle(SpanStyle(color = arco.text3, fontSize = 12.sp)) { append("和同英雄玩家相比，这一局  ") }
                 columns.forEach { (label, top) ->
@@ -404,7 +415,7 @@ fun SplitWinBar(win: Int, lose: Int, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(6.dp)
+            .height(7.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(arco.fill3),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -539,7 +550,7 @@ fun AiAnalysisCard(
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (loading) arco.fill2 else arco.blueBg)
                         .clickable(enabled = !loading) { onAnalyze() }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 13.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = if (loading) "分析中..." else if (result != null) rerunLabel else buttonText,
@@ -558,22 +569,24 @@ fun AiAnalysisCard(
             Spacer(Modifier.height(8.dp))
             Text(error, fontSize = 12.sp, color = arco.red)
         } else if (!result.isNullOrBlank()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(arco.fill1)
-                    .padding(10.dp)
+                    .border(0.5.dp, arco.border.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                    .padding(14.dp)
             ) {
-                MarkdownText(markdown = result, color = arco.text1)
+                MarkdownText(markdown = result, color = arco.text1, fontSize = 13.5.sp, lineHeight = 22.sp)
             }
             if (onCopy != null) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Text(
                         "复制",
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
                         color = arco.blue,
                         modifier = Modifier.clickable { onCopy(result) }
                     )

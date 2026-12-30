@@ -2,8 +2,8 @@
 .acct-chip {
   display: inline-flex;
   align-items: center;
-  min-height: 68rpx;
-  padding: 0 24rpx;
+  min-height: 70rpx;
+  padding: 0 26rpx;
   border-radius: 999rpx;
   border: 2rpx solid var(--border-3);
   background: var(--bg-card);
@@ -14,35 +14,35 @@
 }
 .acct-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 
-/* 本周战绩卡：胜率大字 + 最近 8 场的英雄格子 */
+/* 最近 10 场战绩卡：胜率大字 + 10 场英雄格子 */
 .week-card { padding: 0; overflow: hidden; }
-.week-head { display: flex; align-items: center; gap: 20rpx; padding: 20rpx 24rpx 12rpx; }
+.week-head { display: flex; align-items: center; gap: 24rpx; padding: 28rpx 28rpx 18rpx; }
 .week-id { flex: 1; min-width: 0; }
 .week-name { display: flex; align-items: center; gap: 12rpx; font-size: 30rpx; font-weight: 700; color: var(--text-1); min-width: 0; }
 .week-name .wn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.week-sub { display: flex; align-items: center; gap: 10rpx; font-size: 24rpx; color: var(--text-3); margin-top: 2rpx; white-space: nowrap; }
+.week-sub { display: flex; align-items: center; gap: 10rpx; font-size: 24rpx; color: var(--text-3); margin-top: 4rpx; white-space: nowrap; }
 .week-sub .t-gold { font-weight: 600; }
 .week-sub .dot { color: var(--text-4); }
-.week-wl { flex-shrink: 0; font-size: 26rpx; font-weight: 700; white-space: nowrap; }
-.week-body { padding: 0 24rpx 20rpx; }
-.week-rate { display: flex; align-items: baseline; gap: 12rpx; }
-.wr { font-size: 48rpx; font-weight: 800; line-height: 1.1; letter-spacing: -1rpx; }
+.week-wl { flex-shrink: 0; font-size: 26rpx; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.week-body { padding: 0 28rpx 28rpx; }
+.week-rate { display: flex; align-items: baseline; gap: 14rpx; }
+.wr { font-size: 54rpx; font-weight: 800; line-height: 1.1; letter-spacing: -1rpx; font-variant-numeric: tabular-nums; }
 .wr-lbl { font-size: 24rpx; color: var(--text-3); }
 .split-bar {
   display: flex;
   gap: 6rpx;
-  height: 12rpx;
-  margin-top: 12rpx;
+  height: 14rpx;
+  margin-top: 16rpx;
   border-radius: 999rpx;
   overflow: hidden;
   background: var(--fill-3);
 }
 .w-bar { background: var(--green-6); height: 100%; border-radius: 999rpx; }
 .l-bar { background: var(--red-6); height: 100%; border-radius: 999rpx; }
-.tiles { margin-top: 16rpx; }
+.tiles { margin-top: 22rpx; }
 
-/* 小号：一行摘要卡（完整本周战绩卡只给主号，突出主号） */
-.mini-acct { display: flex; align-items: center; gap: 16rpx; padding: 16rpx 24rpx; }
+/* 小号：一行摘要卡（完整战绩卡只给主号，突出主号） */
+.mini-acct { display: flex; align-items: center; gap: 22rpx; padding: 24rpx 28rpx; }
 .mini-acct:active { opacity: 0.7; }
 .mini-acct-main { flex: 1; min-width: 0; }
 .mini-acct .week-name { font-size: 28rpx; }

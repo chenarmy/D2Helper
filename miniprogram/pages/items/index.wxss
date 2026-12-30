@@ -4,7 +4,7 @@
 .it-sec-n { font-size: 24rpx; color: var(--text-3); }
 
 /* 物品格：4 列，图标 · 名字 · 价格（橙色数字）· 胜率（≥50 绿 / <50 红 / 没有样本 --）；左上角是推荐时段 */
-.it-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12rpx; }
+.it-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16rpx; }
 .it-card {
   position: relative;
   padding: 16rpx 12rpx 14rpx;

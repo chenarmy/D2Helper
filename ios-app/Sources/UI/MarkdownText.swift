@@ -58,7 +58,7 @@ enum Markdown {
         return AttributedString(text)
     }
 
-    static func attributed(_ source: String, color: Color, markerColor: Color, fontSize: CGFloat = 12) -> AttributedString {
+    static func attributed(_ source: String, color: Color, markerColor: Color, fontSize: CGFloat = 13.5) -> AttributedString {
         var result = AttributedString()
         for (index, block) in parse(source).enumerated() {
             if index > 0 {
@@ -103,7 +103,7 @@ struct MarkdownTextView: View {
     let markdown: String
     let color: Color
     let markerColor: Color
-    var fontSize: CGFloat = 12
+    var fontSize: CGFloat = 13.5
 
     var body: some View {
         Text(Markdown.attributed(markdown, color: color, markerColor: markerColor, fontSize: fontSize))

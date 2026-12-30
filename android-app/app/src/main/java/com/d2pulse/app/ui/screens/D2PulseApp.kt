@@ -120,7 +120,7 @@ fun D2PulseRoot(store: LocalStore) {
     }
     val aiClient = remember { AiClient() }
     val updater = remember { UpdateChecker() }
-    val currentVersion = "1.5.3"
+    val currentVersion = "1.5.4"
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
@@ -898,8 +898,8 @@ private fun HomeScreen(
     ArcoPullRefresh(refreshing = refreshing, onRefresh = onRefresh) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
         notice?.let { n ->
@@ -908,15 +908,15 @@ private fun HomeScreen(
 
         // Search Bar
         item {
-            ArcoCard(padding = 6.dp) {
+            ArcoCard(padding = 7.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = arco.text3, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = arco.text3, modifier = Modifier.padding(start = 5.dp).size(19.dp))
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        placeholder = { Text("输入 32位ID / Steam64 / 昵称", fontSize = 13.sp, color = arco.text3) },
+                        placeholder = { Text("输入 32位ID / Steam64 / 昵称", fontSize = 14.sp, color = arco.text3) },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { doSearch() }),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -926,10 +926,10 @@ private fun HomeScreen(
                     )
                     Button(
                         onClick = { doSearch() },
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                     ) {
-                        Text(if (searching) "..." else "查询", fontSize = 12.sp)
+                        Text(if (searching) "..." else "查询", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1232,11 +1232,11 @@ private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMat
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onOpenPlayer() }
-                .padding(12.dp)
+                .padding(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AvatarImage(card.avatarUrl, card.personaName, size = 40.dp, circle = false)
-                Column(Modifier.weight(1f)) {
+                AvatarImage(card.avatarUrl, card.personaName, size = 46.dp, circle = false)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(card.personaName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         ArcoTag(card.account.alias, if (card.account.isPrimary) "blue" else "gray")
@@ -1251,30 +1251,31 @@ private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMat
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("$win 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen)
+                    Text("$win 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                     Text(" / ", fontSize = 13.sp, color = arco.text4)
-                    Text("$lose 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed)
+                    Text("$lose 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                 }
                 Chevron(Modifier.padding(start = 4.dp))
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = if (total > 0) "$pct%" else "--",
-                    fontSize = 24.sp,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (total == 0) arco.text3 else if (pct >= 50) arco.textGreen else arco.textRed
+                    color = if (total == 0) arco.text3 else if (pct >= 50) arco.textGreen else arco.textRed,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
-                Text("最近 10 场", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(bottom = 4.dp))
+                Text("最近 10 场", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(bottom = 5.dp))
                 DotaMeta.currentStreak(recent10)?.let { (n, isWin) ->
-                    ArcoTag("$n ${if (isWin) "连胜" else "连败"}", if (isWin) "green" else "red", Modifier.padding(bottom = 2.dp))
+                    ArcoTag("$n ${if (isWin) "连胜" else "连败"}", if (isWin) "green" else "red", Modifier.padding(bottom = 3.dp))
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             SplitWinBar(win, lose)
             if (recent10.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     recent10.forEach { m ->
                         Box(Modifier.weight(1f)) { HeroFormTile(m) { onOpenMatch(m.matchId) } }
                     }
@@ -1297,12 +1298,12 @@ private fun MiniAccountCard(card: BoundAccountCard, onClick: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onClick() }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            AvatarImage(card.avatarUrl, card.personaName, size = 36.dp, circle = false)
-            Column(Modifier.weight(1f)) {
+            AvatarImage(card.avatarUrl, card.personaName, size = 40.dp, circle = false)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(card.personaName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     ArcoTag(card.account.alias, "gray")
@@ -1315,9 +1316,9 @@ private fun MiniAccountCard(card: BoundAccountCard, onClick: () -> Unit) {
                     }
                 }
             }
-            Text("$win 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen)
+            Text("$win 胜", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textGreen, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
             Text(" / ", fontSize = 13.sp, color = arco.text4)
-            Text("$lose 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed)
+            Text("$lose 负", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = arco.textRed, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
             Chevron(Modifier.padding(start = 2.dp))
         }
     }
@@ -1353,14 +1354,14 @@ private fun QuickAction(label: String, icon: ImageVector, tone: String, modifier
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(15.dp))
                 .background(bg),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(21.dp))
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text2)
     }
 }
@@ -1710,7 +1711,7 @@ private fun PlayerScreen(
         if (showLoading) {
             // 加载中：先摆出资料卡和近 20 场的形状
             ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
-                Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ArcoCard(padding = 0.dp) {
                         Skeleton(Modifier.fillMaxWidth().height(72.dp), radius = 0.dp)
                         Column(Modifier.padding(12.dp).offset(y = (-18).dp)) {
@@ -1820,8 +1821,8 @@ private fun PlayerScreen(
     LazyColumn(
         state = playerListState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 页面正在显示本地缓存（刷新中 / 刷新失败）时的提示
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
@@ -2001,7 +2002,7 @@ private fun PlayerScreen(
                         RankMedal(ov.rankTier, ov.leaderboardRank, size = 56.dp)
                         Column {
                             // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
-                            Text(ov.displayMmr?.let { "≈$it" } ?: "--", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = arco.goldText)
+                            Text(ov.displayMmr?.let { "≈$it" } ?: "--", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = arco.goldText, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                             Spacer(Modifier.height(4.dp))
                             Text("天梯分 · 估算", fontSize = 12.sp, color = arco.text3)
                         }
@@ -2562,8 +2563,8 @@ private fun ExploreScreen(
     ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
 
@@ -2826,8 +2827,8 @@ private fun MineScreen(
     ArcoPullRefresh(refreshing = refreshing, onRefresh = onRefresh) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         notice?.let { n -> item { StaleBanner(n, onRetry = onRetry) } }
 
@@ -3039,7 +3040,7 @@ private fun RelationListScreen(
     onOpenPlayer: (String) -> Unit
 ) {
     val arco = LocalArco.current
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
         item {
             ArcoCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

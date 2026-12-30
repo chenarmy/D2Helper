@@ -189,7 +189,7 @@ fun HeroDetailScreen(heroId: Int, client: HeroInfoClient, onOpenHero: (Int) -> U
         if (showLoading) {
             // 加载中：先摆出头部卡和两块内容的形状
             ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
-                Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ArcoCard(padding = 0.dp) { Skeleton(Modifier.fillMaxWidth().height(132.dp), radius = 0.dp) }
                     ArcoCard { SkeletonLine(80.dp); Spacer(Modifier.height(12.dp)); Skeleton(Modifier.fillMaxWidth().height(120.dp), radius = 10.dp) }
                     ArcoCard { SkeletonLine(64.dp); Spacer(Modifier.height(12.dp)); Skeleton(Modifier.fillMaxWidth().height(180.dp), radius = 10.dp) }
@@ -209,8 +209,8 @@ fun HeroDetailScreen(heroId: Int, client: HeroInfoClient, onOpenHero: (Int) -> U
     ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
 
@@ -655,7 +655,7 @@ private fun TalentCell(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun CountersTab(c: HeroCounters, onOpenHero: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CounterCard("克制", "面对这些英雄时胜率最高", c.good, good = true, onOpenHero)
         CounterCard("被克制", "面对这些英雄时胜率最低", c.bad, good = false, onOpenHero)
         FootNote("数据来自 OpenDota 近期的对局统计（matchups）")
@@ -701,7 +701,7 @@ private fun CounterCard(title: String, aside: String, rows: List<CounterRow>, go
 @Composable
 private fun BuildsTab(b: HeroBuilds, onOpenItem: (Int) -> Unit) {
     val arco = LocalArco.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ArcoCard {
             CardTitle("常见出装", "按对局时段统计")
             b.stages.forEach { s ->
@@ -756,7 +756,7 @@ private fun ChangesTab(patches: List<PatchChanges>) {
         ArcoCard { EmptyState(title = "最近几个版本没有改动", text = "") }
         return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         patches.forEach { p ->
             ArcoCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {

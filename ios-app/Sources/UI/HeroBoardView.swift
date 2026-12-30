@@ -33,7 +33,7 @@ struct HeroBoardView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 searchCard
 
                 // 段位：全部 + 先锋 … 冠绝（带段位徽章图）
@@ -96,7 +96,8 @@ struct HeroBoardView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle("英雄榜")

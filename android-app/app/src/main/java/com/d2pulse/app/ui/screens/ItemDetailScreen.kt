@@ -72,8 +72,8 @@ fun ItemDetailScreen(itemId: Int, client: HeroInfoClient, onOpenItem: (Int) -> U
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { ItemHeader(info, rate) }
 

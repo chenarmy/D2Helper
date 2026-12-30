@@ -147,8 +147,8 @@ fun WeeklyReportScreen(accountId: String, client: OpenDotaClient, onOpenHero: (I
     ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
 
@@ -403,8 +403,8 @@ fun EventReportScreen(accountId: String, client: OpenDotaClient, onOpenHero: (In
     ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
 
@@ -644,7 +644,7 @@ internal fun ReportStatGrid(cells: List<Pair<String, String>>) {
 
 @Composable
 private fun ReportSkeleton() {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ArcoCard(padding = 0.dp) { Skeleton(Modifier.fillMaxWidth().height(132.dp), radius = 16.dp) }
         ArcoCard {
             SkeletonLine(80.dp)

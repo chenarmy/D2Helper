@@ -41,8 +41,8 @@ fun SocialCenterScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             ArcoCard(padding = 8.dp) {
@@ -223,7 +223,7 @@ fun AppUpdateDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(release.releaseNotes.take(420), fontSize = 12.sp, lineHeight = 18.sp, color = arco.text2)
                 if (downloading) {
                     Spacer(Modifier.height(4.dp))

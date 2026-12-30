@@ -25,8 +25,8 @@ fun MarkdownText(
     markdown: String,
     color: Color,
     modifier: Modifier = Modifier,
-    fontSize: TextUnit = 12.sp,
-    lineHeight: TextUnit = 19.sp
+    fontSize: TextUnit = 13.5.sp,
+    lineHeight: TextUnit = 22.sp
 ) {
     val arco = LocalArco.current
     val blocks = remember(markdown, arco) { Markdown.parse(markdown) }

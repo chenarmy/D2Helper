@@ -190,8 +190,8 @@ fun MatchDetailScreenV2(
     ArcoPullRefresh(refreshing = refreshing, onRefresh = ::refreshAll) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
 
@@ -204,16 +204,17 @@ fun MatchDetailScreenV2(
                         // "xx前"按当前时间现算，数据来自缓存时也不会显示过期的文字
                         ArcoTag(DotaMeta.whenText(d.startTime, d.ago), "gray")
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         ScoreSide("天辉", d.radiantWin, Modifier.weight(1f), tagOnTheRight = false)
                         Text(
                             d.radiantScore.toString(),
-                            fontSize = 30.sp,
+                            fontSize = 32.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = arco.textGreen,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                             modifier = Modifier.weight(1.2f)
                         )
                         Text(
@@ -221,29 +222,31 @@ fun MatchDetailScreenV2(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = arco.text3,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(arco.fill2)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                         Text(
                             d.direScore.toString(),
-                            fontSize = 30.sp,
+                            fontSize = 32.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = arco.textRed,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                             modifier = Modifier.weight(1.2f)
                         )
                         ScoreSide("夜魇", !d.radiantWin, Modifier.weight(1f), tagOnTheRight = true)
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(14.dp))
                     HorizontalDivider(color = arco.border)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(10.dp))
                     TeamCompareStrip("经济", d.radiantNetWorth, d.direNetWorth)
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(8.dp))
                     TeamCompareStrip("英雄伤害", d.radiantHeroDamage, d.direHeroDamage)
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(8.dp))
                     TeamCompareStrip("建筑伤害", d.radiantTowerDamage, d.direTowerDamage)
                     Text(
                         "对局编号 ${d.matchId}",
@@ -265,9 +268,9 @@ fun MatchDetailScreenV2(
                         Text("BP 阵容", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1, modifier = Modifier.weight(1f))
                         Text("上排选用 · 下排禁用", fontSize = 12.sp, color = arco.text3)
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(10.dp))
                     DraftRow("天辉", d.draft.filter { it.radiant }, arco.textGreen)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     DraftRow("夜魇", d.draft.filter { !it.radiant }, arco.textRed)
                 }
             }
@@ -390,9 +393,9 @@ private fun DraftRow(side: String, entries: List<DraftEntry>, color: Color) {
     val ordered = entries.sortedWith(compareByDescending<DraftEntry> { it.isPick }.thenBy { it.order })
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(side, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = color, modifier = Modifier.width(30.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             ordered.chunked(5).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     row.forEach { DraftTile(it, Modifier.weight(1f)) }
                     repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -599,7 +602,14 @@ private fun PlayerHeader(
             }
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text("${p.kills} / ${p.deaths} / ${p.assists}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1)
+            Text(
+                "${p.kills} / ${p.deaths} / ${p.assists}",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = arco.text1,
+                maxLines = 1,
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+            )
             // 这一局的评分和"评分"两个字按基线对齐。整行可点：点开是怎么算的说明，不会连带触发外层的整块（进入玩家主页）。
             // 右边还是两行（上面 KDA、下面评分）。评分和 KDA 同样字号，这一行比原来 12sp 的等级高出 3dp 左右，
             // 但仍矮于左边的名字块（两行文字加间距），头部的高度和原来一样由名字块决定
@@ -651,11 +661,11 @@ private fun TeamDetailCardV2(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(teamColor))
-                Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (isRadiant) arco.textGreen else arco.textRed)
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (isRadiant) arco.textGreen else arco.textRed)
             }
             Text(if (isWinner) "胜利" else "失败", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = arco.text3)
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(8.dp))
         players.forEach { p ->
             // 整块可以点：公开玩家进入主页
             Column(
@@ -665,10 +675,10 @@ private fun TeamDetailCardV2(
                         if (p.isPublic && p.accountId != null) onOpenPlayer(p.accountId)
                         else onToast("该玩家未公开比赛数据")
                     }
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 PlayerHeader(p, localData, primaryPeers, win = isWinner, onOpenHero = onOpenHero)
-                Spacer(Modifier.height(6.dp))
 
                 // 数据都用横条 / 一句话表示，不写成行的文字
                 when (viewTab) {
@@ -678,15 +688,13 @@ private fun TeamDetailCardV2(
                             items = p.items, backpack = p.backpack, neutral = p.neutralItem,
                             onItemTap = { item -> if (ItemInfo.items.containsKey(item.id)) onOpenItem(item.id) else onToast("这件物品暂时没有资料") }
                         )
-                        Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             StatBar("输出", fmtK(p.heroDamage), ratio(p.heroDamage, scale.damage), teamColor, Modifier.weight(1f))
                             StatBar("经济", fmtK(p.netWorth), ratio(p.netWorth, scale.net), teamColor, Modifier.weight(1f))
                             StatBar("参战", DotaMeta.fmtPct(p.killParticipation), (p.killParticipation / 100.0).toFloat(), teamColor, Modifier.weight(1f))
                         }
                         val bench = benchmarkParts(p.benchmarks)
                         if (bench.isNotEmpty()) {
-                            Spacer(Modifier.height(6.dp))
                             BenchSentence(bench)
                         }
                     }

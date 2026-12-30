@@ -17,7 +17,7 @@ struct HeroOverviewTabView: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             statsCard
             abilitiesCard
             if !info.talents.isEmpty { talentsCard }

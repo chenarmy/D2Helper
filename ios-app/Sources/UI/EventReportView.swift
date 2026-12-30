@@ -22,7 +22,7 @@ struct EventReportView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
                 if let ev = report {
                     content(ev)
                 } else if loading {
@@ -31,7 +31,8 @@ struct EventReportView: View {
                     errorCard
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
         .background(theme.canvas)
         .navigationTitle(Reports.eventName)
@@ -121,7 +122,7 @@ struct EventReportView: View {
 
     /// 加载中：先摆出横幅和统计块的形状
     private var skeleton: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             ArcoCard(theme: theme, spacing: 10) {
                 SkeletonLine(theme: theme, width: 120, height: 26)
                 SkeletonLine(theme: theme, width: 160, height: 10)
