@@ -224,16 +224,25 @@ struct ItemIconView: View {
     private var icon: some View {
         ZStack {
             theme.fill2
-            Text(String(item.name.prefix(2)))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(theme.text3)
-                .lineLimit(1)
             if !item.iconUrl.isEmpty, let url = URL(string: item.iconUrl) {
                 CachedAsyncImage(url: url) { phase in
                     if case .success(let img) = phase {
-                        img.resizable().scaledToFit()
+                        img.resizable()
+                            .scaledToFill()
+                            .frame(width: size, height: size)
+                            .clipped()
+                    } else {
+                        Text(String(item.name.prefix(2)))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(theme.text3)
+                            .lineLimit(1)
                     }
                 }
+            } else {
+                Text(String(item.name.prefix(2)))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(theme.text3)
+                    .lineLimit(1)
             }
         }
         .frame(width: size, height: size)

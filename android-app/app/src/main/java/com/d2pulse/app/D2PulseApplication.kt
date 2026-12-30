@@ -105,8 +105,8 @@ class D2PulseApplication : Application(), ImageLoaderFactory {
 
         val okHttp = OkHttpClient.Builder()
             .dispatcher(dispatcher)
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(12, TimeUnit.SECONDS)
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
             .addInterceptor(mirrorInterceptor)
             .build()
 

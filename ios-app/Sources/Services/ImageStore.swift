@@ -137,8 +137,8 @@ actor ImageStore {
         // 缓存由这里统一管理，不走系统 URLCache
         cfg.urlCache = nil
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
-        cfg.timeoutIntervalForRequest = 12
-        cfg.timeoutIntervalForResource = 25
+        cfg.timeoutIntervalForRequest = 6
+        cfg.timeoutIntervalForResource = 18
         cfg.httpMaximumConnectionsPerHost = Self.maxConcurrentDownloads
         cfg.waitsForConnectivity = false
         session = URLSession(configuration: cfg)
@@ -279,16 +279,17 @@ actor ImageStore {
             }
         }
         let path = url.path
+        var cnFallback: URL? = nil
         if path.hasPrefix("/apps/dota2/images/dota_react/heroes/"), path.hasSuffix(".png") {
             let name = String(url.lastPathComponent.dropLast(4))
-            if let cn = URL(string: "https://www.dota2.com.cn/images/heroes/\(name)_hphover.png") {
-                results.append(cn)
-            }
+            cnFallback = URL(string: "https://www.dota2.com.cn/images/heroes/\(name)_hphover.png")
         } else if path.hasPrefix("/apps/dota2/images/dota_react/items/"), path.hasSuffix(".png") {
             let name = String(url.lastPathComponent.dropLast(4))
-            if let cn = URL(string: "https://www.dota2.com.cn/images/items/\(name)_lg.png") {
-                results.append(cn)
-            }
+            cnFallback = URL(string: "https://www.dota2.com.cn/images/items/\(name)_lg.png")
+        }
+        // 国内环境将国服镜像排在前两个 Steam 镜像之后，更快完成容灾切换，同时保留其余 Steam 镜像兜底
+        if let cn = cnFallback {
+            results.insert(cn, at: min(2, results.count))
         }
         return results.isEmpty ? [url] : results
     }

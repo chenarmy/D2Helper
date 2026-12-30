@@ -123,6 +123,7 @@ jobs:
           VERSION_TAG="${GITHUB_REF_NAME:-latest}"
           cd release-artifacts
           zip -qry "D2Pulse-${VERSION_TAG}-ios-unsigned.ipa" Payload
+          unzip -tq "D2Pulse-${VERSION_TAG}-ios-unsigned.ipa"
           rm -rf Payload
           ls -lh "D2Pulse-${VERSION_TAG}-ios-unsigned.ipa"
 

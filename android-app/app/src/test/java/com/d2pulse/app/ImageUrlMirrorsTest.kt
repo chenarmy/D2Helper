@@ -15,9 +15,9 @@ class ImageUrlMirrorsTest {
         assertEquals(5, out.size)
         assertEquals(src, out[0])
         assertEquals("https://cdn.akamai.steamstatic.com/apps/dota2/images/dota_react/heroes/silencer.png", out[1])
-        assertEquals("https://cdn.fastly.steamstatic.com/apps/dota2/images/dota_react/heroes/silencer.png", out[2])
-        assertEquals("https://cdn.steamstatic.com/apps/dota2/images/dota_react/heroes/silencer.png", out[3])
-        assertEquals("https://www.dota2.com.cn/images/heroes/silencer_hphover.png", out[4])
+        assertEquals("https://www.dota2.com.cn/images/heroes/silencer_hphover.png", out[2])
+        assertEquals("https://cdn.fastly.steamstatic.com/apps/dota2/images/dota_react/heroes/silencer.png", out[3])
+        assertEquals("https://cdn.steamstatic.com/apps/dota2/images/dota_react/heroes/silencer.png", out[4])
     }
 
     @Test
@@ -25,7 +25,7 @@ class ImageUrlMirrorsTest {
         val src = "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/items/blink.png"
         val out = ImageUrlMirrors.candidateUrls(src)
         assertEquals(5, out.size)
-        assertEquals("https://www.dota2.com.cn/images/items/blink_lg.png", out.last())
+        assertEquals("https://www.dota2.com.cn/images/items/blink_lg.png", out[2])
     }
 
     @Test

@@ -53,14 +53,18 @@ object ImageUrlMirrors {
             out.add("$scheme://$h$path$query")
         }
 
+        var cnFallback: String? = null
         if (path.startsWith("/apps/dota2/images/dota_react/heroes/") && path.endsWith(".png")) {
             val file = path.substringAfterLast('/')
             val name = file.removeSuffix(".png")
-            out.add("https://www.dota2.com.cn/images/heroes/${name}_hphover.png")
+            cnFallback = "https://www.dota2.com.cn/images/heroes/${name}_hphover.png"
         } else if (path.startsWith("/apps/dota2/images/dota_react/items/") && path.endsWith(".png")) {
             val file = path.substringAfterLast('/')
             val name = file.removeSuffix(".png")
-            out.add("https://www.dota2.com.cn/images/items/${name}_lg.png")
+            cnFallback = "https://www.dota2.com.cn/images/items/${name}_lg.png"
+        }
+        if (cnFallback != null) {
+            out.add(minOf(2, out.size), cnFallback)
         }
         return out
     }

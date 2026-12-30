@@ -11,7 +11,7 @@ const CACHE_DIR = path.resolve(__dirname, '../../data/img-cache');
 const MAX_CACHE_BYTES = 128 * 1024 * 1024;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_CONCURRENT = 6;
-const FETCH_TIMEOUT_MS = 12_000;
+const FETCH_TIMEOUT_MS = 6_000;
 
 export const STEAM_MIRRORS = [
   'cdn.cloudflare.steamstatic.com',
@@ -91,12 +91,16 @@ export function candidateUrls(rawUrl, prefHost = preferredSteamHost) {
     return c.toString();
   });
 
+  let cnFallback = null;
   if (u.pathname.startsWith('/apps/dota2/images/dota_react/heroes/') && u.pathname.endsWith('.png')) {
     const slug = path.posix.basename(u.pathname, '.png');
-    out.push(`https://www.dota2.com.cn/images/heroes/${slug}_hphover.png`);
+    cnFallback = `https://www.dota2.com.cn/images/heroes/${slug}_hphover.png`;
   } else if (u.pathname.startsWith('/apps/dota2/images/dota_react/items/') && u.pathname.endsWith('.png')) {
     const name = path.posix.basename(u.pathname, '.png');
-    out.push(`https://www.dota2.com.cn/images/items/${name}_lg.png`);
+    cnFallback = `https://www.dota2.com.cn/images/items/${name}_lg.png`;
+  }
+  if (cnFallback) {
+    out.splice(Math.min(2, out.length), 0, cnFallback);
   }
   return out;
 }

@@ -26,15 +26,19 @@ struct CachedAsyncImage<Content: View>: View {
     }
 
     var body: some View {
-        content(phase)
-            .task(id: TaskKey(url: url, retry: retryToken)) { await load() }
-            .onAppear {
-                if let url = url, let loaded = loaded, loaded.url == url,
-                   case .failure = loaded.phase,
-                   Date().timeIntervalSince(loaded.at) > 3.0 {
-                    retryToken += 1
-                }
+        // 用非空 ZStack 包裹，确保调用方省略 else 分支返回 EmptyView 时 .task / .onAppear 仍一定会触发
+        ZStack {
+            Color.clear.frame(width: 1, height: 1)
+            content(phase)
+        }
+        .task(id: TaskKey(url: url, retry: retryToken)) { await load() }
+        .onAppear {
+            if let url = url, let loaded = loaded, loaded.url == url,
+               case .failure = loaded.phase,
+               Date().timeIntervalSince(loaded.at) > 3.0 {
+                retryToken += 1
             }
+        }
     }
 
     /// 内存或磁盘已有缓存时直接返回 .success，避免冷启动 / 滚动时闪空白；地址复用时按 .empty 处理
