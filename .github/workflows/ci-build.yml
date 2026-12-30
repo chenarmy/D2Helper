@@ -170,9 +170,10 @@ jobs:
             const ipaStat = fs.statSync(`release-files/${ipaName}`);
 
             const notes = [
-              "1. 修复段位徽章星数显示：改用 Dota 2 原版整幅星图（1 ~ 5 星顶部弧形）与徽章同尺寸叠放，并按名次区分冠绝高阶徽章（前 100 / 前 10）",
-              "2. 优化首页账号卡段位徽章尺寸与小程序叠放布局，并兼容旧赛季超过 5 星的历史记录",
-              "3. 同步更新四端（网页 / 小程序 / Android / iOS）内置高清段位图与 /api/meta/ranks 接口返回路径"
+              "1. 图片持久缓存升级：iOS 改存 Application Support（关闭 iCloud 备份）并维护同步磁盘索引实现冷启动零闪烁秒开；Android Coil 改存 noBackupFilesDir；自动迁移旧缓存",
+              "2. 多镜像容灾与限流：iOS / Android / 服务端对 Steam 四大官方镜像与国服 dota2.com.cn 自动切换并记住首选镜像，限制并发避免战报页图片批量超时，失败后自动重试",
+              "3. 网页与服务端永久缓存：新增 /api/img 本地磁盘缓存代理（白名单防 SSRF、魔数校验），返回一年 immutable 缓存头，浏览器不再重复联网校验",
+              "4. 静态图标预缓存与管理：启动后低并发预缓存全部内置英雄与物品图标，小程序补齐全部 17 页缓存接入，四端「我的 → 图片缓存」支持查看占用、手动预缓存和清空"
             ].join("\n");
 
             const versionJson = {
@@ -236,7 +237,8 @@ jobs:
               `https://github.com/${{ github.repository }}/releases/latest/download/altstore-source.json`
 
             ### 本次主要更新
-            - **修复段位徽章星数显示**：改用 Dota 2 原版整幅星图（1 ~ 5 星顶部弧形）与徽章同尺寸叠放，并按名次区分冠绝高阶徽章（前 100 / 前 10）。
-            - **优化首页与小程序显示**：优化首页账号卡段位徽章尺寸与小程序叠放布局，并兼容旧赛季超过 5 星的历史记录。
-            - **同步四端资源与接口**：同步更新四端（网页 / 小程序 / Android / iOS）内置高清段位图与 `/api/meta/ranks` 接口返回路径。
+            - **图片持久缓存升级**：iOS 改存 Application Support（关闭 iCloud 备份）并维护同步磁盘索引实现冷启动零闪烁秒开；Android Coil 改存 `noBackupFilesDir`；自动迁移旧缓存。
+            - **多镜像容灾与限流**：iOS / Android / 服务端对 Steam 四大官方镜像与国服 `dota2.com.cn` 自动切换并记住首选镜像，限制并发避免战报页图片批量超时，失败后自动重试。
+            - **网页与服务端永久缓存**：新增 `/api/img` 本地磁盘缓存代理（白名单防 SSRF、魔数校验），返回一年 immutable 缓存头，浏览器不再重复联网校验。
+            - **静态图标预缓存与管理**：启动后低并发预缓存全部内置英雄与物品图标，小程序补齐全部 17 页缓存接入，四端「我的 → 图片缓存」支持查看占用、手动预缓存和清空。
           files: release-files/*
