@@ -15,7 +15,7 @@ const IMAGE_KEYS = { heroIconUrl: 1, avatarUrl: 1, iconUrl: 1, logoUrl: 1, heroB
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 const opts = {
-  maxBytes: 60 * 1024 * 1024,      // 缓存目录上限（微信用户目录总共 200MB）
+  maxBytes: 80 * 1024 * 1024,      // 缓存目录上限（微信用户目录总共 200MB）
   keepRatio: 0.75,                 // 超限后淘汰到上限的这个比例，先扔最久没用的
   concurrency: 4,                  // 同时下载数：request / downloadFile 共用 10 个并发名额，留一些给接口
   retryAfter: 5 * 60 * 1000,       // 下载失败后多久才重试
@@ -367,4 +367,45 @@ function configure(o) {
   Object.keys(o || {}).forEach((k) => { if (k in opts) opts[k] = o[k]; });
 }
 
-module.exports = { attach, localize, localPath, imgError, clearAll, stats, configure, isRemote, IMAGE_KEYS, DIR };
+function formatBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n <= 0) return '0 KB';
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// 批量预缓存图片地址（已在本地缓存的直接跳过；域名不在合法名单里时提前结束）
+async function prefetch(urls, onProgress) {
+  const seen = {};
+  const missing = [];
+  (Array.isArray(urls) ? urls : []).forEach((u) => {
+    if (typeof u !== 'string' || !isRemote(u) || seen[u]) return;
+    seen[u] = 1;
+    if (!localPath(u)) missing.push(u);
+  });
+  if (!missing.length) {
+    if (typeof onProgress === 'function') onProgress(0, 0);
+    return { done: 0, total: 0, cached: 0 };
+  }
+  const total = missing.length;
+  let done = 0;
+  let cached = 0;
+  if (typeof onProgress === 'function') onProgress(0, total);
+  for (let i = 0; i < missing.length; i += opts.concurrency) {
+    const batch = missing.slice(i, i + opts.concurrency);
+    const activeBatch = batch.filter((u) => {
+      const h = hostOf(u);
+      return !(blockedHosts[h] && Date.now() - blockedHosts[h] < opts.retryAfter);
+    });
+    if (!activeBatch.length) break;
+    const results = await Promise.all(activeBatch.map((u) => enqueue(u)));
+    results.forEach((local) => {
+      done += 1;
+      if (local) cached += 1;
+    });
+    if (typeof onProgress === 'function') onProgress(done, total);
+  }
+  return { done, total, cached };
+}
+
+module.exports = { attach, localize, localPath, imgError, clearAll, stats, configure, isRemote, formatBytes, prefetch, IMAGE_KEYS, DIR };

@@ -288,6 +288,23 @@ enum DotaMeta {
         ItemTable.iconUrl(icon)
     }
 
+    /// 全部内置英雄与物品的图标地址（去重，英雄在前），供应用启动后低并发预缓存到本地磁盘
+    static let allStaticIconUrls: [URL] = {
+        var seen: Set<String> = []
+        var urls: [URL] = []
+        for id in heroSlugMap.keys.sorted() {
+            let s = heroIconUrl(id)
+            if !s.isEmpty, seen.insert(s).inserted, let u = URL(string: s) { urls.append(u) }
+        }
+        for id in ItemTable.items.keys.sorted() {
+            if let meta = ItemTable.items[id] {
+                let s = ItemTable.iconUrl(meta.icon)
+                if !s.isEmpty, seen.insert(s).inserted, let u = URL(string: s) { urls.append(u) }
+            }
+        }
+        return urls
+    }()
+
     static func normalizeAccountId(_ raw: String) -> String? {
         let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty, let num = UInt64(cleaned) else { return nil }

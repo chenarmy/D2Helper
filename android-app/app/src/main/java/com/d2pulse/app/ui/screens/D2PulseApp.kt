@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.d2pulse.app.ForegroundSignal
+import com.d2pulse.app.ImageCacheManager
 import com.d2pulse.app.data.LocalStore
 import com.d2pulse.app.domain.BackupCodec
 import com.d2pulse.app.domain.BackupFile
@@ -48,6 +49,7 @@ import com.d2pulse.app.domain.EventReport
 import com.d2pulse.app.domain.ItemInfo
 import com.d2pulse.app.domain.RankTrendBuilder
 import com.d2pulse.app.domain.SteamItems
+import com.d2pulse.app.network.ImageUrlMirrors
 import com.d2pulse.app.domain.WeeklyReport
 import com.d2pulse.app.model.*
 import com.d2pulse.app.network.AiClient
@@ -2751,10 +2753,70 @@ private fun MineScreen(
     onOpenSteam: () -> Unit
 ) {
     val arco = LocalArco.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val curAi = localData.settings.currentAiProfile()
     val aiOn = curAi.apiKey.isNotBlank()
     // 账号列表的"管理"状态：显示设主号 / 解绑按钮
     var manage by remember { mutableStateOf(false) }
+    // 图片缓存状态与管理对话框
+    var imgCount by remember { mutableIntStateOf(0) }
+    var imgBytes by remember { mutableLongStateOf(0L) }
+    var prefetchingImages by remember { mutableStateOf(false) }
+    var prefetchDone by remember { mutableIntStateOf(0) }
+    var prefetchTotal by remember { mutableIntStateOf(0) }
+    var showImgCacheDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val (c, b) = ImageCacheManager.stats(context)
+        imgCount = c
+        imgBytes = b
+    }
+    if (showImgCacheDialog) {
+        AlertDialog(
+            onDismissRequest = { showImgCacheDialog = false },
+            title = { Text("图片缓存") },
+            text = {
+                Text("已缓存 $imgCount 张（${ImageUrlMirrors.formatBytes(imgBytes)}）。头像、英雄与物品图标会持久保存在本机，打开页面无需重复联网加载。")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !prefetchingImages,
+                    onClick = {
+                        showImgCacheDialog = false
+                        prefetchingImages = true
+                        prefetchDone = 0
+                        prefetchTotal = 0
+                        scope.launch {
+                            ImageCacheManager.prefetchStaticAssets(context) { done, total ->
+                                prefetchDone = done
+                                prefetchTotal = total
+                            }
+                            val (c, b) = ImageCacheManager.stats(context)
+                            imgCount = c
+                            imgBytes = b
+                            prefetchingImages = false
+                        }
+                    }
+                ) { Text(if (prefetchingImages) "预缓存中..." else "预缓存全部图标") }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = {
+                            showImgCacheDialog = false
+                            scope.launch {
+                                ImageCacheManager.clearAll(context)
+                                val (c, b) = ImageCacheManager.stats(context)
+                                imgCount = c
+                                imgBytes = b
+                            }
+                        }
+                    ) { Text("清空缓存", color = arco.textRed) }
+                    TextButton(onClick = { showImgCacheDialog = false }) { Text("取消") }
+                }
+            }
+        )
+    }
     ArcoPullRefresh(refreshing = refreshing, onRefresh = onRefresh) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -2865,6 +2927,15 @@ private fun MineScreen(
                     )
                     RowDivider()
                     ListRow(title = "天梯段位分数对照表", sub = "先锋到冠绝各段位对应的分数", onClick = onOpenRank, leading = { RowIcon(Icons.Rounded.BarChart, "blue") })
+                    RowDivider()
+                    ListRow(
+                        title = "图片缓存",
+                        sub = if (prefetchingImages && prefetchTotal > 0) "正在预缓存图标 $prefetchDone/$prefetchTotal..."
+                            else if (prefetchingImages) "正在检查缺失图标..."
+                            else "已缓存 $imgCount 张 · ${ImageUrlMirrors.formatBytes(imgBytes)}（自动持久保存）",
+                        onClick = { showImgCacheDialog = true },
+                        leading = { RowIcon(Icons.Rounded.Image, "blue") }
+                    )
                     RowDivider()
                     ListRow(
                         title = "检查应用更新",

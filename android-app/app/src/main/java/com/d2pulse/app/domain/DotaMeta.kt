@@ -211,6 +211,21 @@ object DotaMeta {
         return "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/$slug.png"
     }
 
+    /** 全部内置英雄与物品的图标地址（去重，英雄在前），供应用启动后低并发预缓存到本地磁盘 */
+    fun allStaticIconUrls(): List<String> {
+        val out = LinkedHashSet<String>()
+        for (id in HERO_SLUG_MAP.keys.sorted()) {
+            val u = heroIconUrl(id)
+            if (u.isNotEmpty()) out.add(u)
+        }
+        for (id in ItemTable.items.keys.sorted()) {
+            val meta = ItemTable.items[id] ?: continue
+            val u = ItemTable.iconUrl(meta.icon)
+            if (u.isNotEmpty()) out.add(u)
+        }
+        return out.toList()
+    }
+
     fun compareSemVer(remote: String, local: String): Int {
         val r = remote.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
         val l = local.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }

@@ -12,6 +12,9 @@ Page({
     blacklistCount: 0,
     // Steam 物品库存入口的副标题：设置拿到前是默认文案，之后是"已配置 Key …"/"还没有填写…"
     steamSub: '饰品 / 信使 / 守卫',
+    // 图片缓存状态
+    imgCacheSub: '头像、英雄与物品图标自动持久缓存',
+    prefetchingImages: false,
     // 账号列表的"管理"状态：显示设主号 / 解绑按钮
     manage: false,
     // 大于 0 表示有接口刷新失败、页面正在显示本地缓存（值 = 缓存时间）
@@ -26,6 +29,59 @@ Page({
     this.setData({ theme, icons: icons[theme] || icons.light });
     this.loadData();
     this.loadSteamEntry();
+    this.syncImgCacheStats();
+  },
+
+  syncImgCacheStats() {
+    if (this.data.prefetchingImages) return;
+    const s = imageCache.stats();
+    this.setData({ imgCacheSub: `已缓存 ${s.files} 张 · ${imageCache.formatBytes(s.bytes)}（自动持久保存）` });
+  },
+
+  onImgCacheTap() {
+    if (this.data.prefetchingImages) {
+      wx.showToast({ title: '正在预缓存图标，请稍候', icon: 'none' });
+      return;
+    }
+    wx.showActionSheet({
+      itemList: ['预缓存英雄与物品图标', '清空图片缓存'],
+      success: (res) => {
+        if (res.tapIndex === 0) this.prefetchImages();
+        else if (res.tapIndex === 1) this.clearImages();
+      },
+      fail: () => {}
+    });
+  },
+
+  async prefetchImages() {
+    this.setData({ prefetchingImages: true, imgCacheSub: '正在收集图标列表...' });
+    let heroUrls = [];
+    try {
+      const board = api.peekCache(dota.BOARD_PATH) || await api.get(dota.BOARD_PATH);
+      heroUrls = ((board && board.list) || []).map((h) => h.heroIconUrl).filter(Boolean);
+    } catch (e) {}
+    const urls = heroUrls.concat(dota.staticItemIconUrls());
+    try {
+      const res = await imageCache.prefetch(urls, (done, total) => {
+        this.setData({ imgCacheSub: total > 0 ? `正在预缓存图标 ${done}/${total}...` : '全部图标已缓存' });
+      });
+      this.setData({ prefetchingImages: false });
+      this.syncImgCacheStats();
+      wx.showToast({
+        title: res.total > 0 ? `已缓存 ${res.cached}/${res.total} 张图标` : '全部图标已缓存',
+        icon: 'none'
+      });
+    } catch (e) {
+      this.setData({ prefetchingImages: false });
+      this.syncImgCacheStats();
+      wx.showToast({ title: '预缓存失败，请检查网络或域名配置', icon: 'none' });
+    }
+  },
+
+  async clearImages() {
+    const bytes = await imageCache.clearAll();
+    this.syncImgCacheStats();
+    wx.showToast({ title: `已清空 ${imageCache.formatBytes(bytes)}`, icon: 'none' });
   },
 
   // Steam 物品库存入口的副标题：本地缓存先给，再后台校验。拿不到就保持默认文案，不弹提示

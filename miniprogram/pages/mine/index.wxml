@@ -70,6 +70,14 @@
       <view class="row-main"><view class="row-title"><text class="rt-name">深色模式</text></view></view>
       <view class="row-end"><view class="a-switch {{theme === 'dark' ? 'on' : ''}}"></view></view>
     </view>
+    <view class="list-row" bindtap="onImgCacheTap">
+      <view class="row-ico accent"><image src="{{icons.download}}" /></view>
+      <view class="row-main">
+        <view class="row-title"><text class="rt-name">图片缓存</text></view>
+        <view class="row-sub">{{imgCacheSub}}</view>
+      </view>
+      <view class="chev"></view>
+    </view>
   </view>
 
   <!-- Steam 物品库存（v1.5.2）：用自己的 Steam Web API Key 看饰品 / 信使 / 守卫。

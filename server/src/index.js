@@ -46,6 +46,13 @@ import { buildHeroBoard } from './services/heroBoard.js';
 import { listItems, itemDetail } from './services/itemInfo.js';
 import { buildWeeklyReport, buildEventReport } from './services/reports.js';
 import { getInventory, looksLikeSteamKey } from './services/steam.js';
+import {
+  clearImageCache,
+  getCachedImage,
+  getImageCacheStats,
+  isAllowedImageUrl,
+  prefetchStaticImages
+} from './services/imageCache.js';
 import { getProScene } from './services/proScene.js';
 import { fetchEsportsOverview, fetchLeagueDetail } from './services/esports.js';
 import {
@@ -887,6 +894,27 @@ app.get('/api/meta/pros', async (req, reply) => {
   if (res.stale) reply.header('x-cache', 'stale');
   return res.scene;
 });
+
+// ---- 图片代理与本地持久化磁盘缓存（解决 Steam CDN 缺少 Cache-Control 导致的重复加载）----
+app.get('/api/img', async (req, reply) => {
+  const targetUrl = String(req.query?.u || '').trim();
+  if (!isAllowedImageUrl(targetUrl)) {
+    return reply.code(400).send({ error: '不支持的图片地址' });
+  }
+  const result = await getCachedImage(targetUrl);
+  if (!result) {
+    return reply.code(502).send({ error: '图片加载失败' });
+  }
+  return reply
+    .header('Content-Type', result.contentType)
+    .header('Cache-Control', 'public, max-age=31536000, immutable')
+    .header('X-Img-Cache', result.hit ? 'HIT' : 'MISS')
+    .send(result.buffer);
+});
+
+app.get('/api/cache/images', async () => getImageCacheStats());
+app.post('/api/cache/images/prefetch', async () => prefetchStaticImages());
+app.delete('/api/cache/images', async () => clearImageCache());
 
 // ---- 赛事中心：进行中的职业比赛 + 近期赛果 + 近期赛事；单个赛事的系列赛列表 ----
 app.get('/api/esports/overview', cacheAware(async () => fetchEsportsOverview()));

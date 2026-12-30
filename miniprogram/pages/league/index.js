@@ -1,6 +1,7 @@
 const api = require('../../utils/api');
 const icons = require('../../utils/icons');
 const esports = require('../../utils/esports');
+const imageCache = require('../../utils/imageCache');
 
 // 本页用到的接口都在这个前缀下，"刷新失败、正在显示本地缓存"的提示按前缀取
 const STALE_PREFIX = '/api/esports/';
@@ -25,6 +26,7 @@ Page({
   },
 
   onLoad(options) {
+    imageCache.attach(this);
     this.applyTheme();
     const leagueId = String((options && options.id) || '').trim();
     this.setData({ leagueId });
@@ -33,6 +35,7 @@ Page({
   },
 
   onShow() {
+    imageCache.attach(this);
     // onLoad 已经加载过就不再重复请求
     this.applyTheme();
     if (this.data.leagueId && !this._req) this.load();

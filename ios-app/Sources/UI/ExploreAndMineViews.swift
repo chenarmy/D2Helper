@@ -309,6 +309,11 @@ struct MineView: View {
     @State private var showImporter = false
     @State private var pendingImport: BackupFile? = nil
     @State private var importStatus = ""
+    // 图片缓存状态与管理
+    @State private var imgStats = ImageStore.CacheStats(count: 0, bytes: 0)
+    @State private var prefetchingImages = false
+    @State private var prefetchProgress: (Int, Int)? = nil
+    @State private var showImgCacheDialog = false
     // 账号列表的"管理"状态：显示设主号 / 解绑按钮
     @State private var manage = false
     // 账号卡（头像、昵称、段位）：本地有缓存先显示，后台再刷新
@@ -409,6 +414,19 @@ struct MineView: View {
                             } label: {
                                 MenuRow(icon: "chart.bar.fill", tone: "blue", title: "天梯段位分数对照表", sub: "先锋到冠绝各段位对应的分数", theme: theme)
                                     .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            RowDivider(theme: theme)
+                            Button {
+                                showImgCacheDialog = true
+                            } label: {
+                                MenuRow(
+                                    icon: "photo.fill",
+                                    tone: "blue",
+                                    title: "图片缓存",
+                                    sub: imageCacheSubtitle,
+                                    theme: theme
+                                )
+                                .contentShape(Rectangle())
                             }.buttonStyle(.plain)
                             RowDivider(theme: theme)
                             Button {
@@ -563,11 +581,55 @@ struct MineView: View {
             } message: {
                 Text("将导入 \(pendingImport?.accounts.count ?? 0) 个账号、\(pendingImport?.relations.count ?? 0) 条好友 / 关注 / 黑名单，与现有数据合并（不会覆盖）。继续？")
             }
+            .confirmationDialog("图片缓存", isPresented: $showImgCacheDialog, titleVisibility: .visible) {
+                Button(prefetchingImages ? "正在预缓存..." : "预缓存全部英雄与物品图标") {
+                    guard !prefetchingImages else { return }
+                    startImagePrefetch()
+                }
+                .disabled(prefetchingImages)
+                Button("清空图片缓存", role: .destructive) {
+                    Task {
+                        _ = await ImageStore.shared.clearAll()
+                        imgStats = await ImageStore.shared.stats()
+                    }
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("已缓存 \(imgStats.count) 张（\(ImageStore.formatBytes(imgStats.bytes))）。头像、英雄与物品图标会持久保存在本机，打开页面无需重复联网加载。")
+            }
+            .task {
+                imgStats = await ImageStore.shared.stats()
+            }
             .task(id: store.data.boundAccounts.count) {
                 prepareBackup()
                 await loadCards()
             }
             .onChange(of: store.data) { _ in prepareBackup() }
+        }
+    }
+
+    private var imageCacheSubtitle: String {
+        if prefetchingImages, let p = prefetchProgress, p.1 > 0 {
+            return "正在预缓存图标 \(p.0)/\(p.1)..."
+        }
+        if prefetchingImages {
+            return "正在检查缺失图标..."
+        }
+        return "已缓存 \(imgStats.count) 张 · \(ImageStore.formatBytes(imgStats.bytes))（自动持久保存）"
+    }
+
+    private func startImagePrefetch() {
+        prefetchingImages = true
+        prefetchProgress = nil
+        Task {
+            await ImageStore.shared.prefetchStaticAssets { done, total in
+                Task { @MainActor in
+                    prefetchProgress = (done, total)
+                }
+            }
+            imgStats = await ImageStore.shared.stats()
+            prefetchingImages = false
+            prefetchProgress = nil
         }
     }
 

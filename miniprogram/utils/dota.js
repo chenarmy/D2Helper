@@ -658,6 +658,19 @@ function steamView(data, cat, query) {
   };
 }
 
+// 内置物品图标 URL 列表（供「我的 → 图片缓存」预缓存）
+function staticItemIconUrls() {
+  const seen = {};
+  const out = [];
+  Object.keys(ITEM_INFO).forEach((k) => {
+    const it = ITEM_INFO[k];
+    if (!it || !it.icon) return;
+    const u = `${ITEM_ICON_BASE}${it.icon}`;
+    if (!seen[u]) { seen[u] = 1; out.push(u); }
+  });
+  return out;
+}
+
 module.exports = {
   STALE_PREFIX,
   BOARD_PATH,
@@ -722,5 +735,6 @@ module.exports = {
   usableSteamSettings,
   steamSubText,
   steamCard,
-  steamView
+  steamView,
+  staticItemIconUrls
 };

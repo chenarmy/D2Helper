@@ -1,15 +1,22 @@
 import SwiftUI
 
-/// 用法和 SwiftUI 的 AsyncImage 完全一样（phase: .empty / .success(UIImage) / .failure），但图片来自 ImageStore：
-/// 下载过一次就一直用本地文件，不再每次冷启动都联网校验。图床的图片响应没有 Cache-Control，系统自带的缓存做不到这点。
+/// 用法和 SwiftUI 的 AsyncImage 完全一样（phase: .empty / .success(Image) / .failure），但图片来自 ImageStore：
+/// 内存或磁盘已有时同步秒出（零闪烁）；下载失败后下次重新进入视图时自动重试（带冷却防止死循环）。
 struct CachedAsyncImage<Content: View>: View {
     private let url: URL?
     private let content: (AsyncImagePhase) -> Content
     @State private var loaded: Loaded?
+    @State private var retryToken = 0
 
     private struct Loaded {
         let url: URL
         let phase: AsyncImagePhase
+        let at: Date
+    }
+
+    private struct TaskKey: Equatable {
+        let url: URL?
+        let retry: Int
     }
 
     init(url: URL?, scale: CGFloat = 1, transaction: Transaction = Transaction(),
@@ -20,14 +27,21 @@ struct CachedAsyncImage<Content: View>: View {
 
     var body: some View {
         content(phase)
-            .task(id: url) { await load() }
+            .task(id: TaskKey(url: url, retry: retryToken)) { await load() }
+            .onAppear {
+                if let url = url, let loaded = loaded, loaded.url == url,
+                   case .failure = loaded.phase,
+                   Date().timeIntervalSince(loaded.at) > 3.0 {
+                    retryToken += 1
+                }
+            }
     }
 
-    /// 列表里的格子被复用给另一个地址时，不把上一张图错当成这一张：地址对不上的按"还没加载"处理
+    /// 内存或磁盘已有缓存时直接返回 .success，避免冷启动 / 滚动时闪空白；地址复用时按 .empty 处理
     private var phase: AsyncImagePhase {
         guard let url = url else { return .empty }
-        if let loaded = loaded, loaded.url == url { return loaded.phase }
         if let hit = ImageStore.shared.cached(url) { return .success(Image(uiImage: hit)) }
+        if let loaded = loaded, loaded.url == url { return loaded.phase }
         return .empty
     }
 
@@ -36,13 +50,16 @@ struct CachedAsyncImage<Content: View>: View {
             loaded = nil
             return
         }
-        if ImageStore.shared.cached(url) != nil { return }
+        if let hit = ImageStore.shared.cached(url) {
+            loaded = Loaded(url: url, phase: .success(Image(uiImage: hit)), at: Date())
+            return
+        }
         loaded = nil
         let image = await ImageStore.shared.image(for: url)
         guard !Task.isCancelled, self.url == url else { return }
         // AsyncImagePhase 和 SwiftUI 的 AsyncImage 一样给的是 SwiftUI.Image
         let phase: AsyncImagePhase
         if let image = image { phase = .success(Image(uiImage: image)) } else { phase = .failure(ImageLoadError()) }
-        loaded = Loaded(url: url, phase: phase)
+        loaded = Loaded(url: url, phase: phase, at: Date())
     }
 }

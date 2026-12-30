@@ -1711,6 +1711,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14" stroke-linecap="round"/>',
   x: '<path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/>',
   star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8L12 3.5z" stroke-linejoin="round"/>',
+  image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 15l-5-5L5 19" stroke-linecap="round" stroke-linejoin="round"/>',
   live: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M10 9.5l5 3-5 3v-6z" fill="currentColor" stroke="none"/><path d="M8.5 3.5L12 6l3.5-2.5" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 function icon(name) {
@@ -1723,11 +1724,42 @@ function rankMedalHtml(rankTier, leaderboardRank = null, size = 56) {
 }
 
 
+const IMG_CACHE_HOSTS = new Set([
+  'cdn.cloudflare.steamstatic.com',
+  'cdn.akamai.steamstatic.com',
+  'cdn.fastly.steamstatic.com',
+  'cdn.steamstatic.com',
+  'avatars.steamstatic.com',
+  'avatars.akamai.steamstatic.com',
+  'steamcdn-a.akamaihd.net',
+  'community.cloudflare.steamstatic.com',
+  'www.dota2.com.cn'
+]);
+
+function cachedImgUrl(url) {
+  const s = String(url || '').trim();
+  if (!s || !/^https:\/\//i.test(s)) return s;
+  try {
+    const u = new URL(s);
+    if (IMG_CACHE_HOSTS.has(u.hostname.toLowerCase())) {
+      return `/api/img?u=${encodeURIComponent(s)}`;
+    }
+  } catch {}
+  return s;
+}
+
+function fmtBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n <= 0) return '0 KB';
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function avatarHtml(url, name, extraClass = '', sizeStyle = '') {
   const initials = escapeHtml((name || 'D2').slice(0, 2));
   if (url) {
     return `<div class="a-avatar ${extraClass}" style="${sizeStyle}">
-      <img src="${escapeHtml(url)}" alt="" onerror="this.remove();this.parentNode.textContent='${initials}'"/>
+      <img src="${escapeHtml(cachedImgUrl(url))}" alt="" onerror="this.remove();this.parentNode.textContent='${initials}'"/>
     </div>`;
   }
   return `<div class="a-avatar ${extraClass}" style="${sizeStyle}">${initials}</div>`;
@@ -1736,7 +1768,7 @@ function avatarHtml(url, name, extraClass = '', sizeStyle = '') {
 function onHeroImgError(img, fallbackUrl, shortText) {
   if (fallbackUrl && !img.dataset.triedFallback) {
     img.dataset.triedFallback = '1';
-    img.src = fallbackUrl;
+    img.src = cachedImgUrl(fallbackUrl);
     return;
   }
   const parent = img.parentNode;
@@ -1768,7 +1800,7 @@ function itemHtml(it, extraClass = '') {
   // 点一下图标打开物品资料（旧缓存里没有编号的只提示名称）
   const tap = item.id ? `event.stopPropagation();openItem(${Number(item.id)});` : 'event.stopPropagation();showMessage(this.title)';
   if (item.iconUrl) {
-    return `<span class="item-icon ${extraClass}" title="${name}" onclick="${tap}"><img src="${escapeHtml(item.iconUrl)}" alt="${name}" loading="lazy" onerror="onItemImgError(this)"/></span>`;
+    return `<span class="item-icon ${extraClass}" title="${name}" onclick="${tap}"><img src="${escapeHtml(cachedImgUrl(item.iconUrl))}" alt="${name}" loading="lazy" onerror="onItemImgError(this)"/></span>`;
   }
   return `<span class="item-pill ${extraClass}" title="${name}" onclick="${tap}">${name}</span>`;
 }
@@ -1792,7 +1824,7 @@ function heroImgHtml(short, bg, iconUrl, fallbackUrl = '', extraClass = '') {
   if (iconUrl) {
     const safeFb = escapeHtml(fallbackUrl || '');
     return `<div class="${cls}" style="background:${safeBg}">
-      <img src="${escapeHtml(iconUrl)}" alt="${safeShort}" loading="lazy" onerror="onHeroImgError(this,'${safeFb}','${safeShort}')"/>
+      <img src="${escapeHtml(cachedImgUrl(iconUrl))}" alt="${safeShort}" loading="lazy" onerror="onHeroImgError(this,'${safeFb}','${safeShort}')"/>
     </div>`;
   }
   return `<div class="${cls}" style="background:${safeBg}">${safeShort}</div>`;
@@ -2511,7 +2543,7 @@ function renderHome() {
     const tiles = (a.recentMatches || []).slice(0, 10).map(m => `
       <div class="form-cell ${m.win?'w':'l'} ${m.mvp?'mvp':''}" onclick="event.stopPropagation();openMatchDetail('${m.matchId}')" title="${escapeHtml(m.heroName)} ${m.win?'胜':'负'} ${m.kills}/${m.deaths}/${m.assists}">
         <span>${escapeHtml(m.heroShort)}</span>
-        <img src="${escapeHtml(m.heroIconUrl)}" alt="" loading="lazy" onerror="onHeroImgError(this,'${escapeHtml(m.heroFallbackUrl)}','')"/>
+        <img src="${escapeHtml(cachedImgUrl(m.heroIconUrl))}" alt="" loading="lazy" onerror="onHeroImgError(this,'${escapeHtml(m.heroFallbackUrl)}','')"/>
       </div>`).join('');
     return `
     <div class="a-card week-card" onclick="openPlayer('${a.accountId}')">
@@ -2626,7 +2658,7 @@ function teamProsHtml(t) {
   return `
     <div class="a-card team-pros">
       <div class="tp-head">
-        <span class="tp-logo">${t.logoUrl ? `<img src="${escapeHtml(t.logoUrl)}" alt="" onerror="onTeamLogoError(this,'${escapeHtml(t.tag || t.name)}')"/>` : escapeHtml(t.tag || t.name)}</span>
+        <span class="tp-logo">${t.logoUrl ? `<img src="${escapeHtml(cachedImgUrl(t.logoUrl))}" alt="" onerror="onTeamLogoError(this,'${escapeHtml(t.tag || t.name)}')"/>` : escapeHtml(t.tag || t.name)}</span>
         <div class="tp-main">
           <div class="tp-name">${t.rank ? `<span class="tp-rank ${t.rank <= 3 ? 'top' : ''}">${t.rank}</span>` : ''}${escapeHtml(t.name)}</div>
           <div class="tp-sub">${t.rating ? `评分 ${t.rating} · ${t.wins} 胜 / ${t.losses} 负` : ''}${t.lastMatchTime ? ` · 最近一场 ${escapeHtml(relativeTime(t.lastMatchTime))}` : ''}</div>
@@ -3004,7 +3036,7 @@ function renderPlayer() {
   const cells = (d.matches || []).map(m => `
     <div class="form-cell ${m.win?'w':'l'} ${m.mvp?'mvp':''}" onclick="openMatchDetail('${m.matchId}')" title="${escapeHtml(m.heroName)} ${m.win?'胜':'负'} ${m.kills}/${m.deaths}/${m.assists}">
       <span>${escapeHtml(m.heroShort)}</span>
-      <img src="${escapeHtml(m.heroIconUrl)}" alt="${escapeHtml(m.heroName)}" loading="lazy" onerror="onHeroImgError(this,'${escapeHtml(m.heroFallbackUrl)}','')"/>
+      <img src="${escapeHtml(cachedImgUrl(m.heroIconUrl))}" alt="${escapeHtml(m.heroName)}" loading="lazy" onerror="onHeroImgError(this,'${escapeHtml(m.heroFallbackUrl)}','')"/>
     </div>`).join('');
 
   let tabBody = '';
@@ -3160,7 +3192,7 @@ function renderPlayer() {
 
   return `
     <div class="a-card hero-card">
-      ${((d.matches || [])[0] && d.matches[0].heroIconUrl) ? `<div class="hero-bg" style="background-image:url('${escapeHtml(d.matches[0].heroIconUrl)}')"></div>` : ''}
+      ${((d.matches || [])[0] && d.matches[0].heroIconUrl) ? `<div class="hero-bg" style="background-image:url('${escapeHtml(cachedImgUrl(d.matches[0].heroIconUrl))}')"></div>` : ''}
       <div class="hero-top">
         ${avatarHtml(p.avatarUrl, p.personaName, '', 'width:64px;height:64px;font-size:20px;')}
         <div class="hero-id">
@@ -3464,7 +3496,7 @@ function renderExplore() {
   // 一格一个英雄：头像铺满，名字和胜率压在头像下沿；左上是名次（前三金色），右上是样本场次
   const tile = (h, i) => `
     <div class="htile ${i < 3 ? 'top' : ''}" title="${escapeHtml(h.name)} · 胜率 ${fmtPct(h.winRate)} · ${escapeHtml(h.role)} · 近 ${h.picks || 0} 场">
-      <img src="${escapeHtml(h.heroIconUrl)}" alt="" loading="lazy" onerror="onHeroImgError(this,'${escapeHtml(h.heroFallbackUrl)}','${escapeHtml(h.short)}')"/>
+      <img src="${escapeHtml(cachedImgUrl(h.heroIconUrl))}" alt="" loading="lazy" onerror="onHeroImgError(this,'${escapeHtml(h.heroFallbackUrl)}','${escapeHtml(h.short)}')"/>
       <span class="ht-rank">${i + 1}</span>
       <span class="ht-picks">${picksText(h.picks)}</span>
       <div class="ht-body">
@@ -3519,6 +3551,13 @@ function renderMine() {
   const manage = Boolean(state.manageAccounts);
   const rowIco = (name, cls) => `<span class="row-ico ${cls}">${icon(name)}</span>`;
   if (!state.steamSettings) loadSteamSettings();
+  if (!state.imgCacheStats) loadImgCacheStats();
+  const imgStats = state.imgCacheStats;
+  const imgSub = imgStats
+    ? (imgStats.prefetching && imgStats.total > 0
+      ? `正在预缓存图标 ${imgStats.done}/${imgStats.total}...`
+      : `已缓存 ${imgStats.files} 张 · ${fmtBytes(imgStats.bytes)}（服务端与浏览器持久缓存）`)
+    : '英雄 / 物品 / 头像持久缓存';
   const chev = `<span class="row-chev">${icon('chevron')}</span>`;
   const stat = (label, value, cls, action) => `
     <div class="ms-item" ${action ? `onclick="${action}"` : ''}><b class="${cls}">${value}</b><span>${label}</span></div>`;
@@ -3573,6 +3612,14 @@ function renderMine() {
         ${rowIco('moon', 'orange')}
         <div class="row-main"><div class="row-title">深色模式</div></div>
         <div class="row-end"><span class="a-switch ${state.theme === 'dark' ? 'on' : ''}"></span></div>
+      </div>
+      <div class="list-row" onclick="openImgCacheDrawer()">
+        ${rowIco('image', 'blue')}
+        <div class="row-main">
+          <div class="row-title">图片缓存</div>
+          <div class="row-sub">${escapeHtml(imgSub)}</div>
+        </div>
+        ${chev}
       </div>
     </div>
 
@@ -4597,9 +4644,9 @@ function renderHero() {
   else if (e.tab === 'changes') body = e.changes ? renderHeroChanges(e.changes) : (e.loading.changes ? `<div class="a-card"><div class="empty-s">正在加载…</div></div>` : `<div class="a-card"><div class="empty-s">暂时拿不到改动说明</div><button class="a-btn a-btn-secondary" style="margin-top:8px;" onclick="heroEntry('${escapeHtml(r.id)}').loading={};render()">重试</button></div>`);
   return `
     <div class="hi-head">
-      <div class="hi-bg" style="background-image:url('${escapeHtml(info.heroIconUrl)}');"></div>
+      <div class="hi-bg" style="background-image:url('${escapeHtml(cachedImgUrl(info.heroIconUrl))}');"></div>
       <div class="hi-body">
-        <img class="hi-portrait" src="${escapeHtml(info.heroIconUrl)}" alt="" onerror="onHeroImgError(this,'${escapeHtml(info.heroFallbackUrl || '')}','')">
+        <img class="hi-portrait" src="${escapeHtml(cachedImgUrl(info.heroIconUrl))}" alt="" onerror="onHeroImgError(this,'${escapeHtml(info.heroFallbackUrl || '')}','')">
         <div class="hi-title">
           <h1>${escapeHtml(info.name)}</h1>
           <div class="sub">
@@ -4632,7 +4679,7 @@ function renderHeroOverview(info) {
     </div>
     <div class="a-card">
       <div class="a-card-head"><div class="a-card-title">技能</div><span class="sec-aside">先天 / 次级技能在后面</span></div>
-      <div class="ab-row">${ab.map((a, i) => `<div class="ab-icon ${i === Math.min(state.heroAbility, ab.length - 1) ? 'active' : ''} ${a.type === 'sub' || a.innate ? 'sub' : ''}" title="${escapeHtml(a.name)}" onclick="heroSelectAbility(${i})"><img src="${escapeHtml(a.img)}" alt="" loading="lazy"><span class="k">${a.type === 'ultimate' ? 'R' : a.innate ? '先天' : a.type === 'sub' ? '' : KEY_OF[i] || ''}</span></div>`).join('')}</div>
+      <div class="ab-row">${ab.map((a, i) => `<div class="ab-icon ${i === Math.min(state.heroAbility, ab.length - 1) ? 'active' : ''} ${a.type === 'sub' || a.innate ? 'sub' : ''}" title="${escapeHtml(a.name)}" onclick="heroSelectAbility(${i})"><img src="${escapeHtml(cachedImgUrl(a.img))}" alt="" loading="lazy"><span class="k">${a.type === 'ultimate' ? 'R' : a.innate ? '先天' : a.type === 'sub' ? '' : KEY_OF[i] || ''}</span></div>`).join('')}</div>
       <div class="ab-detail" id="abDetail">${sel ? abilityDetailHtml(info, sel, state.heroLevel) : '<div class="empty-s">没有技能数据</div>'}</div>
     </div>
     <div class="a-card">
@@ -4652,7 +4699,7 @@ function renderHeroCounters(c) {
 
 function itemChipHtml(it, extra = '') {
   const name = it.name || `#${it.id}`;
-  return `<span class="stage-item" onclick="openItem(${it.id})" title="${escapeHtml(name)}"><img src="${escapeHtml(it.iconUrl || '')}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">${escapeHtml(name)}${extra}</span>`;
+  return `<span class="stage-item" onclick="openItem(${it.id})" title="${escapeHtml(name)}"><img src="${escapeHtml(cachedImgUrl(it.iconUrl || ''))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">${escapeHtml(name)}${extra}</span>`;
 }
 
 function renderHeroBuilds(b) {
@@ -4703,7 +4750,7 @@ function onItemsSearch(v) {
 function itemCardHtml(it) {
   const rate = it.rates ? `<div class="rate">胜率 <b class="${it.rates.winRate < 50 ? 'low' : ''}">${fmtPct(it.rates.winRate)}</b></div>` : `<div class="rate">胜率 --</div>`;
   const sug = it.early ? '<span class="sug">前期</span>' : it.late ? '<span class="sug">后期</span>' : it.pregame ? '<span class="sug">出门</span>' : '';
-  return `<div class="it-card" onclick="openItem(${it.id})" title="${escapeHtml(it.name)}">${sug}<img src="${escapeHtml(it.iconUrl)}" alt="" loading="lazy"><div class="nm">${escapeHtml(it.name)}</div><div class="cost">${it.cost}</div>${rate}</div>`;
+  return `<div class="it-card" onclick="openItem(${it.id})" title="${escapeHtml(it.name)}">${sug}<img src="${escapeHtml(cachedImgUrl(it.iconUrl))}" alt="" loading="lazy"><div class="nm">${escapeHtml(it.name)}</div><div class="cost">${it.cost}</div>${rate}</div>`;
 }
 
 function itemsBodyHtml(d) {
@@ -4763,7 +4810,7 @@ function renderItem() {
   const changes = (it.changes || []);
   return `
     <div class="it-head">
-      <img src="${escapeHtml(it.iconUrl)}" alt="" onerror="this.style.visibility='hidden'">
+      <img src="${escapeHtml(cachedImgUrl(it.iconUrl))}" alt="" onerror="this.style.visibility='hidden'">
       <div><h1>${escapeHtml(it.name)}</h1>
         <div class="sub"><span class="a-tag a-tag-blue">${escapeHtml(it.categoryLabel)}</span>${it.tier ? `<span class="a-tag a-tag-gray">${it.tier} 级中立</span>` : ''}<span class="cost">${it.cost ? `${it.cost} 金币` : '不可购买'}</span>${it.rates ? `<span>胜率 <b style="color:${it.rates.winRate >= 50 ? 'var(--text-green)' : 'var(--text-red)'};">${fmtPct(it.rates.winRate)}</b></span>` : ''}</div>
         ${it.nameEn ? `<div style="font-size:11px;color:var(--text-3);margin-top:2px;">${escapeHtml(it.nameEn)}</div>` : ''}
@@ -4942,7 +4989,68 @@ function renderEvent() {
 
 // ==================== v1.5.2 Steam 物品库存 ====================
 // Steam 只允许用自己的 Steam Web API Key 读库存；Key 存在服务端（按用户），接口 /api/settings/steam 和 /api/steam/inventory/:id
-Object.assign(state, { steamSettings: null, steamAccountId: '', steamInv: {}, steamQuery: '', steamCat: 'all', steamKeyInput: '', steamSaving: false });
+Object.assign(state, { steamSettings: null, steamAccountId: '', steamInv: {}, steamQuery: '', steamCat: 'all', steamKeyInput: '', steamSaving: false, imgCacheStats: null });
+
+let _imgCachePoll = null;
+async function loadImgCacheStats() {
+  try {
+    const d = await api('/api/cache/images');
+    state.imgCacheStats = d;
+    if (d && d.prefetching && !_imgCachePoll) {
+      _imgCachePoll = setInterval(async () => {
+        const next = await api('/api/cache/images').catch(() => null);
+        if (next) state.imgCacheStats = next;
+        if (!next || !next.prefetching) {
+          clearInterval(_imgCachePoll);
+          _imgCachePoll = null;
+        }
+        scheduleRender();
+      }, 1500);
+    }
+    scheduleRender();
+  } catch {}
+}
+
+async function openImgCacheDrawer() {
+  const stats = await api('/api/cache/images').catch(() => state.imgCacheStats || { files: 0, bytes: 0, prefetching: false, done: 0, total: 0 });
+  state.imgCacheStats = stats;
+  const sub = stats.prefetching && stats.total > 0
+    ? `正在预缓存图标 ${stats.done}/${stats.total}...`
+    : `已缓存 ${stats.files} 张（${fmtBytes(stats.bytes)}）`;
+  openDrawer(`
+    <h3 style="margin:0 0 8px;font-size:15px;">图片缓存</h3>
+    <p style="margin:0 0 14px;font-size:13px;color:var(--text-2);line-height:1.5;">${escapeHtml(sub)}。英雄、物品与头像通过本地代理缓存并返回长期不可变缓存头，再次打开无需重新联网。</p>
+    <div style="display:flex;gap:8px;">
+      <button class="a-btn a-btn-primary" style="flex:1;" ${stats.prefetching ? 'disabled' : ''} onclick="startImgPrefetch()">${stats.prefetching ? '预缓存中...' : '预缓存全部图标'}</button>
+      <button class="a-btn a-btn-danger-soft" onclick="clearImgCache()">清空缓存</button>
+    </div>
+  `);
+}
+
+async function startImgPrefetch() {
+  closeDrawer();
+  try {
+    const d = await api('/api/cache/images/prefetch', { method: 'POST' });
+    state.imgCacheStats = d;
+    showMessage(d.total > 0 ? `已开始预缓存 ${d.total} 张缺失图标` : '全部英雄与物品图标已缓存');
+    if (d.prefetching) loadImgCacheStats();
+    scheduleRender();
+  } catch (e) {
+    showMessage(e.message || '预缓存失败');
+  }
+}
+
+async function clearImgCache() {
+  closeDrawer();
+  try {
+    const r = await api('/api/cache/images', { method: 'DELETE' });
+    state.imgCacheStats = { files: 0, bytes: 0, prefetching: false, done: 0, total: 0 };
+    showMessage(`已清空 ${r.clearedFiles || 0} 张缓存图片（${fmtBytes(r.clearedBytes || 0)}）`);
+    scheduleRender();
+  } catch (e) {
+    showMessage(e.message || '清空失败');
+  }
+}
 
 function loadSteamSettings() {
   const path = '/api/settings/steam';
@@ -5004,7 +5112,7 @@ function steamGridHtml(data) {
     <div class="it-sec">${label[cat] || cat}<span style="font-weight:400;color:var(--text-3);font-size:12px;"> · ${list.length} 件</span></div>
     <div class="st-grid">${list.map((it) => `
       <div class="st-card" title="${escapeHtml(it.name)}${it.rarity ? ' · ' + escapeHtml(it.rarity) : ''}">
-        ${it.iconUrl ? `<img src="${escapeHtml(it.iconUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<div class="st-noimg">无图标</div>`}
+        ${it.iconUrl ? `<img src="${escapeHtml(cachedImgUrl(it.iconUrl))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<div class="st-noimg">无图标</div>`}
         <div class="st-rarity" style="background:#${escapeHtml(/^\w{6}$/.test(it.rarityColor || '') ? it.rarityColor : '86909c')};"></div>
         <div class="st-name">${escapeHtml(it.name)}</div>
         <div class="st-sub">${it.heroName ? escapeHtml(it.heroName) : escapeHtml(it.type || '')}${it.count > 1 ? ` ×${it.count}` : ''}</div>
@@ -5013,6 +5121,13 @@ function steamGridHtml(data) {
 
 function renderSteam() {
   if (!state.steamSettings) loadSteamSettings();
+  if (!state.imgCacheStats) loadImgCacheStats();
+  const imgStats = state.imgCacheStats;
+  const imgSub = imgStats
+    ? (imgStats.prefetching && imgStats.total > 0
+      ? `正在预缓存图标 ${imgStats.done}/${imgStats.total}...`
+      : `已缓存 ${imgStats.files} 张 · ${fmtBytes(imgStats.bytes)}（服务端与浏览器持久缓存）`)
+    : '英雄 / 物品 / 头像持久缓存';
   const settings = state.steamSettings;
   if (!settings) return skeletonHtml('hero');
   if (!settings.hasKey) {

@@ -55,6 +55,11 @@ struct D2PulseApp: App {
                 if let info = await updater.checkLatest(), info.hasUpdate {
                     pendingRelease = info
                 }
+                // 延迟 1.5s 再静默预缓存全部英雄与物品图标，不抢占首屏接口带宽
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                Task.detached(priority: .background) {
+                    await ImageStore.shared.prefetchStaticAssets()
+                }
             }
             .sheet(item: $pendingRelease) { rel in
                 UpdateReleaseSheet(release: rel, theme: ArcoTheme(dark: store.data.settings.darkMode))
