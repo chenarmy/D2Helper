@@ -171,10 +171,9 @@ jobs:
             const ipaStat = fs.statSync(`release-files/${ipaName}`);
 
             const notes = [
-              "1. 图片持久缓存升级：iOS 改存 Application Support（关闭 iCloud 备份）并维护同步磁盘索引实现冷启动零闪烁秒开；Android Coil 改存 noBackupFilesDir；自动迁移旧缓存",
-              "2. 多镜像容灾与限流：iOS / Android / 服务端对 Steam 四大官方镜像与国服 dota2.com.cn 自动切换并记住首选镜像，限制并发避免战报页图片批量超时，失败后自动重试",
-              "3. 网页与服务端永久缓存：新增 /api/img 本地磁盘缓存代理（白名单防 SSRF、魔数校验），返回一年 immutable 缓存头，浏览器不再重复联网校验",
-              "4. 静态图标预缓存与管理：启动后低并发预缓存全部内置英雄与物品图标，小程序补齐全部 17 页缓存接入，四端「我的 → 图片缓存」支持查看占用、手动预缓存和清空"
+              "1. 修复 iOS 装备图标与战报页英雄图标不触发加载的问题（CachedAsyncImage 在空白态不再跳过 .task 加载），并优化装备格图标裁切显示",
+              "2. 优化国内图床容灾速度：单镜像超时缩短至 6 秒，英雄与物品图标更快切换到国服 dota2.com.cn 镜像兜底",
+              "3. CI 打包 IPA 后新增 unzip -t 完整性校验，确保每次发布的安装包结构完整"
             ].join("\n");
 
             const versionJson = {
@@ -238,8 +237,7 @@ jobs:
               `https://github.com/${{ github.repository }}/releases/latest/download/altstore-source.json`
 
             ### 本次主要更新
-            - **图片持久缓存升级**：iOS 改存 Application Support（关闭 iCloud 备份）并维护同步磁盘索引实现冷启动零闪烁秒开；Android Coil 改存 `noBackupFilesDir`；自动迁移旧缓存。
-            - **多镜像容灾与限流**：iOS / Android / 服务端对 Steam 四大官方镜像与国服 `dota2.com.cn` 自动切换并记住首选镜像，限制并发避免战报页图片批量超时，失败后自动重试。
-            - **网页与服务端永久缓存**：新增 `/api/img` 本地磁盘缓存代理（白名单防 SSRF、魔数校验），返回一年 immutable 缓存头，浏览器不再重复联网校验。
-            - **静态图标预缓存与管理**：启动后低并发预缓存全部内置英雄与物品图标，小程序补齐全部 17 页缓存接入，四端「我的 → 图片缓存」支持查看占用、手动预缓存和清空。
+            - **修复 iOS 装备与战报英雄图标加载**：`CachedAsyncImage` 在空白态不再跳过 `.task` 加载，并优化装备格图标裁切显示。
+            - **优化国内图床容灾速度**：单镜像超时缩短至 6 秒，英雄与物品图标更快切换到国服 `dota2.com.cn` 镜像兜底。
+            - **增加 IPA 压缩包校验**：CI 打包 IPA 后新增 `unzip -t` 完整性校验，确保每次发布的安装包结构完整。
           files: release-files/*

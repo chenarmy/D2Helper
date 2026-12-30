@@ -13,8 +13,8 @@ android {
         applicationId = "com.d2pulse.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "1.5.2"
+        versionCode = 24
+        versionName = "1.5.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
