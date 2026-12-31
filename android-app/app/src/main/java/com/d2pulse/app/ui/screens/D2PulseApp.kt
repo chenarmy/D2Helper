@@ -120,7 +120,7 @@ fun D2PulseRoot(store: LocalStore) {
     }
     val aiClient = remember { AiClient() }
     val updater = remember { UpdateChecker() }
-    val currentVersion = "1.5.4"
+    val currentVersion = "1.5.5"
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
@@ -2485,8 +2485,8 @@ private fun StatCell(label: String, value: String, valueColor: Color, modifier: 
 // Match detail UI is implemented in MatchDetailScreen.kt (MatchDetailScreenV2)
 
 // ==================== EXPLORE SCREEN ====================
-/** 胜率榜默认只摆前 12 个（4 行），其余的按一下再展开 */
-private const val META_DEFAULT_SHOWN = 12
+/** 胜率榜默认只摆前 16 个（4 行 × 4 列），其余的按一下再展开 */
+private const val META_DEFAULT_SHOWN = 16
 
 /** 样本场次：超过一万写成"x.x万场" */
 private fun picksText(picks: Int): String =
@@ -2647,10 +2647,10 @@ private fun ExploreScreen(
         if (list.isEmpty()) {
             item {
                 if (showLoading) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        repeat(2) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                repeat(3) { Skeleton(Modifier.weight(1f).aspectRatio(1f), radius = 12.dp) }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        repeat(3) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                repeat(4) { Skeleton(Modifier.weight(1f).aspectRatio(1f), radius = 11.dp) }
                             }
                         }
                     }
@@ -2662,8 +2662,8 @@ private fun ExploreScreen(
             item {
                 Column {
                     val shown = if (expanded) list else list.take(META_DEFAULT_SHOWN)
-                    shown.chunked(3).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    shown.chunked(4).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { h ->
                                 val idx = list.indexOf(h)
                                 HeroBoardTile(
@@ -2681,7 +2681,7 @@ private fun ExploreScreen(
                                     onClick = { onOpenHero(h.heroId) }
                                 )
                             }
-                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                         Spacer(Modifier.height(6.dp))
                     }
@@ -2690,7 +2690,7 @@ private fun ExploreScreen(
                             onClick = { expanded = !expanded },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
-                        ) { Text(if (expanded) "只看前 12 名" else "展开全部 ${list.size} 个英雄", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                        ) { Text(if (expanded) "只看前 16 名" else "展开全部 ${list.size} 个英雄", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }

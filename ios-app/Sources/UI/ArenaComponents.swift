@@ -211,46 +211,46 @@ struct HeroBoardTile: View {
             ], startPoint: .top, endPoint: .bottom)
         }
         .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(top ? theme.gold : Color.clear, lineWidth: 2))
+        .clipShape(RoundedRectangle(cornerRadius: 11))
+        .overlay(RoundedRectangle(cornerRadius: 11).stroke(top ? theme.gold : Color.clear, lineWidth: 1.5))
         .overlay(alignment: .bottomLeading) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.system(size: 14, weight: .bold)).foregroundColor(.white).lineLimit(1)
-                HStack(alignment: .bottom, spacing: 4) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.system(size: 12, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                HStack(alignment: .bottom, spacing: 3) {
                     Text(rateText)
-                        .font(.system(size: 15, weight: .heavy))
+                        .font(.system(size: 12.5, weight: .heavy))
                         .monospacedDigit()
                         .foregroundColor(up ? Color(hex: 0x6BEA96) : Color(hex: 0xFF857C))
                         .lineLimit(1)
                     Text(role)
-                        .font(.system(size: 12))
+                        .font(.system(size: 10))
                         .foregroundColor(Color.white.opacity(0.82))
                         .lineLimit(1)
                 }
             }
-            .padding(8)
+            .padding(5)
         }
         .overlay(alignment: .topLeading) {
             Text("\(rank)")
-                .font(.system(size: 12, weight: .heavy))
+                .font(.system(size: 10, weight: .heavy))
                 .foregroundColor(top ? Color(hex: 0x1A1408) : Color.white)
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 5)
                 .padding(.vertical, 1)
                 .background(top ? theme.gold : Color.black.opacity(0.5))
                 .clipShape(Capsule())
-                .padding(6)
+                .padding(4)
         }
         .overlay(alignment: .topTrailing) {
             if !picksText.isEmpty {
                 Text(picksText)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 9.5, weight: .semibold))
                     .foregroundColor(Color.white.opacity(0.92))
                     .lineLimit(1)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 4)
                     .padding(.vertical, 1)
                     .background(Color.black.opacity(0.5))
                     .clipShape(Capsule())
-                    .padding(6)
+                    .padding(4)
             }
         }
     }

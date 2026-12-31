@@ -956,23 +956,23 @@
   .empty-t { font-size: 14px; font-weight: 600; color: var(--text-2); }
   .empty-s { font-size: 12px; color: var(--text-3); }
 
-  /* 发现页：版本英雄胜率榜，一格一个英雄（头像铺满，名字和胜率压在下沿） */
-  .hgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .htile { position: relative; aspect-ratio: 1 / 1; border-radius: 14px; overflow: hidden; background: var(--fill-3); border: var(--card-border); box-shadow: var(--shadow-card); }
+  /* 发现页：版本英雄胜率榜，一格一个英雄（4 列紧凑网格，头像铺满，名字和胜率压在下沿） */
+  .hgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .htile { position: relative; aspect-ratio: 1 / 1; border-radius: 11px; overflow: hidden; background: var(--fill-3); border: var(--card-border); box-shadow: var(--shadow-card); }
   .htile > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
-  .htile.top { box-shadow: 0 0 0 2px var(--gold), var(--shadow-card); }
+  .htile.top { box-shadow: 0 0 0 1.5px var(--gold), var(--shadow-card); }
   .htile::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.56) 26%, rgba(0, 0, 0, 0) 58%); pointer-events: none; }
-  .ht-rank, .ht-picks { position: absolute; top: 6px; z-index: 2; height: 18px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 12px; font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.5); font-variant-numeric: tabular-nums; }
-  .ht-rank { left: 6px; min-width: 18px; justify-content: center; padding: 0 5px; font-weight: 800; }
+  .ht-rank, .ht-picks { position: absolute; top: 4px; z-index: 2; height: 16px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 10px; font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.5); font-variant-numeric: tabular-nums; }
+  .ht-rank { left: 4px; min-width: 16px; justify-content: center; padding: 0 4px; font-weight: 800; }
   .htile.top .ht-rank { background: var(--gold); color: #1A1408; }
-  .ht-picks { right: 6px; padding: 0 5px; font-weight: 600; color: rgba(255, 255, 255, 0.92); }
-  .ht-body { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 8px; }
-  .ht-name { font-size: 14px; font-weight: 700; color: #fff; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
-  .ht-rate { display: flex; align-items: baseline; gap: 5px; margin-top: 2px; }
-  .ht-rate b { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+  .ht-picks { right: 4px; padding: 0 4px; font-size: 9.5px; font-weight: 600; color: rgba(255, 255, 255, 0.92); }
+  .ht-body { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 5px; }
+  .ht-name { font-size: 12px; font-weight: 700; color: #fff; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+  .ht-rate { display: flex; align-items: baseline; gap: 3px; margin-top: 1px; }
+  .ht-rate b { font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
   .ht-rate b.up { color: #6BEA96; }
   .ht-rate b.down { color: #FF857C; }
-  .ht-rate span { font-size: 12px; color: rgba(255, 255, 255, 0.82); }
+  .ht-rate span { font-size: 10px; color: rgba(255, 255, 255, 0.82); }
   .htile.sk { border: none; box-shadow: none; animation: sk 1.2s ease-in-out infinite; }
   @keyframes sk { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
 
@@ -3500,8 +3500,8 @@ function renderMatchDetail() {
 
 function renderExplore() {
   const heroes = state.metaHeroes || [];
-  // 默认只摆前 12 个（4 行），其余的按一下再展开，页面不至于一眼望不到底
-  const shown = state.metaExpanded ? heroes : heroes.slice(0, 12);
+  // 默认只摆前 16 个（4 行 × 4 列），其余的按一下再展开，页面不至于一眼望不到底
+  const shown = state.metaExpanded ? heroes : heroes.slice(0, 16);
   const picksText = (n) => Number(n) >= 10000 ? `${(Number(n) / 10000).toFixed(1).replace(/\.0$/, '')}万场` : `${n || 0}场`;
   // 一格一个英雄：头像铺满，名字和胜率压在头像下沿；左上是名次（前三金色），右上是样本场次
   const tile = (h, i) => `
@@ -3545,10 +3545,10 @@ function renderExplore() {
       `).join('')}
     </div>
     ${state.metaLoading
-      ? `<div class="hgrid">${Array.from({ length: 6 }, () => '<div class="htile sk"></div>').join('')}</div>`
+      ? `<div class="hgrid">${Array.from({ length: 8 }, () => '<div class="htile sk"></div>').join('')}</div>`
       : heroes.length
         ? `<div class="hgrid">${shown.map(tile).join('')}</div>
-           ${heroes.length > 12 ? `<button class="a-btn a-btn-secondary a-btn-block" style="margin-top:12px;" onclick="state.metaExpanded=!state.metaExpanded;render();">${state.metaExpanded ? '只看前 12 名' : `展开全部 ${heroes.length} 个英雄`}</button>` : ''}`
+           ${heroes.length > 16 ? `<button class="a-btn a-btn-secondary a-btn-block" style="margin-top:12px;" onclick="state.metaExpanded=!state.metaExpanded;render();">${state.metaExpanded ? '只看前 16 名' : `展开全部 ${heroes.length} 个英雄`}</button>` : ''}`
         : `<div class="a-card"><div class="empty">${icon('chart')}<div class="empty-t">暂时拿不到版本数据</div><div class="empty-s">稍后再试</div></div></div>`}
 
     ${state.metaHeroes.length ? aiCard(`meta_${state.metaRole}`, 'AI 版本上分指南', '分析版本', 'runAiMeta()') : ''}
@@ -3665,7 +3665,7 @@ function renderMine() {
         <input type="file" id="backupFile" accept="application/json,.json" style="display:none;" onchange="importBackup(this)"/>
       </div>
     </div>
-    <div class="mine-foot">D2Pulse v1.5.4 · 无广告 · 数据只保存在本机</div>
+    <div class="mine-foot">D2Pulse v1.5.5 · 无广告 · 数据只保存在本机</div>
   `;
 }
 

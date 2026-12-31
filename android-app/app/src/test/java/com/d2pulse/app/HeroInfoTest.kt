@@ -584,8 +584,8 @@ class HeroInfoTest {
     private val items get() = ItemCatalog.all
 
     @Test
-    fun itemTable_has251CompleteItems() {
-        assertEquals(251, items.size)
+    fun itemTable_has248CompleteItems() {
+        assertEquals(248, items.size)
         assertTrue(items.filter { it.name.isBlank() || it.icon.isBlank() }.map { it.key }.toString(), items.all { it.name.isNotBlank() && it.icon.isNotBlank() })
         val known = setOf("consumable", "component", "secret", "upgrade", "neutral")
         assertTrue(items.all { it.category in known && ItemCatalog.categoryLabel(it).isNotBlank() })
@@ -648,7 +648,14 @@ class HeroInfoTest {
     @Test
     fun itemTable_neutralItemsExistForEveryTier() {
         val tiers = items.filter { it.category == "neutral" }.map { it.tier }.distinct().sorted()
-        assertTrue(tiers.joinToString("/"), tiers.size >= 3 && tiers.all { t -> items.count { it.tier == t } >= 5 })
+        assertEquals(listOf(1, 2, 3, 4), tiers)
+        assertTrue(tiers.all { t -> items.count { it.tier == t } >= 10 })
+        // 已移除旧物品不再混入物品资料库
+        val removed = setOf("necronomicon", "necronomicon_2", "necronomicon_3", "stout_shield", "wraith_pact", "diffusal_blade_2", "trident", "courier", "flying_courier")
+        assertTrue(items.none { it.key in removed })
+        // 红杖 5 级描述取对应等级（800 伤害），绿杖描述无多余负号
+        assertTrue(ItemInfo.items[204]!!.desc.contains("伤害：800"))
+        assertFalse(ItemInfo.items[37]!!.desc.contains("增加-30%"))
     }
 
     @Test
@@ -657,13 +664,13 @@ class HeroInfoTest {
         assertEquals(listOf("basic", "upgrade", "neutral"), groups.map { it.key })
         assertEquals(listOf("基础物品", "升级物品", "中立物品"), groups.map { it.label })
         assertEquals("consumable,component,secret", groups[0].sections.joinToString(",") { it.key })
-        assertTrue(groups[1].sections[0].items.size >= 120)
+        assertTrue(groups[1].sections[0].items.size >= 115)
         val tiers = items.filter { it.category == "neutral" }.map { it.tier }.distinct().sorted()
         assertEquals(tiers.size, groups[2].sections.size)
         assertTrue(groups.all { g -> g.sections.all { it.items.isNotEmpty() } })
         // 区块内按价格排序（价格相同按编号）
         assertTrue(groups.all { g -> g.sections.all { s -> s.items.zipWithNext().all { (a, b) -> a.cost < b.cost || (a.cost == b.cost && a.id < b.id) } } })
-        assertEquals(251, groups.sumOf { g -> g.sections.sumOf { it.items.size } })
+        assertEquals(248, groups.sumOf { g -> g.sections.sumOf { it.items.size } })
         assertEquals("前期", ItemCatalog.suggestLabel(ItemInfo.items[36]!!))
         assertEquals("后期", ItemCatalog.suggestLabel(ItemInfo.items[1]!!))
         assertEquals("出门", ItemCatalog.suggestLabel(ItemInfo.items[16]!!))
@@ -674,9 +681,9 @@ class HeroInfoTest {
         assertTrue(ItemCatalog.search(items, "跳刀").any { it.id == 1 })
         assertEquals(items.size, ItemCatalog.search(items, "  ").size)
         assertEquals(0, ItemCatalog.search(items, "zzzz").size)
-        assertEquals(132, ItemCatalog.itemsOfGroup("upgrade").size)
-        assertEquals(36, ItemCatalog.itemsOfGroup("neutral").size)
-        assertEquals(251, ItemCatalog.groups.sumOf { ItemCatalog.itemsOfGroup(it.key).size })
+        assertEquals(121, ItemCatalog.itemsOfGroup("upgrade").size)
+        assertEquals(48, ItemCatalog.itemsOfGroup("neutral").size)
+        assertEquals(248, ItemCatalog.groups.sumOf { ItemCatalog.itemsOfGroup(it.key).size })
         // A 杖 = 精气球 1200 + 魔力杖 1000 + 食人魔斧 1000 + 欢欣刃 1000
         assertEquals(4200, ItemCatalog.componentTotal(ItemInfo.items[108]!!))
         assertEquals(0, ItemCatalog.componentTotal(ItemInfo.items[2]!!))

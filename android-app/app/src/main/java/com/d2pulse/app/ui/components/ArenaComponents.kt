@@ -241,13 +241,13 @@ fun HeroBoardTile(
     onClick: () -> Unit = {}
 ) {
     val arco = LocalArco.current
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(11.dp)
     Box(
         modifier = modifier
             .aspectRatio(1f)
             .clip(shape)
             .background(Color(colorHex))
-            .then(if (top) Modifier.border(2.dp, arco.gold, shape) else Modifier)
+            .then(if (top) Modifier.border(1.5.dp, arco.gold, shape) else Modifier)
             .clickable { onClick() }
     ) {
         if (imageUrl.isNotBlank()) {
@@ -269,34 +269,35 @@ fun HeroBoardTile(
         )
         Text(
             "$rank",
-            fontSize = 12.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.ExtraBold,
             color = if (top) Color(0xFF1A1408) else Color.White,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(6.dp)
+                .padding(4.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .background(if (top) arco.gold else Color.Black.copy(alpha = 0.5f))
-                .padding(horizontal = 6.dp, vertical = 1.dp)
+                .padding(horizontal = 5.dp, vertical = 1.dp)
         )
         if (picksText.isNotBlank()) {
             Text(
                 picksText,
-                fontSize = 12.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.92f),
+                maxLines = 1,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
+                    .padding(4.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(Color.Black.copy(alpha = 0.5f))
-                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
             )
         }
-        Column(modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+        Column(modifier = Modifier.align(Alignment.BottomStart).padding(5.dp)) {
             Text(
                 name,
-                fontSize = 14.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 1,
@@ -305,13 +306,14 @@ fun HeroBoardTile(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     rateText,
-                    fontSize = 15.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = if (up) Color(0xFF6BEA96) else Color(0xFFFF857C),
+                    maxLines = 1,
                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
-                Spacer(Modifier.width(4.dp))
-                Text(role, fontSize = 12.sp, color = Color.White.copy(alpha = 0.82f), modifier = Modifier.padding(bottom = 1.dp))
+                Spacer(Modifier.width(3.dp))
+                Text(role, fontSize = 10.sp, color = Color.White.copy(alpha = 0.82f), maxLines = 1, modifier = Modifier.padding(bottom = 1.dp))
             }
         }
     }

@@ -37,8 +37,8 @@ struct ExploreView: View {
         return "进行中的比赛 · 近期赛果 · 赛事"
     }
 
-    /// 胜率榜默认只摆前 12 个（4 行），其余的按一下再展开
-    private static let metaDefaultShown = 12
+    /// 胜率榜默认只摆前 16 个（4 行 × 4 列），其余的按一下再展开
+    private static let metaDefaultShown = 16
 
     var body: some View {
         NavigationStack {
@@ -104,10 +104,10 @@ struct ExploreView: View {
                     if heroes.isEmpty {
                         if loading {
                             VStack(spacing: 6) {
-                                ForEach(0..<2, id: \.self) { _ in
+                                ForEach(0..<3, id: \.self) { _ in
                                     HStack(spacing: 6) {
-                                        ForEach(0..<3, id: \.self) { _ in
-                                            Skeleton(theme: theme, radius: 12)
+                                        ForEach(0..<4, id: \.self) { _ in
+                                            Skeleton(theme: theme, radius: 11)
                                                 .aspectRatio(1, contentMode: .fit)
                                                 .frame(maxWidth: .infinity)
                                         }
@@ -122,7 +122,7 @@ struct ExploreView: View {
                     } else {
                         let shown = expanded ? heroes : Array(heroes.prefix(ExploreView.metaDefaultShown))
                         VStack(spacing: 12) {
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                                 ForEach(Array(shown.enumerated()), id: \.element.id) { idx, h in
                                     // 点一格进这个英雄的资料
                                     NavigationLink(value: AppNavDest.hero(h.heroId)) {
@@ -147,7 +147,7 @@ struct ExploreView: View {
                                 Button {
                                     expanded.toggle()
                                 } label: {
-                                    Text(expanded ? "只看前 12 名" : "展开全部 \(heroes.count) 个英雄")
+                                    Text(expanded ? "只看前 16 名" : "展开全部 \(heroes.count) 个英雄")
                                         .font(.system(size: 14, weight: .semibold))
                                         .foregroundColor(theme.blue)
                                         .frame(maxWidth: .infinity)

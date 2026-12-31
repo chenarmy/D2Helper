@@ -4,8 +4,8 @@ const pros = require('../../utils/pros');
 const esports = require('../../utils/esports');
 const imageCache = require('../../utils/imageCache');
 
-// 胜率榜默认只摆前 12 个（4 行），其余的按一下再展开
-const DEFAULT_SHOWN = 12;
+// 胜率榜默认只摆前 16 个（4 行 × 4 列），其余的按一下再展开
+const DEFAULT_SHOWN = 16;
 
 const picksText = (n) => Number(n) >= 10000 ? `${(Number(n) / 10000).toFixed(1).replace(/\.0$/, '')}万场` : `${n || 0}场`;
 

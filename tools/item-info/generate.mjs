@@ -51,9 +51,20 @@ async function main() {
   // items some other item is built from (the shop category of newer items is often missing in OpenDota's data)
   const usedAsComponent = new Set(items.flatMap((i) => (Array.isArray(i.components) ? i.components : [])));
   const valveTier = (item) => Number(valveById.get(Number(item.id))?.neutral_item_tier ?? -1);
+  // 已移除或非商店重复项：只从「物品资料库」剔除，不影响历史战报映射表 ItemTable
+  const EXCLUDED_KEYS = new Set([
+    'courier', 'flying_courier', 'stout_shield',
+    'necronomicon', 'necronomicon_2', 'necronomicon_3',
+    'diffusal_blade_2', 'trident', 'wraith_pact',
+    'pocket_roshan', 'caster_rapier', 'cornucopia',
+    'royale_with_cheese', 'aghanims_shard_roshan', 'ultimate_scepter_roshan'
+  ]);
   const candidates = items.filter((i) => {
-    if (/^recipe_/.test(i.key)) return false;
-    if (valveTier(i) >= 1) return true;
+    if (/^recipe_/.test(i.key) || EXCLUDED_KEYS.has(i.key)) return false;
+    const vt = valveTier(i);
+    if (vt >= 0) return true;
+    const v = valveById.get(Number(i.id));
+    if (!v || !String(v.name_loc || '').trim()) return false;
     if (String(i.qual || '').startsWith('consumable')) return (Number(i.cost) || 0) > 0 || i.key === 'ward_observer'; // 假眼从 7.33 起免费；其它 0 价的"消耗品"是活动道具
     const cost = Number(i.cost) || 0;
     return cost > 0; // shop category may be missing on newer items; anything that costs gold and is not a recipe is shown
@@ -79,7 +90,8 @@ async function main() {
       }
     } catch (e) { console.log(`  itemdata ${id} failed: ${e.message}`); }
     const d = detail?.result?.data?.items?.[0] || {};
-    const tier = Number(valve.neutral_item_tier ?? -1) >= 1 ? Number(valve.neutral_item_tier) : 0;
+    const vt = Number(valve.neutral_item_tier ?? -1);
+    const tier = vt >= 0 ? vt + 1 : 0; // Valve 的 neutral_item_tier 从 0 开始计数（0..3 -> 1..4 级）
     const hasComponents = Array.isArray(item.components) && item.components.length > 0;
     // 消耗品 / 中立按 Valve 和商店数据；有合成配方的都是升级物品；被别的物品当配方的、或 OpenDota 标成 component 的是基础配件
     const category = tier ? 'neutral' : String(item.qual || '').startsWith('consumable') ? 'consumable' : item.qual === 'secret_shop' ? 'secret'
@@ -91,6 +103,10 @@ async function main() {
     const manaCost = Array.isArray(d.mana_costs) && d.mana_costs.length ? String(d.mana_costs[0]) : '';
     const flags = [valve.is_pregame_suggested ? 'p' : '', valve.is_earlygame_suggested ? 'e' : '', valve.is_lategame_suggested ? 'l' : ''].join('');
     const name = zh[item.key] || valve.name_loc || item.dname || item.key;
+    const dagonLv = /^dagon_([2-5])$/.exec(item.key);
+    const descLevel = dagonLv ? Number(dagonLv[1]) : 1;
+    const rawDesc = multiLine(resolveDesc(d.desc_loc || (item.abilities && item.abilities[0] && item.abilities[0].description) || '', d.special_values || [], descLevel));
+    const desc = rawDesc.replace(/(增加|提升|减速|减缓|减少|降低(?:目标|所有敌人|敌人)?|削弱(?:附近敌军)?|减少至)-(\d)/g, '$1$2');
     records.push({
       id, key: item.key, name, nameEn: valve.name_english_loc || item.dname || item.key,
       icon: String(item.img || '').split('?')[0].split('/').pop(),
@@ -99,7 +115,7 @@ async function main() {
       cd: cooldown, mana: manaCost,
       behavior: oneLine(behaviorZh(item.behavior)),
       values: values.join(';'),
-      desc: multiLine(resolveDesc(d.desc_loc || (item.abilities && item.abilities[0] && item.abilities[0].description) || '', d.special_values || [], 1)),
+      desc,
       lore: multiLine(d.lore_loc || item.lore || '')
     });
   }
@@ -111,7 +127,7 @@ async function main() {
   // the entries are embedded in string literals (JSON for JS, raw / multi-line for Kotlin / Swift): text may hold
   // quotes but nothing that ends those literals
   const textOf = (r) => [r.name, r.nameEn, r.behavior, r.values, r.desc, r.lore].join('\u0001');
-  const unsafe = records.filter((r) => /\\$\r\n|\u0001"""/.test(textOf(r)) || /[\\"'$`|\r\n]/.test(r.key + '\u0001' + r.icon));
+  const unsafe = records.filter((r) => /\\$\r\n|\u0001"""|"""#|\\#/.test(textOf(r)) || /[\\"'$`|\r\n]/.test(r.key + '\u0001' + r.icon));
   if (unsafe.length) throw new Error(`unsafe characters in: ${unsafe.slice(0, 5).map((r) => r.key).join(', ')}`);
   const line = (r) => [r.id, r.key, r.name, r.nameEn, r.icon, r.cost, r.tier, r.category, r.flags, r.components.join(','), r.builds.join(','), r.cd, r.mana, r.behavior, r.values, r.desc.replace(/\n/g, '\\n'), r.lore.replace(/\n/g, '\\n')].join('|');
   const lines = records.sort((a, b) => a.id - b.id).map(line);
@@ -253,9 +269,10 @@ enum ItemInfo {
         "consumable": "消耗品", "component": "基础配件", "secret": "神秘商店", "upgrade": "升级物品", "neutral": "中立物品"
     ]
 
-    private static let raw = """
+    /// 必须使用原始多行字符串 #"""..."""#，否则 Swift 会把 desc/lore 里的 \n 转义成真实换行，导致 split(separator: "\n") 截断并丢弃大部分物品
+    private static let raw = #"""
 ${swiftBody}
-    """
+    """#
 
     /// 用一段多行文本而不是几百项的字面量：Swift 类型检查超大字面量非常慢
     static let items: [Int: Info] = {
