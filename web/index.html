@@ -824,26 +824,37 @@
   html:not([data-theme="dark"]) .hero-name, html:not([data-theme="dark"]) .hero-sub { text-shadow: none; }
 
   /* 战报 */
-  .score-card { padding: 16px 16px 12px; text-align: center; }
-  .score-tags { display: flex; justify-content: center; gap: 6px; }
+  .score-card { padding: 14px 16px 12px; text-align: center; }
+  .score-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-3); }
+  .score-meta-left { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .score-id { font-size: 12px; color: var(--text-3); cursor: pointer; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .score-id:active { color: var(--text-1); }
   /* 比分：一行五格，左右镜像。队名和胜负标在最外侧，两个数字各占等宽的一格并居中，时长夹在正中 */
-  .score-row { display: grid; grid-template-columns: auto minmax(48px, 1fr) auto minmax(48px, 1fr) auto; align-items: center; gap: 4px; margin-top: 12px; }
-  .score-side { display: flex; align-items: center; gap: 6px; }
+  .score-row { display: grid; grid-template-columns: auto minmax(44px, 1fr) auto minmax(44px, 1fr) auto; align-items: center; gap: 4px; margin-top: 10px; }
+  .score-side { display: flex; align-items: center; gap: 5px; }
   .score-team { font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
   .score-side .a-tag { font-size: 12px; font-weight: 800; padding: 1px 7px; }
-  .score-num { font-size: 32px; font-weight: 800; line-height: 1; letter-spacing: -1px; font-variant-numeric: tabular-nums; text-align: center; }
+  .score-num { font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -1px; font-variant-numeric: tabular-nums; text-align: center; }
   .score-num.rad { color: var(--text-green); }
   .score-num.dire { color: var(--text-red); }
-  .score-mid { display: flex; align-items: center; justify-content: center; min-width: 54px; padding: 4px 10px; border-radius: 999px; background: var(--fill-2); }
+  .score-mid { display: flex; align-items: center; justify-content: center; min-width: 52px; padding: 4px 10px; border-radius: 999px; background: var(--fill-2); }
   .score-mid span { font-size: 12px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
-  .score-cmp { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-2); text-align: left; }
-  .cmp-row { font-size: 12px; margin-top: 8px; font-variant-numeric: tabular-nums; }
-  .cmp-row strong { font-weight: 700; }
-  .cmp-track { height: 6px; margin-top: 4px; }
-  .score-id { margin-top: 10px; font-size: 12px; color: var(--text-3); cursor: pointer; }
-  .score-id:active { color: var(--text-1); }
+  .score-cmp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-2); text-align: left; }
+  .cmp-mini { min-width: 0; }
+  .cmp-mini-lbl { text-align: center; font-size: 11px; color: var(--text-3); margin-bottom: 2px; }
+  .cmp-mini-vals { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .cmp-mini-vals .rad { color: var(--text-green); }
+  .cmp-mini-vals .dire { color: var(--text-red); }
+  .cmp-track { height: 4px; margin-top: 3px; border-radius: 999px; background: var(--red-6); overflow: hidden; }
+  .cmp-fill { height: 100%; background: var(--green-6); border-radius: 999px; }
 
-  /* BP 阵容：每队 5 列，先选用后禁用；禁用的变灰并划一道斜线 */
+  /* BP 阵容：默认折叠成一行摘要，展开后每队 5 列 */
+  .bp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
+  .bp-head-title { font-size: 14px; font-weight: 700; color: var(--text-1); }
+  .bp-head-aside { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .bp-chev { width: 14px; height: 14px; color: var(--text-4); transition: transform 0.2s ease; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+  .bp-chev.open { transform: rotate(180deg); }
+  .bp-body { margin-top: 10px; }
   .draft-team { display: grid; grid-template-columns: 30px 1fr; align-items: center; gap: 6px; padding: 6px 0; }
   .draft-team + .draft-team { border-top: 1px solid var(--border-2); }
   .draft-side { width: auto; font-size: 12px; font-weight: 700; }
@@ -855,32 +866,35 @@
 
   .sticky-seg { position: sticky; top: 52px; z-index: 20; padding: 4px 0; margin-bottom: 4px; background: var(--bg-canvas); border: none; border-radius: 0; box-shadow: none; }
 
-  /* 队伍卡与选手行 */
-  .team-card { padding: 14px 16px 2px; }
-  .team-bar, .team-bar.rad, .team-bar.dire { display: flex; align-items: center; justify-content: space-between; padding: 0 0 8px; margin: 0; background: transparent; border-radius: 0; font-size: 15px; font-weight: 700; }
+  /* 队伍卡与紧凑选手行（参考 Max+ 战报，点整行展开详情） */
+  .team-card { padding: 12px 14px 2px; }
+  .team-bar, .team-bar.rad, .team-bar.dire { display: flex; align-items: center; justify-content: space-between; padding: 0 0 4px; margin: 0; background: transparent; border-radius: 0; font-size: 15px; font-weight: 700; }
   .team-bar .tb-name { display: flex; align-items: center; gap: 8px; }
   .team-bar .tb-name::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
   .team-bar.rad { color: var(--text-green); }
   .team-bar.dire { color: var(--text-red); }
   .team-bar .tb-result { font-size: 12px; font-weight: 600; color: var(--text-3); }
-  .dp-row { display: block; padding: 12px 0; border-bottom: 1px solid var(--border-2); }
-  .dp-row.can-click { border-radius: 0; }
+  .dp-row { display: block; padding: 9px 0; border-bottom: 1px solid var(--border-2); cursor: pointer; }
+  .dp-row:last-child { border-bottom: none; }
   .dp-head { display: flex; align-items: center; gap: 8px; }
-  .dp-head .hero-tile { width: 52px; height: 30px; border-radius: 8px; flex-shrink: 0; }
+  .dp-head .hero-tile { width: 46px; height: 26px; border-radius: 7px; flex-shrink: 0; }
+  .dp-head .hero-tile.is-mvp { box-shadow: 0 0 0 1.5px var(--gold), 0 0 8px rgba(212, 162, 76, 0.35); }
   .dp-main { flex: 1; min-width: 0; }
-  .dp-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .dp-name strong { font-size: 15px; font-weight: 600; color: var(--text-1); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dp-name { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
+  .dp-name strong { font-size: 14.5px; font-weight: 600; color: var(--text-1); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dp-name strong.anon { color: var(--text-3); }
-  .dp-name .a-tag, .dp-sub .a-tag { flex-shrink: 0; }
-  .dp-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; margin-top: 3px; font-size: 12px; color: var(--text-3); }
-  .dp-dot { color: var(--text-4); }
+  .dp-name .a-tag, .dp-tags .a-tag { flex-shrink: 0; }
+  .dp-sub { display: flex; align-items: center; flex-wrap: nowrap; gap: 4px; margin-top: 2px; font-size: 11.5px; color: var(--text-3); overflow: hidden; white-space: nowrap; }
+  .dp-sub span { overflow: hidden; text-overflow: ellipsis; }
+  .dp-dot { color: var(--text-4); flex-shrink: 0; }
   .dp-score { text-align: right; flex-shrink: 0; }
-  .dp-score b { display: block; font-size: 15px; font-weight: 700; color: var(--text-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .dp-score span { display: block; font-size: 12px; color: var(--text-3); margin-top: 2px; }
+  .dp-score b { display: block; font-size: 14.5px; font-weight: 700; color: var(--text-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .dp-chev { width: 14px; flex-shrink: 0; text-align: center; font-size: 11px; color: var(--text-4); transition: transform 0.2s ease; }
+  .dp-chev.open { transform: rotate(180deg); }
   /* 这一局的评分（满分 9.9）：放在 KDA 下面一行，分数按档位上色 */
-  .dp-score .dp-rate { display: flex; justify-content: flex-end; align-items: baseline; gap: 4px; margin-top: 2px; cursor: pointer; }
-  .dp-score .dp-rate b { display: inline; font-size: 15px; font-weight: 800; line-height: 17px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .dp-score .dp-rate span { display: inline; font-size: 11px; line-height: 14px; color: var(--text-3); margin: 0; }
+  .dp-score .dp-rate { display: flex; justify-content: flex-end; align-items: baseline; gap: 3px; margin-top: 1px; cursor: pointer; }
+  .dp-score .dp-rate b { display: inline; font-size: 13.5px; font-weight: 800; line-height: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .dp-score .dp-rate span { display: inline; font-size: 10.5px; line-height: 13px; color: var(--text-3); margin: 0; }
   /* 分数档位的颜色：不到 4 红、4 ~ 5.4 橙、5.5 ~ 6.9 常规、7 ~ 8.4 绿、8.5 以上金 */
   .dp-rate.rt-red b, .rate-legend-item b.rt-red { color: var(--text-red); }
   .dp-rate.rt-orange b, .rate-legend-item b.rt-orange { color: var(--text-orange); }
@@ -892,13 +906,36 @@
   .rate-legend-item { display: flex; flex-direction: column; }
   .rate-legend-item b { font-size: 13px; font-weight: 700; white-space: nowrap; }
   .rate-legend-item span { font-size: 12px; color: var(--text-3); }
-  .dp-row .item-list { margin-top: 9px; gap: 4px; }
-  .dp-row .stat-row-3, .dp-row .stat-grid { margin-top: 10px; gap: 10px; }
+  .dp-row .item-list { margin-top: 7px; gap: 3px; flex-wrap: nowrap; overflow: hidden; }
+  .dp-row .item-list .item-icon { width: 25px; height: 25px; border-radius: 6px; flex-shrink: 0; }
+  .dp-row .item-list.tight .item-icon { width: 23px; height: 23px; }
+  .dp-tab-box { margin-top: 7px; }
+  .dp-tab-line { margin-top: 3px; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   .stat-bar .sb-head { font-size: 12px; line-height: 1.3; }
   .stat-bar .sb-head b { font-weight: 700; font-variant-numeric: tabular-nums; }
-  .stat-bar .sb-track { height: 6px; margin-top: 6px; background: var(--fill-3); }
+  .stat-bar .sb-track { height: 5px; margin-top: 4px; background: var(--fill-3); }
 
-  /* 同英雄对比：一句话 + 四个数，进前 20% 标金色 */
+  /* 展开后的内联详情面板 */
+  .dp-detail { margin-top: 8px; padding: 10px; border-radius: 12px; background: var(--fill-1); border: 1px solid var(--border-2); display: flex; flex-direction: column; gap: 10px; cursor: default; }
+  .dp-detail .stat-row-3 { gap: 10px; margin-top: 0; }
+  .dp-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .dp-metric { background: var(--bg-card); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+  .dp-metric span { display: block; font-size: 10.5px; color: var(--text-3); line-height: 1.2; }
+  .dp-metric b { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 700; color: var(--text-1); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dp-bench-title { font-size: 11px; font-weight: 600; color: var(--text-3); margin-bottom: 5px; }
+  .dp-bench-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .dp-bench-chip { background: var(--bg-card); border-radius: 8px; padding: 5px 4px; text-align: center; border: 1px solid transparent; }
+  .dp-bench-chip.top { border-color: rgba(212, 162, 76, 0.45); }
+  .dp-bench-chip span { display: block; font-size: 10.5px; color: var(--text-3); }
+  .dp-bench-chip b { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--text-1); font-variant-numeric: tabular-nums; }
+  .dp-bench-chip.top b { color: var(--gold-text); }
+  .dp-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .dp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .dp-act-btn { display: flex; align-items: center; justify-content: center; gap: 2px; padding: 8px 10px; border-radius: 9px; font-size: 12.5px; font-weight: 600; border: 1px solid var(--border-2); background: var(--bg-card); color: var(--text-1); cursor: pointer; }
+  .dp-act-btn.hero { color: var(--arcoblue-6); }
+  .dp-act-btn.muted { background: var(--fill-2); border-color: transparent; color: var(--text-3); font-weight: 500; }
+
+  /* 同英雄对比（保留给其他页面使用） */
   .bench { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; margin-top: 10px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--border-2); background: var(--fill-1); line-height: 1.55; }
   .bench-lbl { font-size: 12px; color: var(--text-3); align-self: auto; }
   .bench-item { font-size: 12px; color: var(--text-2); }
@@ -1397,6 +1434,8 @@ const state = {
   // 没有缓存且加载失败时的错误文案；非空时对局页显示失败态 + 重试
   matchError: '',
   matchViewTab: 'overview',
+  matchBpExpanded: false,
+  matchExpanded: {},
 
   // Explore state
   metaRole: 'all',
@@ -2192,6 +2231,8 @@ async function openMatchDetail(matchId) {
   const token = nextToken('matchReq');
   state.matchDetail = null;
   state.matchViewTab = 'overview';
+  state.matchBpExpanded = false;
+  state.matchExpanded = {};
   state.matchError = '';
   navigate({ page: 'matchDetail', matchId: String(matchId) });
   const path = `/api/matches/${encodeURIComponent(matchId)}`;
@@ -3281,16 +3322,27 @@ function relationTagsHtml(accountId) {
   return tags.map(([text, cls]) => `<span class="a-tag ${cls}" style="font-size: 12px;padding:0 5px;">${text}</span>`).join('');
 }
 
-// BP 阵容：双方各 5 个选人 + 禁用（OpenDota 的 picks_bans）
+// BP 阵容：默认折叠成一行摘要，点一下展开完整双方选人 + 禁用网格
+function toggleMatchBp() {
+  state.matchBpExpanded = !state.matchBpExpanded;
+  render();
+}
+function toggleMatchPlayer(key) {
+  state.matchExpanded = state.matchExpanded || {};
+  state.matchExpanded[key] = !state.matchExpanded[key];
+  render();
+}
 function draftHtml(draft) {
   const list = Array.isArray(draft) ? draft : [];
   if (!list.length) return '';
+  const pickCount = list.filter((x) => Boolean(x.isPick)).length;
+  const banCount = list.length - pickCount;
+  const open = Boolean(state.matchBpExpanded);
   const side = (team, isPick) => list.filter((x) => x.team === team && Boolean(x.isPick) === isPick);
   const tiles = (arr, isPick) => arr.map((x) => `
     <span class="draft-hero ${isPick ? 'pick' : 'ban'}" title="${escapeHtml(isPick ? '' : '禁用 ')}${escapeHtml(x.heroName)}">
       ${heroImgHtml(x.heroShort, x.heroBg, x.heroIconUrl, x.heroFallbackUrl)}
     </span>`).join('');
-  // 每队一行 5 列的格子：先摆选中的英雄，禁用的接在后面（变灰并打叉），行列永远对齐
   const team = (key, label, cls) => {
     const picks = side(key, true);
     const bans = side(key, false);
@@ -3302,9 +3354,11 @@ function draftHtml(draft) {
       </div>`;
   };
   return `<div class="a-card">
-      <div class="card-head"><div class="card-title">BP 阵容</div><div class="card-aside">上排选用 · 下排禁用</div></div>
-      ${team('radiant', '天辉', 'rad')}
-      ${team('dire', '夜魇', 'dire')}
+      <div class="bp-head" onclick="toggleMatchBp()">
+        <div class="bp-head-title">BP 阵容</div>
+        <div class="bp-head-aside"><span>${pickCount} 选 · ${banCount} 禁</span><span class="bp-chev ${open ? 'open' : ''}">▾</span></div>
+      </div>
+      ${open ? `<div class="bp-body">${team('radiant', '天辉', 'rad')}${team('dire', '夜魇', 'dire')}</div>` : ''}
     </div>`;
 }
 
@@ -3372,92 +3426,126 @@ function renderMatchDetail() {
 
   const badgeTagClass = (b) => b === 'MVP' ? 'a-tag-orange' : (b === '魂' ? 'a-tag-purple' : (b === '输出王' ? 'a-tag-red' : (b === '承伤王' ? 'a-tag-blue' : 'a-tag-green')));
   const smallTag = (text, cls, title = '') => `<span class="a-tag ${cls}" style="font-size: 12px;padding:0 5px;"${title ? ` title="${escapeHtml(title)}"` : ''}>${escapeHtml(text)}</span>`;
-  const cmpBar = (label, radVal, direVal) => {
+  const cmpMini = (label, radVal, direVal) => {
     const tot = Math.max(1, (radVal || 0) + (direVal || 0));
     const pct = Math.round(((radVal || 0) / tot) * 100);
     return `
-      <div class="cmp-row">
-        <strong style="color: var(--text-green);">${fmtK(radVal || 0)}</strong>
-        <span style="color:var(--text-3);">${label}</span>
-        <strong style="color: var(--text-red);">${fmtK(direVal || 0)}</strong>
-      </div>
-      <div class="cmp-track"><div class="cmp-fill" style="width:${pct}%"></div></div>`;
+      <div class="cmp-mini">
+        <div class="cmp-mini-lbl">${label}</div>
+        <div class="cmp-mini-vals"><span class="rad">${fmtK(radVal || 0)}</span><span class="dire">${fmtK(direVal || 0)}</span></div>
+        <div class="cmp-track"><div class="cmp-fill" style="width:${pct}%"></div></div>
+      </div>`;
   };
 
-  const renderSide = (list, team) => list.map(pl => {
+  const renderRelList = (accountId) => {
+    if (!accountId) return [];
+    const tags = [];
+    if ((state.blacklist || []).some((r) => r.accountId === accountId)) tags.push(['避坑', 'a-tag-red']);
+    if ((state.friends || []).some((r) => r.accountId === accountId)) tags.push(['好友', 'a-tag-green']);
+    if ((state.follows || []).some((r) => r.accountId === accountId)) tags.push(['关注', 'a-tag-purple']);
+    const peer = (state.primaryPeers || []).find((p) => p.accountId === accountId);
+    if (peer && peer.withGames > 0) tags.push([`与我同队 ${peer.withGames} 场`, 'a-tag-blue']);
+    return tags;
+  };
+
+  const renderSide = (list, team) => (list || []).map((pl, idx) => {
+    const slotKey = `${team === 'radiant' ? 'rad' : 'dire'}-${idx}`;
+    const isExpanded = Boolean((state.matchExpanded || {})[slotKey]);
     const clickable = pl.isPublic && pl.accountId;
-    const badgesHtml = (pl.badges || []).map(b => smallTag(b, badgeTagClass(b))).join('');
-    // 好友 / 关注 / 黑名单 / 与我主号同队记录：看战报时一眼认出熟人
-    const relHtml = relationTagsHtml(pl.accountId);
-    // 开黑分组：partySize 是该玩家所在组的人数（1 = 单排）；旧缓存没有这个字段时按组号现算（组号 0 也是合法组号）
+    const isMvp = (pl.badges || []).includes('MVP');
+    const topBadgesHtml = (pl.badges || []).slice(0, 2).map(b => smallTag(b, badgeTagClass(b))).join('');
+    const relList = renderRelList(pl.accountId);
+    const quickRelHtml = relList.filter(([t]) => t === '避坑' || t === '好友').slice(0, 1).map(([t, c]) => smallTag(t, c)).join('');
     const groupSize = Number(pl.partySize) || allPlayers.filter((x) => x.partyId === pl.partyId).length;
-    const partyHtml = groupSize > 1 ? smallTag(`开黑 ${groupSize}`, 'a-tag-orange', '这些人是一起排进来的') : '';
-    const rankHtml = pl.rankShort ? `<span class="dp-dot">·</span>${medalHtml(pl.rankTier, pl.leaderboardRank, 18)}<span>${escapeHtml(pl.rankShort)}</span>` : '';
-    const benchHtml = benchLineHtml(pl.benchmarks || {});
-    // 横条统一用队伍色：绿 = 天辉、红 = 夜魇，不再每种数据一个颜色
+    const fullTagsHtml = [
+      ...(groupSize > 1 ? [smallTag(`开黑 ${groupSize}`, 'a-tag-orange', '这些人是一起排进来的')] : []),
+      ...relList.map(([t, c]) => smallTag(t, c))
+    ].join('');
+    const rankHtml = pl.rankShort ? `<span class="dp-dot">·</span>${medalHtml(pl.rankTier, pl.leaderboardRank, 14)}<span>${escapeHtml(pl.rankShort)}</span>` : '';
     const barColor = team === 'radiant' ? 'var(--green-6)' : 'var(--red-6)';
-    // 出装：身上 6 格 | 背包 + 中立物品（超过 8 件时图标缩小，保证一行放得下）
     const inventory = pl.items || [];
     const backpack = pl.backpack || [];
     const extraItems = [...backpack.map(it => itemHtml(it, 'backpack')), ...(pl.neutralItem ? [itemHtml(pl.neutralItem, 'neutral')] : [])];
     const tight = inventory.length + backpack.length + (pl.neutralItem ? 1 : 0) > 8 ? 'tight' : '';
-    const itemsHtml = `<div class="item-list ${tight}">${inventory.map((it) => itemHtml(it)).join('') || '<span style="font-size: 12px;color:var(--text-3);">无出装记录</span>'}${extraItems.length ? `<span class="item-sep"></span>${extraItems.join('')}` : ''}</div>`;
+    const itemsHtml = `<div class="item-list ${tight}">${inventory.map((it) => itemHtml(it)).join('') || '<span style="font-size: 11px;color:var(--text-3);">无出装记录</span>'}${extraItems.length ? `<span class="item-sep"></span>${extraItems.join('')}` : ''}</div>`;
+
     let bodyHtml = '';
     if (state.matchViewTab === 'overview') {
-      bodyHtml = `${itemsHtml}
-        <div class="stat-row-3">
-          ${statBarHtml('输出', fmtK(pl.heroDamage), ratio(pl.heroDamage, maxDmg), barColor)}
-          ${statBarHtml('经济', fmtK(pl.netWorth), ratio(pl.netWorth, maxNet), barColor)}
-          ${statBarHtml('参战', fmtPct(pl.killParticipation), num(pl.killParticipation) / 100, barColor)}
-        </div>
-        ${benchHtml}`;
+      bodyHtml = itemsHtml;
     } else if (state.matchViewTab === 'combat') {
-      const rows = [
-        ['英雄伤害', fmtK(pl.heroDamage), ratio(pl.heroDamage, maxDmg), barColor],
-        ['建筑伤害', fmtK(pl.towerDamage), ratio(pl.towerDamage, maxTower), barColor],
-        ['治疗队友', fmtK(pl.heroHealing), ratio(pl.heroHealing, maxHeal), barColor],
-        ['真假眼', `${pl.senPlaced || 0} / ${pl.obsPlaced || 0}`, ratio(num(pl.obsPlaced) + num(pl.senPlaced), maxWards), barColor],
-      ];
-      // OpenDota 对新对局不再提供承伤数据：没有就不显示这一项
-      if (pl.damageTaken != null) rows.push(['承受伤害', fmtK(pl.damageTaken), ratio(pl.damageTaken, maxTaken), barColor]);
-      bodyHtml = statGridHtml(rows);
+      const extra = `推塔 ${fmtK(pl.towerDamage)} · 治疗 ${fmtK(pl.heroHealing)} · 眼 ${pl.senPlaced || 0}/${pl.obsPlaced || 0}${pl.damageTaken != null ? ` · 承伤 ${fmtK(pl.damageTaken)}` : ''}`;
+      bodyHtml = `<div class="dp-tab-box">${statBarHtml('输出', fmtK(pl.heroDamage), ratio(pl.heroDamage, maxDmg), barColor)}<div class="dp-tab-line">${escapeHtml(extra)}</div></div>`;
     } else {
-      bodyHtml = statGridHtml([
-        ['总经济', fmtK(pl.netWorth), ratio(pl.netWorth, maxNet), barColor],
-        ['每分钟经济', String(pl.gpm || 0), ratio(pl.gpm, maxGpm), barColor],
-        ['每分钟经验', String(pl.xpm || 0), ratio(pl.xpm, maxXpm), barColor],
-        ['正补 / 反补', `${pl.lastHits || 0} / ${pl.denies || 0}`, ratio(pl.lastHits, maxLastHits), barColor],
-      ]);
+      bodyHtml = `<div class="dp-tab-box">${statBarHtml('经济', fmtK(pl.netWorth), ratio(pl.netWorth, maxNet), barColor)}<div class="dp-tab-line">GPM ${pl.gpm || 0} · XPM ${pl.xpm || 0} · 补刀 ${pl.lastHits || 0}/${pl.denies || 0}</div></div>`;
+    }
+
+    let detailHtml = '';
+    if (isExpanded) {
+      const metrics = [
+        ['GPM', String(pl.gpm || 0)],
+        ['XPM', String(pl.xpm || 0)],
+        ['正 / 反补', `${pl.lastHits || 0} / ${pl.denies || 0}`],
+        ['建筑伤害', fmtK(pl.towerDamage)],
+        ['治疗队友', fmtK(pl.heroHealing)],
+        ['真 / 假眼', `${pl.senPlaced || 0} / ${pl.obsPlaced || 0}`],
+      ];
+      if (pl.damageTaken != null) metrics.push(['承受伤害', fmtK(pl.damageTaken)]);
+      const bench = pl.benchmarks || {};
+      const benchCols = [['gold_per_min', '经济'], ['hero_damage_per_min', '输出'], ['last_hits_per_min', '补刀'], ['xp_per_min', '经验']]
+        .filter(([k]) => Number.isFinite(bench[k]));
+      detailHtml = `
+        <div class="dp-detail" onclick="event.stopPropagation()">
+          <div class="stat-row-3">
+            ${statBarHtml('输出', fmtK(pl.heroDamage), ratio(pl.heroDamage, maxDmg), barColor)}
+            ${statBarHtml('经济', fmtK(pl.netWorth), ratio(pl.netWorth, maxNet), barColor)}
+            ${statBarHtml('参战', fmtPct(pl.killParticipation), num(pl.killParticipation) / 100, barColor)}
+          </div>
+          <div class="dp-metrics">
+            ${metrics.map(([l, v]) => `<div class="dp-metric"><span>${l}</span><b>${v}</b></div>`).join('')}
+          </div>
+          ${benchCols.length ? `<div><div class="dp-bench-title">同英雄表现</div><div class="dp-bench-grid">${benchCols.map(([k, l]) => {
+            const top = Math.min(99, Math.max(1, 100 - Math.round(bench[k])));
+            return `<div class="dp-bench-chip ${top <= 20 ? 'top' : ''}"><span>${l}</span><b>前 ${top}%</b></div>`;
+          }).join('')}</div></div>` : ''}
+          ${fullTagsHtml ? `<div class="dp-tags">${fullTagsHtml}</div>` : ''}
+          <div class="dp-actions">
+            ${clickable
+              ? `<button class="dp-act-btn" onclick="event.stopPropagation();openPlayer('${pl.accountId}')">查看玩家主页 ›</button>`
+              : `<button class="dp-act-btn muted" onclick="event.stopPropagation();showMessage('该玩家未公开比赛数据')">未公开战绩</button>`}
+            <button class="dp-act-btn hero" onclick="event.stopPropagation();openHero(${pl.heroId})">查看英雄资料 ›</button>
+          </div>
+        </div>`;
     }
 
     return `
-      <div class="dp-row ${clickable?'can-click':''}" ${clickable ? `onclick="openPlayer('${pl.accountId}')"` : `onclick="showMessage('该玩家未公开数据')"`}>
+      <div class="dp-row" onclick="toggleMatchPlayer('${slotKey}')">
         <div class="dp-head">
-          ${heroImgHtml(pl.heroShort, pl.heroBg, pl.heroIconUrl, pl.heroFallbackUrl)}
+          ${heroImgHtml(pl.heroShort, pl.heroBg, pl.heroIconUrl, pl.heroFallbackUrl, isMvp ? 'is-mvp' : '')}
           <div class="dp-main">
             <div class="dp-name">
               <strong class="${clickable?'':'anon'}">${escapeHtml(pl.name)}</strong>
               ${clickable ? '' : smallTag('匿名', 'a-tag-gray')}
-              ${badgesHtml}
+              ${topBadgesHtml}
+              ${quickRelHtml}
             </div>
             <div class="dp-sub">
-              <span style="text-decoration:underline dotted;text-underline-offset:2px;" onclick="event.stopPropagation();openHero(${pl.heroId})">${escapeHtml(pl.heroName)}</span>
+              <span>${escapeHtml(pl.heroName)}</span>
               ${rankHtml}<span class="dp-dot">·</span><span>Lv.${pl.level || 1}</span>
-              ${partyHtml}
-              ${relHtml}
             </div>
           </div>
-          <div class="dp-score"><b>${pl.kills} / ${pl.deaths} / ${pl.assists}</b>${ratingHtml(pl)}</div>
+          <div class="dp-score"><b>${pl.kills}/${pl.deaths}/${pl.assists}</b>${ratingHtml(pl)}</div>
+          <span class="dp-chev ${isExpanded ? 'open' : ''}">▾</span>
         </div>
         ${bodyHtml}
+        ${detailHtml}
       </div>`;
   }).join('');
 
   return `
     <div class="a-card score-card">
-      <div class="score-tags">
-        <span class="a-tag a-tag-gray">${escapeHtml(d.mode)}</span>
-        <span class="a-tag a-tag-gray">${escapeHtml(relativeTime(d.startTime) || d.ago)}</span>
+      <div class="score-meta">
+        <span class="score-meta-left">${escapeHtml(d.mode)} · ${escapeHtml(relativeTime(d.startTime) || d.ago)}</span>
+        <span class="score-id" title="点击复制" onclick="copyText('${d.matchId}')">#${d.matchId}</span>
       </div>
       <div class="score-row">
         <div class="score-side rad"><span class="score-team">天辉</span><span class="a-tag ${d.radiantWin ? 'a-tag-green' : 'a-tag-red'}">${d.radiantWin ? '胜' : '负'}</span></div>
@@ -3466,19 +3554,18 @@ function renderMatchDetail() {
         <b class="score-num dire">${d.direScore}</b>
         <div class="score-side dire"><span class="a-tag ${!d.radiantWin ? 'a-tag-green' : 'a-tag-red'}">${!d.radiantWin ? '胜' : '负'}</span><span class="score-team">夜魇</span></div>
       </div>
-      <div class="score-cmp">
-        ${cmpBar('经济', d.radiantNetWorth, d.direNetWorth)}
-        ${cmpBar('英雄伤害', d.radiantHeroDamage, d.direHeroDamage)}
-        ${cmpBar('建筑伤害', d.radiantTowerDamage, d.direTowerDamage)}
+      <div class="score-cmp-grid">
+        ${cmpMini('经济', d.radiantNetWorth, d.direNetWorth)}
+        ${cmpMini('伤害', d.radiantHeroDamage, d.direHeroDamage)}
+        ${cmpMini('推塔', d.radiantTowerDamage, d.direTowerDamage)}
       </div>
-      <div class="score-id" title="点击复制" onclick="copyText('${d.matchId}')">对局编号 ${d.matchId}</div>
     </div>
 
     ${draftHtml(d.draft)}
 
     <div class="a-card sticky-seg">
       <div class="a-segmented">
-        <button class="a-seg-item ${state.matchViewTab==='overview'?'active':''}" onclick="state.matchViewTab='overview';render();">出装</button>
+        <button class="a-seg-item ${state.matchViewTab==='overview'?'active':''}" onclick="state.matchViewTab='overview';render();">总览</button>
         <button class="a-seg-item ${state.matchViewTab==='combat'?'active':''}" onclick="state.matchViewTab='combat';render();">输出</button>
         <button class="a-seg-item ${state.matchViewTab==='econ'?'active':''}" onclick="state.matchViewTab='econ';render();">经济</button>
       </div>
@@ -3665,7 +3752,7 @@ function renderMine() {
         <input type="file" id="backupFile" accept="application/json,.json" style="display:none;" onchange="importBackup(this)"/>
       </div>
     </div>
-    <div class="mine-foot">D2Pulse v1.5.5 · 无广告 · 数据只保存在本机</div>
+    <div class="mine-foot">D2Pulse v1.5.6 · 无广告 · 数据只保存在本机</div>
   `;
 }
 

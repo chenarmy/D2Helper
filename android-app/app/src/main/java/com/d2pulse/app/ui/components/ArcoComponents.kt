@@ -265,11 +265,12 @@ fun ItemBuildRow(
     modifier: Modifier = Modifier,
     backpack: List<MatchItem> = emptyList(),
     neutral: MatchItem? = null,
-    onItemTap: (MatchItem) -> Unit = {}
+    onItemTap: (MatchItem) -> Unit = {},
+    iconSizeOverride: Dp? = null
 ) {
     val arco = LocalArco.current
     // 10 件（6 + 3 背包 + 1 中立）全有时 30dp 的格子会超出小屏宽度，格子多时整体缩小
-    val iconSize = if (items.size + backpack.size + (if (neutral != null) 1 else 0) > 8) 27.dp else 30.dp
+    val iconSize = iconSizeOverride ?: if (items.size + backpack.size + (if (neutral != null) 1 else 0) > 8) 27.dp else 30.dp
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         items.forEach { ItemTile(it, iconSize, onItemTap) }
         if (backpack.isNotEmpty() || neutral != null) {
@@ -408,14 +409,14 @@ private fun ItemFallbackText(name: String) {
 }
 
 @Composable
-fun SplitWinBar(win: Int, lose: Int, modifier: Modifier = Modifier) {
+fun SplitWinBar(win: Int, lose: Int, modifier: Modifier = Modifier, height: Dp = 7.dp) {
     val arco = LocalArco.current
     val total = win + lose
     val winFrac = if (total > 0) (win.toFloat() / total.toFloat()).coerceIn(0.05f, 0.95f) else 0.5f
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(7.dp)
+            .height(height)
             .clip(RoundedCornerShape(999.dp))
             .background(arco.fill3),
         horizontalArrangement = Arrangement.spacedBy(3.dp)

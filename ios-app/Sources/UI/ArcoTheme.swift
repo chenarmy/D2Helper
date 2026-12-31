@@ -181,10 +181,13 @@ struct ItemBuildRowView: View {
     var onTap: ((MatchItem) -> Void)? = nil
     /// 非 nil 时每个图标是一个跳转（返回值就是要去的页面），不再调用 onTap
     var link: ((MatchItem) -> AppNavDest?)? = nil
+    /// 非 nil 时覆盖自动计算的图标边长（如紧凑战报行里用 25）
+    var iconSizeOverride: CGFloat? = nil
 
     // 10 件（6 + 3 背包 + 1 中立）全有时 30pt 的格子会超出小屏宽度，格子多时整体缩小
     private var iconSize: CGFloat {
-        (items.count + backpack.count + (neutral == nil ? 0 : 1)) > 8 ? 27 : 30
+        if let iconSizeOverride = iconSizeOverride { return iconSizeOverride }
+        return (items.count + backpack.count + (neutral == nil ? 0 : 1)) > 8 ? 27 : 30
     }
 
     var body: some View {
@@ -293,6 +296,7 @@ struct SplitWinBarView: View {
     let win: Int
     let lose: Int
     let theme: ArcoTheme
+    var height: CGFloat = 7
 
     var body: some View {
         GeometryReader { geo in
@@ -312,7 +316,7 @@ struct SplitWinBarView: View {
                 }
             }
         }
-        .frame(height: 7)
+        .frame(height: height)
     }
 }
 

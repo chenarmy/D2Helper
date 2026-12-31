@@ -27,7 +27,10 @@ Page({
     detail: null,
     draftRadiant: [],
     draftDire: [],
-    // 数据页签：overview（出装）| combat（输出）| econ（经济）
+    bpExpanded: false,
+    bpPickCount: 0,
+    bpBanCount: 0,
+    // 数据页签：overview（总览）| combat（输出）| econ（经济）
     viewTab: 'overview',
     // 大于 0 表示刷新失败、页面正在显示本地缓存（值 = 缓存时间）
     staleAt: 0,
@@ -59,6 +62,21 @@ Page({
     if (tab && tab !== this.data.viewTab) this.setData({ viewTab: tab });
   },
 
+  onToggleBp() {
+    this.setData({ bpExpanded: !this.data.bpExpanded });
+  },
+
+  noop() {},
+
+  onTogglePlayer(e) {
+    const { team, pi } = e.currentTarget.dataset;
+    if (!team || pi == null) return;
+    const list = (this.data.detail && this.data.detail[team]) || [];
+    if (!list[pi]) return;
+    const key = `detail.${team}[${pi}].expanded`;
+    this.setData({ [key]: !list[pi].expanded });
+  },
+
   // force = true（下拉刷新）：让服务端放弃缓存重新向 OpenDota 拉一次
   async loadDetail(force) {
     const path = `/api/matches/${this.data.matchId}`;
@@ -84,7 +102,13 @@ Page({
       };
       // 好友 / 黑名单 / 与我主号同队记录：看战报时一眼认出熟人。数据来自首页已缓存的接口，没有就不显示
       const rel = this.relationIndex();
-      const enrich = (arr) => (arr || []).map(p => {
+      // 保留同场刷新前的展开状态
+      const prevExpanded = {};
+      if (this.data.detail && String(this.data.detail.matchId) === String(d.matchId)) {
+        (this.data.detail.radiant || []).forEach((x, idx) => { if (x.expanded) prevExpanded[`radiant-${idx}`] = true; });
+        (this.data.detail.dire || []).forEach((x, idx) => { if (x.expanded) prevExpanded[`dire-${idx}`] = true; });
+      }
+      const enrich = (arr, teamKey) => (arr || []).map((p, idx) => {
         const neutral = p.neutralItem ? normItem(p.neutralItem) : null;
         const bench = p.benchmarks || {};
         // 这名玩家所在开黑组的人数（partySize，1 = 单排；旧缓存没有时按组号现算，注意组号 0 也是合法组号）
@@ -105,17 +129,27 @@ Page({
           }
           return entry;
         });
-        const combat = [
-          bar('英雄伤害', fmtK(p.heroDamage), p.heroDamage, max.damage),
-          bar('建筑伤害', fmtK(p.towerDamage), p.towerDamage, max.tower),
-          bar('治疗队友', fmtK(p.heroHealing), p.heroHealing, max.healing),
-          bar('真假眼', `${p.senPlaced || 0} / ${p.obsPlaced || 0}`, (Number(p.obsPlaced) || 0) + (Number(p.senPlaced) || 0), max.wards)
+        const badgeList = (p.badges || []).map((text) => ({ text, cls: BADGE_CLS[text] || 'a-tag-blue' }));
+        const relTags = rel.tagsOf(p.accountId);
+        const quickRelTags = relTags.filter((t) => t.text === '避坑' || t.text === '好友').slice(0, 1);
+        const metrics = [
+          { label: 'GPM', value: String(p.gpm || 0) },
+          { label: 'XPM', value: String(p.xpm || 0) },
+          { label: '正 / 反补', value: `${p.lastHits || 0} / ${p.denies || 0}` },
+          { label: '建筑伤害', value: fmtK(p.towerDamage) },
+          { label: '治疗队友', value: fmtK(p.heroHealing) },
+          { label: '真 / 假眼', value: `${p.senPlaced || 0} / ${p.obsPlaced || 0}` }
         ];
-        // OpenDota 对新对局不再提供承伤数据：没有就不显示这一项
-        if (p.damageTaken != null) combat.push(bar('承受伤害', fmtK(p.damageTaken), p.damageTaken, max.taken));
+        if (p.damageTaken != null) metrics.push({ label: '承受伤害', value: fmtK(p.damageTaken) });
+        const combatSummary = `推塔 ${fmtK(p.towerDamage)} · 治疗 ${fmtK(p.heroHealing)} · 眼 ${p.senPlaced || 0}/${p.obsPlaced || 0}${p.damageTaken != null ? ` · 承伤 ${fmtK(p.damageTaken)}` : ''}`;
+        const econSummary = `GPM ${p.gpm || 0} · XPM ${p.xpm || 0} · 补刀 ${p.lastHits || 0}/${p.denies || 0}`;
         return {
           ...p,
-          badges: (p.badges || []).map((text) => ({ text, cls: BADGE_CLS[text] || 'a-tag-blue' })),
+          expanded: Boolean(prevExpanded[`${teamKey}-${idx}`]),
+          isMvp: (p.badges || []).includes('MVP'),
+          badges: badgeList,
+          topBadges: badgeList.slice(0, 2),
+          quickRelTags,
           // 段位徽章：内置的段位图 + 星星（冠绝写名次），服务端给的 rankTier / leaderboardRank
           medal: dota.medal(p.rankTier, p.leaderboardRank),
           items,
@@ -125,22 +159,20 @@ Page({
             .filter(([k]) => typeof bench[k] === 'number')
             .map(([k, label]) => {
               const topPct = Math.min(99, Math.max(1, 100 - Math.round(bench[k])));
-              return { label, top: bench[k] >= 80, text: `前 ${topPct}%` };
+              return { label, top: topPct <= 20, text: `前 ${topPct}%` };
             }),
           bars: [
             bar('输出', fmtK(p.heroDamage), p.heroDamage, max.damage),
             bar('经济', fmtK(p.netWorth), p.netWorth, max.net),
             bar('参战', fmtPct(p.killParticipation), Number(p.killParticipation) / 100, 1)
           ],
-          combat,
-          econ: [
-            bar('总经济', fmtK(p.netWorth), p.netWorth, max.net),
-            bar('每分钟经济', String(p.gpm || 0), p.gpm, max.gpm),
-            bar('每分钟经验', String(p.xpm || 0), p.xpm, max.xpm),
-            bar('正补 / 反补', `${p.lastHits || 0} / ${p.denies || 0}`, p.lastHits, max.lastHits)
-          ],
+          heroDmgBar: bar('输出', fmtK(p.heroDamage), p.heroDamage, max.damage),
+          netBar: bar('经济', fmtK(p.netWorth), p.netWorth, max.net),
+          combatSummary,
+          econSummary,
+          metrics,
           partyN: partyN > 1 ? partyN : 0,
-          relTags: rel.tagsOf(p.accountId),
+          relTags,
           ratingText: hasRating ? Number(p.rating).toFixed(1) : '--',
           ratingTier: hasRating ? (p.ratingTier || 'normal') : 'none'
         };
@@ -153,6 +185,8 @@ Page({
       };
       // BP：每队先摆选用的英雄，禁用的接在后面（5 列一格，行列对齐）
       const draft = d.draft || [];
+      const bpPickCount = draft.filter((x) => Boolean(x.isPick)).length;
+      const bpBanCount = draft.length - bpPickCount;
       const byOrder = (a, b) => (a.order || 0) - (b.order || 0);
       const draftOf = (wantDire) => draft
         .filter((x) => (x.team === 'dire') === wantDire)
@@ -161,16 +195,18 @@ Page({
         detail: {
           ...d,
           when: api.relativeTime(d.startTime) || d.ago || '',
-          radiant: enrich(d.radiant),
-          dire: enrich(d.dire),
+          radiant: enrich(d.radiant, 'radiant'),
+          dire: enrich(d.dire, 'dire'),
           cmp: [
             cmpOf('经济', d.radiantNetWorth, d.direNetWorth),
-            cmpOf('英雄伤害', d.radiantHeroDamage, d.direHeroDamage),
-            cmpOf('建筑伤害', d.radiantTowerDamage, d.direTowerDamage)
+            cmpOf('伤害', d.radiantHeroDamage, d.direHeroDamage),
+            cmpOf('推塔', d.radiantTowerDamage, d.direTowerDamage)
           ]
         },
         draftRadiant: draftOf(false),
         draftDire: draftOf(true),
+        bpPickCount,
+        bpBanCount,
         loading: false,
         error: ''
       });

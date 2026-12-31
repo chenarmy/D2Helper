@@ -15,6 +15,8 @@ struct MatchDetailView: View {
     // 刷新失败、页面还在显示旧数据时的提示（顶部提示条用）
     @StateObject private var notices = NoticeBoard()
     @State private var viewTab = "overview" // overview | combat | economy
+    @State private var bpExpanded = false
+    @State private var expandedPlayers: Set<String> = []
     @State private var copied = false
 
     // AI 复盘按对局保存在本机：再次打开同一场时直接显示上次的结果，想重来点"重新复盘"
@@ -112,7 +114,7 @@ struct MatchDetailView: View {
 
                     // 数据维度切换
                     ArcoSegmented(
-                        options: [("overview", "出装"), ("combat", "输出"), ("economy", "经济")],
+                        options: [("overview", "总览"), ("combat", "输出"), ("economy", "经济")],
                         selected: viewTab,
                         theme: theme
                     ) { viewTab = $0 }
@@ -174,23 +176,39 @@ struct MatchDetailView: View {
 
     // MARK: - 比分卡
 
-    /// 比分：一行五格左右镜像——队名和胜负标在外侧，两个数字各占等宽一格居中，时长在正中
+    /// 精简比分卡：顶部单行显示模式/时间与可复制对局编号，中间镜像比分，底部 3 列紧凑对比条
     private func scoreCard(_ d: MatchDetail) -> some View {
         ArcoCard(theme: theme, spacing: 0) {
             VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    ArcoTagView(text: d.mode, tone: "gray", theme: theme)
-                    // "xx前"按当前时间现算，数据来自缓存时也不会显示过期的文字
-                    ArcoTagView(text: DotaMeta.whenText(d.startTime, fallback: d.ago), tone: "gray", theme: theme)
+                HStack(spacing: 8) {
+                    Text("\(d.mode) · \(DotaMeta.whenText(d.startTime, fallback: d.ago))")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(theme.text3)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Button(action: {
+                        UIPasteboard.general.string = d.matchId
+                        copied = true
+                        Task {
+                            try? await Task.sleep(nanoseconds: 1_800_000_000)
+                            copied = false
+                        }
+                    }) {
+                        Text(copied ? "已复制" : "#\(d.matchId)")
+                            .font(.system(size: 12, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundColor(copied ? theme.textGreen : theme.text3)
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .frame(maxWidth: .infinity)
 
-                Spacer().frame(height: 12)
+                Spacer().frame(height: 10)
                 HStack(spacing: 4) {
                     scoreSide(name: "天辉", won: d.radiantWin, tagOnRight: false)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text("\(d.radiantScore)")
-                        .font(.system(size: 32, weight: .heavy))
+                        .font(.system(size: 28, weight: .heavy))
                         .monospacedDigit()
                         .foregroundColor(theme.textGreen)
                         .lineLimit(1)
@@ -206,7 +224,7 @@ struct MatchDetailView: View {
                         .clipShape(Capsule())
                         .lineLimit(1)
                     Text("\(d.direScore)")
-                        .font(.system(size: 32, weight: .heavy))
+                        .font(.system(size: 28, weight: .heavy))
                         .monospacedDigit()
                         .foregroundColor(theme.textRed)
                         .lineLimit(1)
@@ -216,64 +234,85 @@ struct MatchDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
 
-                Spacer().frame(height: 14)
+                Spacer().frame(height: 12)
                 RowDivider(theme: theme)
                 Spacer().frame(height: 10)
-                teamCompareStrip("经济", d.radiantNetWorth, d.direNetWorth)
-                Spacer().frame(height: 8)
-                teamCompareStrip("英雄伤害", d.radiantHeroDamage, d.direHeroDamage)
-                Spacer().frame(height: 8)
-                teamCompareStrip("建筑伤害", d.radiantTowerDamage, d.direTowerDamage)
-
-                Button(action: {
-                    UIPasteboard.general.string = d.matchId
-                    copied = true
-                }) {
-                    Text(copied ? "已复制对局编号" : "对局编号 \(d.matchId)")
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.text3)
-                        .padding(.vertical, 6)
+                HStack(spacing: 10) {
+                    miniCompareColumn("经济", d.radiantNetWorth, d.direNetWorth)
+                    miniCompareColumn("伤害", d.radiantHeroDamage, d.direHeroDamage)
+                    miniCompareColumn("推塔", d.radiantTowerDamage, d.direTowerDamage)
                 }
-                .buttonStyle(.plain)
             }
         }
     }
 
     private func scoreSide(name: String, won: Bool, tagOnRight: Bool) -> some View {
         let tag = ArcoTagView(text: won ? "胜" : "负", tone: won ? "green" : "red", theme: theme)
-        return HStack(spacing: 6) {
+        return HStack(spacing: 5) {
             if !tagOnRight { tag }
             Text(name).font(.system(size: 13, weight: .semibold)).foregroundColor(theme.text2).lineLimit(1)
             if tagOnRight { tag }
         }
     }
 
-    private func teamCompareStrip(_ label: String, _ rad: Int, _ dire: Int) -> some View {
+    private func miniCompareColumn(_ label: String, _ rad: Int, _ dire: Int) -> some View {
         VStack(spacing: 4) {
-            HStack {
-                Text(fmtK(rad)).font(.system(size: 13, weight: .bold)).foregroundColor(theme.textGreen)
-                Spacer()
-                Text(label).font(.system(size: 12)).foregroundColor(theme.text3)
-                Spacer()
-                Text(fmtK(dire)).font(.system(size: 13, weight: .bold)).foregroundColor(theme.textRed)
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3)
+                .lineLimit(1)
+            HStack(spacing: 4) {
+                Text(fmtK(rad))
+                    .font(.system(size: 12, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundColor(theme.textGreen)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 2)
+                Text(fmtK(dire))
+                    .font(.system(size: 12, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundColor(theme.textRed)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            SplitWinBarView(win: rad, lose: dire, theme: theme)
+            SplitWinBarView(win: rad, lose: dire, theme: theme, height: 4)
         }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - BP 阵容
 
     private func bpCard(_ d: MatchDetail) -> some View {
-        ArcoCard(theme: theme, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("BP 阵容").font(.system(size: 16, weight: .bold)).foregroundColor(theme.text1)
-                Spacer()
-                Text("上排选用 · 下排禁用").font(.system(size: 12)).foregroundColor(theme.text3)
+        let pickCount = d.draft.filter(\.isPick).count
+        let banCount = d.draft.count - pickCount
+        return ArcoCard(theme: theme, spacing: 0) {
+            Button(action: {
+                withAnimation(.easeInOut(duration: 0.2)) { bpExpanded.toggle() }
+            }) {
+                HStack(spacing: 6) {
+                    Text("BP 阵容")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(theme.text1)
+                    Spacer()
+                    Text("\(pickCount) 选 · \(banCount) 禁")
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundColor(theme.text3)
+                    Image(systemName: bpExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(theme.text4)
+                }
+                .contentShape(Rectangle())
             }
-            Spacer().frame(height: 10)
-            draftRow(side: "天辉", entries: d.draft.filter { $0.radiant }, color: theme.textGreen)
-            Spacer().frame(height: 8)
-            draftRow(side: "夜魇", entries: d.draft.filter { !$0.radiant }, color: theme.textRed)
+            .buttonStyle(.plain)
+
+            if bpExpanded {
+                Spacer().frame(height: 10)
+                draftRow(side: "天辉", entries: d.draft.filter { $0.radiant }, color: theme.textGreen)
+                Spacer().frame(height: 8)
+                draftRow(side: "夜魇", entries: d.draft.filter { !$0.radiant }, color: theme.textRed)
+            }
         }
     }
 
@@ -366,13 +405,24 @@ struct MatchDetailView: View {
                 Spacer()
                 Text(winner ? "胜利" : "失败").font(.system(size: 12, weight: .semibold)).foregroundColor(theme.text3)
             }
-            Spacer().frame(height: 8)
-            ForEach(Array(players.enumerated()), id: \.element.id) { idx, p in
+            Spacer().frame(height: 4)
+            ForEach(Array(players.enumerated()), id: \.offset) { idx, p in
+                let slotKey = "\(isRad ? "rad" : "dire")-\(idx)"
                 // 这一名所在的队伍赢了还是输了：评分要用到胜负
-                playerBlock(p, isRad: isRad, win: winner, scale: scale)
+                playerBlock(p, slotKey: slotKey, isRad: isRad, win: winner, scale: scale)
                 if idx < players.count - 1 {
                     RowDivider(theme: theme)
                 }
+            }
+        }
+    }
+
+    private func togglePlayer(_ slotKey: String) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            if expandedPlayers.contains(slotKey) {
+                expandedPlayers.remove(slotKey)
+            } else {
+                expandedPlayers.insert(slotKey)
             }
         }
     }
@@ -431,46 +481,197 @@ struct MatchDetailView: View {
         ]
     }
 
-    /// 一位玩家：名字、评分和 KDA、出装，其余数据都用横条 / 一句话表示，不写成行的文字。
-    /// win：这名玩家所在的队伍是否赢了（评分要用到胜负）
-    private func playerBlock(_ p: MatchPlayerDetail, isRad: Bool, win: Bool, scale: Scale) -> some View {
-        let teamColor = isRad ? theme.green : theme.red
-        let tags = relationTags(p)
-        let bench = benchmarkParts(p.benchmarks)
-        return VStack(alignment: .leading, spacing: 10) {
-            // 名字 → 玩家主页；英雄图 / 英雄名 → 英雄资料；评分那一行只弹评分说明（playerHeader 里各自是一个跳转）
-            playerHeader(p, tags: tags, win: win)
-
-            if viewTab == "overview" {
-                // 点装备图标打开物品资料（图标上不写文字，想知道是什么点一下即可）
-                ItemBuildRowView(
-                    items: p.items, theme: theme, backpack: p.backpack, neutral: p.neutralItem,
-                    link: { AppNavDest.item($0.id) }
-                )
-                HStack(spacing: 10) {
-                    StatBarView(label: "输出", value: fmtK(p.heroDamage), fraction: ratio(p.heroDamage, scale.damage), color: teamColor, theme: theme)
-                        .frame(maxWidth: .infinity)
-                    StatBarView(label: "经济", value: fmtK(p.netWorth), fraction: ratio(p.netWorth, scale.net), color: teamColor, theme: theme)
-                        .frame(maxWidth: .infinity)
-                    StatBarView(label: "参战", value: DotaMeta.fmtPct(p.killParticipation), fraction: CGFloat(p.killParticipation) / 100, color: teamColor, theme: theme)
-                        .frame(maxWidth: .infinity)
-                }
-                if !bench.isEmpty {
-                    BenchSentence(columns: bench, theme: theme)
-                }
-            } else if viewTab == "combat" {
-                statGrid(combatStats(p, scale: scale, teamColor: teamColor))
-            } else {
-                statGrid(economyStats(p, scale: scale, teamColor: teamColor))
-            }
+    /// 展开详情里 3 列数据格
+    private func detailMetrics(_ p: MatchPlayerDetail) -> [(String, String)] {
+        var rows: [(String, String)] = [
+            ("GPM", "\(p.gpm)"),
+            ("XPM", "\(p.xpm)"),
+            ("正 / 反补", "\(p.lastHits) / \(p.denies)"),
+            ("建筑伤害", fmtK(p.towerDamage)),
+            ("治疗队友", fmtK(p.heroHealing)),
+            ("真 / 假眼", "\(p.senPlaced) / \(p.obsPlaced)")
+        ]
+        if let taken = p.damageTaken {
+            rows.append(("承受伤害", fmtK(taken)))
         }
-        .padding(.vertical, 12)
+        return rows
     }
 
-    /// 玩家一行：英雄图（进英雄资料）、名字（进玩家主页）和标记；第二行是英雄名（进英雄资料）· 段位徽章 · 等级 · 开黑 / 关系标签，
-    /// 放不下时折到下一行；右边是 KDA 与这一局的评分
-    private func playerHeader(_ p: MatchPlayerDetail, tags: [(String, String)], win: Bool) -> some View {
-        // 这一局的评分（满分 9.9）：在界面里现算，不存进数据模型
+    /// 紧凑玩家行（参考 Max+ 战报）：默认只展示头部与出装/单条核心数据，点整行展开完整数据与主页/英雄入口
+    private func playerBlock(_ p: MatchPlayerDetail, slotKey: String, isRad: Bool, win: Bool, scale: Scale) -> some View {
+        let teamColor = isRad ? theme.green : theme.red
+        let tags = relationTags(p)
+        let quickTags = tags.filter { $0.0 == "避坑" || $0.0 == "好友" }
+        let bench = benchmarkParts(p.benchmarks)
+        let isExpanded = expandedPlayers.contains(slotKey)
+        let combatSummary: String = {
+            var s = "推塔 \(fmtK(p.towerDamage)) · 治疗 \(fmtK(p.heroHealing)) · 眼 \(p.senPlaced)/\(p.obsPlaced)"
+            if let taken = p.damageTaken { s += " · 承伤 \(fmtK(taken))" }
+            return s
+        }()
+
+        return VStack(alignment: .leading, spacing: 7) {
+            playerHeader(p, quickTags: quickTags, win: win, isExpanded: isExpanded)
+                .contentShape(Rectangle())
+                .onTapGesture { togglePlayer(slotKey) }
+
+            if viewTab == "overview" {
+                HStack(spacing: 6) {
+                    ItemBuildRowView(
+                        items: p.items, theme: theme, backpack: p.backpack, neutral: p.neutralItem,
+                        link: { AppNavDest.item($0.id) },
+                        iconSizeOverride: 25
+                    )
+                    Spacer(minLength: 0)
+                        .frame(maxWidth: .infinity, minHeight: 25)
+                        .contentShape(Rectangle())
+                        .onTapGesture { togglePlayer(slotKey) }
+                }
+            } else if viewTab == "combat" {
+                VStack(alignment: .leading, spacing: 3) {
+                    StatBarView(label: "输出", value: fmtK(p.heroDamage), fraction: ratio(p.heroDamage, scale.damage), color: teamColor, theme: theme)
+                    Text(combatSummary)
+                        .font(.system(size: 11))
+                        .monospacedDigit()
+                        .foregroundColor(theme.text3)
+                        .lineLimit(1)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { togglePlayer(slotKey) }
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    StatBarView(label: "经济", value: fmtK(p.netWorth), fraction: ratio(p.netWorth, scale.net), color: teamColor, theme: theme)
+                    Text("GPM \(p.gpm) · XPM \(p.xpm) · 补刀 \(p.lastHits)/\(p.denies)")
+                        .font(.system(size: 11))
+                        .monospacedDigit()
+                        .foregroundColor(theme.text3)
+                        .lineLimit(1)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { togglePlayer(slotKey) }
+            }
+
+            if isExpanded {
+                playerExpandedDetail(p, teamColor: teamColor, tags: tags, bench: bench, scale: scale)
+            }
+        }
+        .padding(.vertical, 9)
+    }
+
+    private func playerExpandedDetail(_ p: MatchPlayerDetail, teamColor: Color, tags: [(String, String)], bench: [(String, Int)], scale: Scale) -> some View {
+        let metrics = detailMetrics(p)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                StatBarView(label: "输出", value: fmtK(p.heroDamage), fraction: ratio(p.heroDamage, scale.damage), color: teamColor, theme: theme)
+                    .frame(maxWidth: .infinity)
+                StatBarView(label: "经济", value: fmtK(p.netWorth), fraction: ratio(p.netWorth, scale.net), color: teamColor, theme: theme)
+                    .frame(maxWidth: .infinity)
+                StatBarView(label: "参战", value: DotaMeta.fmtPct(p.killParticipation), fraction: CGFloat(p.killParticipation) / 100, color: teamColor, theme: theme)
+                    .frame(maxWidth: .infinity)
+            }
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                ForEach(Array(metrics.enumerated()), id: \.offset) { _, m in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(m.0).font(.system(size: 10.5)).foregroundColor(theme.text3).lineLimit(1)
+                        Text(m.1).font(.system(size: 12.5, weight: .bold)).monospacedDigit().foregroundColor(theme.text1).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(theme.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+
+            if !bench.isEmpty {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("同英雄表现")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(theme.text3)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                        ForEach(Array(bench.enumerated()), id: \.offset) { _, item in
+                            let isTop = item.1 <= 20
+                            VStack(spacing: 2) {
+                                Text(item.0).font(.system(size: 10.5)).foregroundColor(theme.text3).lineLimit(1)
+                                Text("前 \(item.1)%")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .monospacedDigit()
+                                    .foregroundColor(isTop ? theme.goldText : theme.text1)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 5)
+                            .background(theme.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(isTop ? theme.gold.opacity(0.45) : Color.clear, lineWidth: 0.75)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if p.partySize > 1 || !tags.isEmpty {
+                FlowLayout(spacing: 5, lineSpacing: 4) {
+                    if p.partySize > 1 { ArcoTagView(text: "开黑 \(p.partySize)", tone: "orange", theme: theme) }
+                    ForEach(Array(tags.enumerated()), id: \.offset) { _, tag in
+                        ArcoTagView(text: tag.0, tone: tag.1, theme: theme)
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                if p.isPublic, let accId = p.accountId {
+                    NavigationLink(value: AppNavDest.player(accId)) {
+                        HStack(spacing: 4) {
+                            Text("查看玩家主页")
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                        }
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(theme.text1)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(theme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(theme.border, lineWidth: 0.75))
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text("未公开战绩")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundColor(theme.text3)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(theme.fill2)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                }
+
+                NavigationLink(value: AppNavDest.hero(p.heroId)) {
+                    HStack(spacing: 4) {
+                        Text("查看英雄资料")
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                    }
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(theme.blue)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(theme.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(theme.border, lineWidth: 0.75))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(10)
+        .background(theme.fill1)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border, lineWidth: 0.75))
+    }
+
+    /// 紧凑玩家头部：左侧英雄图、中间单行名字与单行副信息、右侧 KDA/评分与展开箭头
+    private func playerHeader(_ p: MatchPlayerDetail, quickTags: [(String, String)], win: Bool, isExpanded: Bool) -> some View {
         let rated = DotaMeta.ratePerformance(
             kills: p.kills, deaths: p.deaths, assists: p.assists,
             benchmarks: p.benchmarks, killParticipation: p.killParticipation, win: win
@@ -482,80 +683,78 @@ struct MatchDetailView: View {
             scoreColor = ratingColor(r.tier)
         }
         let hasRank = !p.rankShort.isEmpty
+        let isMvp = p.badges.contains("MVP")
         return HStack(spacing: 8) {
-            // 英雄图 → 英雄资料
-            NavigationLink(value: AppNavDest.hero(p.heroId)) {
-                HeroTileView(short: p.heroShort, colorHex: p.heroColorHex, iconUrl: p.heroIconUrl)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            HeroTileView(
+                short: p.heroShort,
+                colorHex: p.heroColorHex,
+                iconUrl: p.heroIconUrl,
+                width: 46,
+                height: 26,
+                cornerRadius: 7
+            )
+            .mvpGlow(active: isMvp, cornerRadius: 7, theme: theme)
+
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    // 玩家名 → 玩家主页（匿名玩家没有主页）
-                    if p.isPublic, let accId = p.accountId {
-                        NavigationLink(value: AppNavDest.player(accId)) {
-                            Text(p.name)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(theme.text1)
-                                .lineLimit(1)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Text(p.name)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(theme.text3)
-                            .lineLimit(1)
-                    }
+                HStack(spacing: 5) {
+                    Text(p.name)
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundColor(p.isPublic ? theme.text1 : theme.text3)
+                        .lineLimit(1)
                     if !p.isPublic { ArcoTagView(text: "匿名", tone: "gray", theme: theme) }
-                    ForEach(p.badges, id: \.self) { b in
+                    ForEach(Array(p.badges.prefix(2)), id: \.self) { b in
                         ArcoTagView(text: b, tone: badgeTone(b), theme: theme)
                     }
-                }
-                // 英雄、段位、等级、开黑分组、与我的关系：看战报时一眼认出熟人。
-                // 自动换行：窄屏上带着开黑 / 关系标签放不下时折到第二行，不截成"L…"
-                FlowLayout(spacing: 4, lineSpacing: 3) {
-                    // 英雄名 → 英雄资料（点状下划线标出可点）
-                    NavigationLink(value: AppNavDest.hero(p.heroId)) {
-                        Text(p.heroName)
-                            .font(.system(size: 12))
-                            .foregroundColor(theme.text3)
-                            .underline(true, color: theme.text4)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    if hasRank {
-                        Text("·").font(.system(size: 12)).foregroundColor(theme.text3)
-                        // 小徽章 + 段位名
-                        RankMedalRow(rankTier: p.rankTier, leaderboardRank: nil, text: p.rankShort, size: 14, color: theme.text3, theme: theme)
-                    }
-                    Text("· Lv.\(p.level)")
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.text3)
-                    if p.partySize > 1 { ArcoTagView(text: "开黑 \(p.partySize)", tone: "orange", theme: theme) }
-                    ForEach(Array(tags.enumerated()), id: \.offset) { _, tag in
+                    ForEach(Array(quickTags.prefix(1).enumerated()), id: \.offset) { _, tag in
                         ArcoTagView(text: tag.0, tone: tag.1, theme: theme)
                     }
+                }
+                HStack(spacing: 4) {
+                    Text(p.heroName)
+                        .font(.system(size: 11.5))
+                        .foregroundColor(theme.text3)
+                        .lineLimit(1)
+                    if hasRank {
+                        Text("·").font(.system(size: 11.5)).foregroundColor(theme.text4)
+                        RankMedalRow(rankTier: p.rankTier, leaderboardRank: nil, text: p.rankShort, size: 13, color: theme.text3, theme: theme)
+                            .layoutPriority(-1)
+                    }
+                    Text("· Lv.\(p.level)")
+                        .font(.system(size: 11.5))
+                        .monospacedDigit()
+                        .foregroundColor(theme.text3)
+                        .lineLimit(1)
                 }
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\(p.kills) / \(p.deaths) / \(p.assists)").font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundColor(theme.text1).lineLimit(1)
-                // 第二行：这一局的评分 + "评分"两个字，首行基线对齐。15pt 的文字本身有 18pt 高，
-                // 压到 14pt（和原来 "Lv.x" 那一行差不多高），这一列不会变高
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(scoreText).font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundColor(scoreColor).lineLimit(1)
-                    Text("评分").font(.system(size: 11)).foregroundColor(theme.text3).lineLimit(1)
+                Text("\(p.kills)/\(p.deaths)/\(p.assists)")
+                    .font(.system(size: 14.5, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundColor(theme.text1)
+                    .lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(scoreText)
+                        .font(.system(size: 13.5, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundColor(scoreColor)
+                        .lineLimit(1)
+                    Text("评分")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(theme.text3)
+                        .lineLimit(1)
                 }
-                .frame(height: 14)
+                .frame(height: 15)
                 .contentShape(Rectangle())
-                // 评分这一行只有 14pt 高：点按区域向下延伸 8pt（落在这一位的下边距里，不遮别的可点内容）
                 .overlay(alignment: .top) {
                     Color.clear.contentShape(Rectangle()).frame(height: 22)
                 }
-                // 这一块的点击优先于外层的 NavigationLink：只弹评分说明，不进入玩家主页
                 .highPriorityGesture(TapGesture().onEnded { showRatingHelp = true })
             }
+            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(theme.text4)
+                .frame(width: 14)
         }
     }
 
