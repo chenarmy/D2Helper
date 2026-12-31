@@ -87,10 +87,10 @@ struct ItemsView: View {
                 ItemIconBox(iconUrl: ItemLibrary.iconUrl(item), name: item.name, width: 44, height: 33, theme: theme)
                 Text(item.name).font(.system(size: 11)).foregroundColor(theme.text1).lineLimit(1)
                 HStack(spacing: 3) {
-                    Circle().fill(Color(hex: 0xFF7D00)).frame(width: 5, height: 5)
+                    Circle().fill(theme.orange).frame(width: 5, height: 5)
                     Text(item.cost > 0 ? "\(item.cost)" : "不可购买")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Color(hex: 0xB25000))
+                        .foregroundColor(item.cost > 0 ? theme.textOrange : theme.text3)
                         .lineLimit(1)
                 }
                 rateText(item)
@@ -100,6 +100,11 @@ struct ItemsView: View {
             .padding(.horizontal, 4)
             .background(theme.card)
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(theme.dark ? Color(hex: 0xFFE1AA, opacity: 0.08) : theme.border.opacity(0.85), lineWidth: 0.75)
+            )
+            .shadow(color: theme.dark ? .clear : Color(hex: 0x1A1715, opacity: 0.035), radius: 6, x: 0, y: 2)
             .overlay(alignment: .topLeading) {
                 let sug = ItemLibrary.suggestLabel(item)
                 if !sug.isEmpty {

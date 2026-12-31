@@ -17,7 +17,7 @@
 .it-head-rate .t-loss { color: var(--text-red); font-weight: 700; }
 .it-head-en { margin-top: 4rpx; font-size: 24rpx; color: var(--text-3); }
 /* 价格：橙色数字（格子里也是这个颜色） */
-.it-cost { font-size: 24rpx; font-weight: 700; color: #B25000; font-variant-numeric: tabular-nums; }
+.it-cost { font-size: 24rpx; font-weight: 700; color: var(--text-orange); font-variant-numeric: tabular-nums; }
 
 /* 描述：主动 / 被动各占一行 */
 .it-desc { font-size: 26rpx; line-height: 1.7; color: var(--text-2); white-space: pre-line; }
@@ -34,7 +34,7 @@
 .rel-item:active { opacity: 0.7; }
 .rel-ico { width: 52rpx; height: 40rpx; border-radius: 8rpx; background: var(--fill-3); flex-shrink: 0; }
 .rel-name { white-space: nowrap; }
-.rel-cost { font-size: 22rpx; color: #B25000; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rel-cost { font-size: 22rpx; color: var(--text-orange); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* 改动：版本 · 日期 + 改动行 */
 .rel-change { display: flex; flex-direction: column; gap: 4rpx; margin-top: 12rpx; }

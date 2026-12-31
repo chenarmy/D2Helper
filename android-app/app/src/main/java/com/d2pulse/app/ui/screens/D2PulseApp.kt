@@ -120,7 +120,7 @@ fun D2PulseRoot(store: LocalStore) {
     }
     val aiClient = remember { AiClient() }
     val updater = remember { UpdateChecker() }
-    val currentVersion = "1.5.6"
+    val currentVersion = "1.5.7"
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
@@ -1054,14 +1054,16 @@ private fun HomeScreen(
             }
         }
 
-        // 快捷入口：一行五个
+        // 快捷入口：收在一张统一卡片里
         item {
-            Row(Modifier.fillMaxWidth()) {
-                QuickAction("版本答案", Icons.Rounded.EmojiEvents, "blue", Modifier.weight(1f), onOpenExplore)
-                QuickAction("开黑好友", Icons.Rounded.Groups, "green", Modifier.weight(1f)) { onOpenSocial("FRIEND") }
-                QuickAction("避坑名单", Icons.Rounded.Shield, "red", Modifier.weight(1f), onOpenBlacklist)
-                QuickAction("段位分数", Icons.Rounded.BarChart, "orange", Modifier.weight(1f), onOpenRank)
-                QuickAction("赛事直播", Icons.Rounded.LiveTv, "red", Modifier.weight(1f), onOpenEsports)
+            ArcoCard(padding = 10.dp) {
+                Row(Modifier.fillMaxWidth()) {
+                    QuickAction("版本答案", Icons.Rounded.EmojiEvents, "blue", Modifier.weight(1f), onOpenExplore)
+                    QuickAction("开黑好友", Icons.Rounded.Groups, "green", Modifier.weight(1f)) { onOpenSocial("FRIEND") }
+                    QuickAction("避坑名单", Icons.Rounded.Shield, "red", Modifier.weight(1f), onOpenBlacklist)
+                    QuickAction("段位分数", Icons.Rounded.BarChart, "orange", Modifier.weight(1f), onOpenRank)
+                    QuickAction("赛事直播", Icons.Rounded.LiveTv, "red", Modifier.weight(1f), onOpenEsports)
+                }
             }
         }
 
@@ -1231,11 +1233,23 @@ private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMat
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        0f to arco.gold.copy(alpha = 0.11f),
+                        0.45f to Color.Transparent
+                    )
+                )
                 .clickable { onOpenPlayer() }
                 .padding(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AvatarImage(card.avatarUrl, card.personaName, size = 46.dp, circle = false)
+                AvatarImage(
+                    card.avatarUrl,
+                    card.personaName,
+                    size = 46.dp,
+                    circle = false,
+                    modifier = Modifier.border(1.5.dp, arco.gold.copy(alpha = 0.55f), RoundedCornerShape(13.8.dp))
+                )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(card.personaName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1261,12 +1275,12 @@ private fun WeekCard(card: BoundAccountCard, onOpenPlayer: () -> Unit, onOpenMat
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = if (total > 0) "$pct%" else "--",
-                    fontSize = 28.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = if (total == 0) arco.text3 else if (pct >= 50) arco.textGreen else arco.textRed,
                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
-                Text("最近 10 场", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(bottom = 5.dp))
+                Text("最近 10 场", fontSize = 12.sp, color = arco.text3, modifier = Modifier.padding(bottom = 6.dp))
                 DotaMeta.currentStreak(recent10)?.let { (n, isWin) ->
                     ArcoTag("$n ${if (isWin) "连胜" else "连败"}", if (isWin) "green" else "red", Modifier.padding(bottom = 3.dp))
                 }
@@ -1911,7 +1925,7 @@ private fun PlayerScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(72.dp)
+                        .height(86.dp)
                 ) {
                     if (cover.isNotBlank()) {
                         PlainImage(cover, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
@@ -1998,8 +2012,21 @@ private fun PlayerScreen(
                     }
 
                     Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        RankMedal(ov.rankTier, ov.leaderboardRank, size = 56.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(arco.gold.copy(alpha = 0.11f), arco.fill1)
+                                )
+                            )
+                            .border(0.75.dp, arco.gold.copy(alpha = 0.24f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        RankMedal(ov.rankTier, ov.leaderboardRank, size = 54.dp)
                         Column {
                             // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
                             Text(ov.displayMmr?.let { "≈$it" } ?: "--", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = arco.goldText, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
@@ -2568,27 +2595,39 @@ private fun ExploreScreen(
     ) {
         notices.overall?.let { n -> item { StaleBanner(n, onRetry = ::refreshAll) } }
 
-        // 英雄资料库 / 物品资料库：资料都是现成的（内置表 + Valve / OpenDota 的接口），点进去直接看
-        item {
-            ArcoCard(padding = 0.dp) {
-                Column(Modifier.padding(horizontal = 12.dp)) {
-                    ListRow(title = "英雄资料库", sub = "全部英雄 · 按段位 / 位置看胜率 · 技能 / 天赋 / 改动", onClick = onOpenHeroBoard, leading = { RowIcon(Icons.Rounded.Insights, "blue") })
-                    ListRow(title = "物品资料库", sub = "基础 / 升级 / 中立物品 · 属性 / 合成 / 胜率", onClick = onOpenItems, leading = { RowIcon(Icons.Rounded.Inventory2, "orange") })
-                }
-            }
-        }
-
-        // 赛事中心：进行中的职业比赛 / 近期赛果 / 近期赛事（数据直接来自 OpenDota，见 Esports）
+        // 3 列 Bento 快捷入口：英雄资料库 / 物品资料库 / 赛事中心
         item {
             val esSub = when {
-                esports == null -> "进行中的比赛 · 近期赛果 · 赛事"
-                esports.live.isNotEmpty() -> "${esports.live.size} 场职业比赛进行中 · 近期赛果"
-                else -> "近期赛果 · 赛事列表"
+                esports != null && esports.live.isNotEmpty() -> "${esports.live.size} 场进行中"
+                else -> "赛果 · 赛事"
             }
-            ArcoCard(padding = 0.dp) {
-                Column(Modifier.padding(horizontal = 12.dp)) {
-                    ListRow(title = "赛事中心", sub = esSub, onClick = onOpenEsports, leading = { RowIcon(Icons.Rounded.LiveTv, "red") })
-                }
+            val esLive = esports != null && esports.live.isNotEmpty()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExploreBentoCard(
+                    title = "英雄资料库",
+                    sub = "胜率·技能·改动",
+                    icon = Icons.Rounded.Insights,
+                    tone = "blue",
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenHeroBoard
+                )
+                ExploreBentoCard(
+                    title = "物品资料库",
+                    sub = "属性·合成·中立",
+                    icon = Icons.Rounded.Inventory2,
+                    tone = "orange",
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenItems
+                )
+                ExploreBentoCard(
+                    title = "赛事中心",
+                    sub = esSub,
+                    icon = Icons.Rounded.LiveTv,
+                    tone = "red",
+                    highlightSub = esLive,
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenEsports
+                )
             }
         }
 
@@ -2834,11 +2873,14 @@ private fun MineScreen(
 
         // 数据概览
         item {
-            ArcoCard {
-                Row(Modifier.fillMaxWidth()) {
+            ArcoCard(padding = 12.dp) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     OverviewCell("账号", "${localData.boundAccounts.size}", Modifier.weight(1f)) { }
+                    Box(Modifier.width(0.5.dp).height(24.dp).background(arco.border))
                     OverviewCell("好友", "$friendsCount", Modifier.weight(1f)) { onOpenSocial("FRIEND") }
+                    Box(Modifier.width(0.5.dp).height(24.dp).background(arco.border))
                     OverviewCell("关注", "$followsCount", Modifier.weight(1f)) { onOpenSocial("FOLLOW") }
+                    Box(Modifier.width(0.5.dp).height(24.dp).background(arco.border))
                     OverviewCell("避坑名单", "$blacklistCount", Modifier.weight(1f)) { onOpenBlacklist() }
                 }
             }
@@ -3013,6 +3055,56 @@ private fun MineScreen(
 }
 
 /** "我的"页顶部的一个数字：数值大字在上，说明在下 */
+@Composable
+private fun ExploreBentoCard(
+    title: String,
+    sub: String,
+    icon: ImageVector,
+    tone: String,
+    modifier: Modifier = Modifier,
+    highlightSub: Boolean = false,
+    onClick: () -> Unit
+) {
+    val arco = LocalArco.current
+    val (bg, fg) = tagColors(arco, tone)
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(arco.card)
+            .background(
+                Brush.verticalGradient(
+                    0f to bg.copy(alpha = 0.58f),
+                    0.55f to Color.Transparent
+                )
+            )
+            .border(0.75.dp, arco.border.copy(alpha = 0.8f), shape)
+            .clickable { onClick() }
+            .padding(11.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(bg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(17.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                sub,
+                fontSize = 11.sp,
+                color = if (highlightSub) arco.textRed else arco.text3,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 @Composable
 private fun OverviewCell(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val arco = LocalArco.current

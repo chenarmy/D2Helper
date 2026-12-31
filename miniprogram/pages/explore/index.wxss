@@ -1,7 +1,28 @@
-/* 赛事中心入口卡：红色直播图标 = 正在直播 */
-.es-entry { display: flex; align-items: center; gap: 20rpx; padding: 16rpx 24rpx; }
-.es-entry:active { opacity: 0.7; }
-.es-entry .row-title { font-size: 30rpx; font-weight: 700; }
+/* 3 列 Bento 快捷入口 */
+.bento-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14rpx; margin-bottom: 24rpx; }
+.bento-card {
+  border-radius: 30rpx;
+  padding: 20rpx;
+  background: var(--bg-card);
+  border: var(--card-border);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  box-sizing: border-box;
+}
+.bento-card:active { opacity: 0.78; }
+.bento-card.blue { background: linear-gradient(180deg, rgba(217, 182, 90, 0.12) 0%, rgba(217, 182, 90, 0) 110rpx), var(--bg-card); }
+.bento-card.orange { background: linear-gradient(180deg, rgba(240, 169, 58, 0.13) 0%, rgba(240, 169, 58, 0) 110rpx), var(--bg-card); }
+.bento-card.red { background: linear-gradient(180deg, rgba(224, 82, 63, 0.12) 0%, rgba(224, 82, 63, 0) 110rpx), var(--bg-card); }
+.bento-ico { width: 60rpx; height: 60rpx; border-radius: 18rpx; display: flex; align-items: center; justify-content: center; }
+.bento-ico image { width: 32rpx; height: 32rpx; display: block; }
+.bento-ico.accent { background: var(--accent-soft); }
+.bento-ico.orange { background: var(--orange-1); }
+.bento-ico.red { background: var(--red-1); }
+.bento-t { font-size: 27rpx; font-weight: 700; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bento-s { font-size: 22rpx; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bento-s.live { color: var(--text-red); font-weight: 600; }
 
 /* 版本英雄胜率榜：4 列紧凑网格（头像铺满，名字和胜率压在下沿；前三金框） */
 .hgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12rpx; }

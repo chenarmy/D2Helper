@@ -149,6 +149,14 @@ fun SectionHeader(
             .padding(top = 4.dp, start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(14.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(arco.accentFill)
+        )
+        Spacer(Modifier.width(7.dp))
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = arco.text1, modifier = Modifier.weight(1f))
         if (aside.isNotBlank()) Text(aside, fontSize = 12.sp, color = arco.text3)
         if (actionLabel.isNotBlank() && onAction != null) {
@@ -247,7 +255,7 @@ fun HeroBoardTile(
             .aspectRatio(1f)
             .clip(shape)
             .background(Color(colorHex))
-            .then(if (top) Modifier.border(1.5.dp, arco.gold, shape) else Modifier)
+            .then(if (top) Modifier.border(1.5.dp, arco.gold, shape) else Modifier.border(0.75.dp, Color.White.copy(alpha = 0.12f), shape))
             .clickable { onClick() }
     ) {
         if (imageUrl.isNotBlank()) {
@@ -460,8 +468,17 @@ fun SkeletonPlayerHeader(modifier: Modifier = Modifier) {
 @Composable
 fun StatStrip(values: List<Pair<String, String>>, modifier: Modifier = Modifier, colors: List<Color> = emptyList()) {
     val arco = LocalArco.current
-    Row(modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(arco.fill1)
+            .border(0.5.dp, arco.border.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         values.forEachIndexed { i, (label, value) ->
+            if (i > 0) Box(Modifier.width(0.5.dp).height(26.dp).background(arco.border))
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     value,
@@ -577,14 +594,24 @@ fun MatchRow(
     val arco = LocalArco.current
     val rowText = rowTextStyle()
     val kdaText = rowText.copy(fontFeatureSettings = "tnum")
+    val accentColor = if (m.win) arco.green else arco.red
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(if (m.win) arco.rowWin else arco.rowLoss)
+            .border(0.75.dp, accentColor.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    color = accentColor,
+                    topLeft = Offset.Zero,
+                    size = Size(3.dp.toPx(), size.height)
+                )
+            }
             .clickable { onClick() }
             .heightIn(min = 58.dp)
-            .padding(horizontal = 8.dp, vertical = 9.dp),
+            .padding(start = 11.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 英雄图 48 × 28dp。MVP 不再在标题行里写文字标记：由图上的金框 + 光晕表示，省下的宽度留给英雄名
@@ -600,7 +627,6 @@ fun MatchRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = rowText,
-                    // 英雄名是这一行里唯一可以让的：先量"胜 / 负"和连胜标记，剩下的宽度再给它
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Text(
@@ -634,8 +660,6 @@ fun MatchRow(
             Spacer(Modifier.height(3.dp))
             Text("KDA ${m.kdaText} · ${m.duration}", fontSize = 12.sp, color = arco.text3, maxLines = 1, style = kdaText)
         }
-        // 箭头和 KDA 之间也是 8dp；箭头图标 14dp，但左右各 4dp 本来就是透明留白，不占布局宽度（图标看得见的部分离两侧都还有 8dp 多），
-        // 省下来的宽度留给英雄名和第二行
         Spacer(Modifier.width(8.dp))
         Chevron(Modifier.chevronBleed(4.dp), size = 14.dp)
     }

@@ -21,8 +21,9 @@ Page({
     // 职业选手榜：由服务端每天同步，这里只摆前一排
     proStrip: [],
     proTotal: 0,
-    // 赛事中心入口卡的副标题（拿到赛事数据后换成"几场进行中"）
-    esportsSub: '进行中的比赛 · 近期赛果 · 赛事'
+    // 赛事中心入口卡的副标题
+    esportsSub: '赛果 · 赛事',
+    esportsLive: false
   },
 
   onShow() {
@@ -99,7 +100,11 @@ Page({
     const token = this._esReq = (this._esReq || 0) + 1;
     const apply = (d) => {
       if (token !== this._esReq || !esports.usableOverview(d)) return;
-      this.setData({ esportsSub: esports.entrySub(d) });
+      const n = (d.live && d.live.length) || 0;
+      this.setData({
+        esportsSub: n > 0 ? `${n} 场进行中` : '赛果 · 赛事',
+        esportsLive: n > 0
+      });
     };
     const cached = api.peekCache(esports.OVERVIEW_PATH);
     if (cached) apply(cached);

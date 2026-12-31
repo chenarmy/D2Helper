@@ -51,7 +51,7 @@ struct ItemDetailView: View {
     // MARK: - 组件
 
     private func headerCard(_ it: ItemInfo.Info) -> some View {
-        ArcoCard(theme: theme, spacing: 0) {
+        ArcoCard(theme: theme, padding: 0, spacing: 0) {
             HStack(alignment: .center, spacing: 14) {
                 ItemIconBox(iconUrl: ItemLibrary.iconUrl(it), name: it.name, width: 76, height: 58, radius: 10, theme: theme)
                 VStack(alignment: .leading, spacing: 4) {
@@ -61,7 +61,7 @@ struct ItemDetailView: View {
                         if it.tier > 0 { ArcoTagView(text: "\(it.tier) 级中立", tone: "gray", theme: theme) }
                         Text(it.cost > 0 ? "\(it.cost) 金币" : "不可购买")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(Color(hex: 0xB25000))
+                            .foregroundColor(it.cost > 0 ? theme.textOrange : theme.text3)
                         if let rate = rate {
                             HStack(spacing: 2) {
                                 Text("胜率").font(.system(size: 12)).foregroundColor(theme.text3)
@@ -76,6 +76,16 @@ struct ItemDetailView: View {
                     }
                 }
             }
+            .padding(15)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                LinearGradient(
+                    colors: [theme.gold.opacity(theme.dark ? 0.10 : 0.07), Color.clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 18))
         }
     }
 

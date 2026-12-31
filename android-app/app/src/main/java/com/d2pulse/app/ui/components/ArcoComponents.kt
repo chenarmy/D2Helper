@@ -9,6 +9,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -17,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -38,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.d2pulse.app.model.MatchItem
 import com.d2pulse.app.model.RadarData
+import com.d2pulse.app.ui.theme.ArcoDark
 import com.d2pulse.app.ui.theme.ArcoPalette
 import com.d2pulse.app.ui.theme.LocalArco
 import kotlin.math.PI
@@ -51,11 +56,12 @@ fun ArcoCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val arco = LocalArco.current
+    val isDark = arco == ArcoDark
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = arco.card,
-        border = BorderStroke(0.75.dp, arco.border.copy(alpha = 0.7f))
+        border = BorderStroke(0.75.dp, if (isDark) Color(0x17FFE1AA) else arco.border.copy(alpha = 0.85f))
     ) {
         Column(modifier = Modifier.padding(padding), content = content)
     }
@@ -116,6 +122,7 @@ fun ArcoSegmented(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(arco.fill2)
+                .border(0.5.dp, arco.border.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(gap)
         ) {
@@ -127,6 +134,7 @@ fun ArcoSegmented(
                         .heightIn(min = 36.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (active) arco.card else Color.Transparent)
+                        .then(if (active) Modifier.border(0.75.dp, arco.gold.copy(alpha = 0.28f), RoundedCornerShape(10.dp)) else Modifier)
                         .clickable { onSelect(key) }
                         .padding(vertical = 6.dp, horizontal = innerPad),
                     contentAlignment = Alignment.Center
@@ -531,75 +539,92 @@ fun AiAnalysisCard(
     rerunLabel: String = "重新分析"
 ) {
     val arco = LocalArco.current
-    ArcoCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    val isDark = arco == ArcoDark
+    ArcoCard(padding = 0.dp) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(
+                    Brush.linearGradient(
+                        0f to arco.purple.copy(alpha = if (isDark) 0.12f else 0.08f),
+                        0.38f to arco.gold.copy(alpha = if (isDark) 0.05f else 0.03f),
+                        0.75f to Color.Transparent
+                    )
+                )
+                .padding(15.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1)
-                ArcoTag(modelBadge, if (hasApiKey) "purple" else "gray")
-            }
-            if (!hasApiKey) {
-                Box(Modifier.clickable { onOpenSettings() }.padding(vertical = 12.dp, horizontal = 4.dp)) {
-                    Text("去开启 ›", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.blue)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = arco.purple, modifier = Modifier.size(16.dp))
+                    Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = arco.text1)
+                    ArcoTag(modelBadge, if (hasApiKey) "purple" else "gray")
                 }
-            } else {
+                if (!hasApiKey) {
+                    Box(Modifier.clickable { onOpenSettings() }.padding(vertical = 12.dp, horizontal = 4.dp)) {
+                        Text("去开启 ›", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = arco.blue)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (loading) arco.fill2 else arco.blueBg)
+                            .then(if (!loading) Modifier.border(0.75.dp, arco.gold.copy(alpha = 0.28f), RoundedCornerShape(10.dp)) else Modifier)
+                            .clickable(enabled = !loading) { onAnalyze() }
+                            .padding(horizontal = 13.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = if (loading) "分析中..." else if (result != null) rerunLabel else buttonText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (loading) arco.text3 else arco.blue
+                        )
+                    }
+                }
+            }
+
+            if (loading) {
+                Spacer(Modifier.height(10.dp))
+                Text("正在调用 $modelBadge 深度分析战绩数据...", fontSize = 12.sp, color = arco.text3)
+            } else if (!error.isNullOrBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(error, fontSize = 12.sp, color = arco.red)
+            } else if (!result.isNullOrBlank()) {
+                Spacer(Modifier.height(10.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (loading) arco.fill2 else arco.blueBg)
-                        .clickable(enabled = !loading) { onAnalyze() }
-                        .padding(horizontal = 13.dp, vertical = 7.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(arco.fill1)
+                        .border(0.5.dp, arco.border.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                        .padding(14.dp)
                 ) {
-                    Text(
-                        text = if (loading) "分析中..." else if (result != null) rerunLabel else buttonText,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (loading) arco.text3 else arco.blue
-                    )
+                    MarkdownText(markdown = result, color = arco.text1, fontSize = 13.5.sp, lineHeight = 22.sp)
                 }
-            }
-        }
-
-        if (loading) {
-            Spacer(Modifier.height(10.dp))
-            Text("正在调用 $modelBadge 深度分析战绩数据...", fontSize = 12.sp, color = arco.text3)
-        } else if (!error.isNullOrBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(error, fontSize = 12.sp, color = arco.red)
-        } else if (!result.isNullOrBlank()) {
-            Spacer(Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(arco.fill1)
-                    .border(0.5.dp, arco.border.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                    .padding(14.dp)
-            ) {
-                MarkdownText(markdown = result, color = arco.text1, fontSize = 13.5.sp, lineHeight = 22.sp)
-            }
-            if (onCopy != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Text(
-                        "复制",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = arco.blue,
-                        modifier = Modifier.clickable { onCopy(result) }
-                    )
+                if (onCopy != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Text(
+                            "复制",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = arco.blue,
+                            modifier = Modifier.clickable { onCopy(result) }
+                        )
+                    }
                 }
+            } else {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (hasApiKey) "点右上角按钮生成" else "配置 API Key 后可用",
+                    fontSize = 12.sp,
+                    color = arco.text3
+                )
             }
-        } else {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (hasApiKey) "点右上角按钮生成" else "配置 API Key 后可用",
-                fontSize = 12.sp,
-                color = arco.text3
-            )
         }
     }
 }

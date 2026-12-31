@@ -187,35 +187,37 @@ struct HomeView: View {
                         )
                     }
 
-                    // 快捷入口：一行五个
-                    HStack(spacing: 0) {
-                        Button(action: onSwitchToExplore) {
-                            QuickActionLabel(label: "版本答案", icon: "chart.line.uptrend.xyaxis", tone: "blue", theme: theme)
+                    // 快捷入口：收在一张统一卡片里，视觉更紧凑
+                    ArcoCard(theme: theme, padding: 10, spacing: 0) {
+                        HStack(spacing: 0) {
+                            Button(action: onSwitchToExplore) {
+                                QuickActionLabel(label: "版本答案", icon: "chart.line.uptrend.xyaxis", tone: "blue", theme: theme)
+                            }
+                            .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity)
+                            NavigationLink(value: AppNavDest.social("FRIEND")) {
+                                QuickActionLabel(label: "开黑好友", icon: "person.2.fill", tone: "green", theme: theme)
+                            }
+                            .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity)
+                            NavigationLink(value: AppNavDest.blacklist) {
+                                QuickActionLabel(label: "避坑名单", icon: "shield.slash.fill", tone: "red", theme: theme)
+                            }
+                            .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity)
+                            Button {
+                                showRankSheet = true
+                            } label: {
+                                QuickActionLabel(label: "段位分数", icon: "chart.bar.fill", tone: "orange", theme: theme)
+                            }
+                            .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity)
+                            NavigationLink(value: AppNavDest.esports) {
+                                QuickActionLabel(label: "赛事直播", icon: "dot.radiowaves.left.and.right", tone: "red", theme: theme)
+                            }
+                            .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity)
-                        NavigationLink(value: AppNavDest.social("FRIEND")) {
-                            QuickActionLabel(label: "开黑好友", icon: "person.2.fill", tone: "green", theme: theme)
-                        }
-                        .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity)
-                        NavigationLink(value: AppNavDest.blacklist) {
-                            QuickActionLabel(label: "避坑名单", icon: "shield.slash.fill", tone: "red", theme: theme)
-                        }
-                        .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity)
-                        Button {
-                            showRankSheet = true
-                        } label: {
-                            QuickActionLabel(label: "段位分数", icon: "chart.bar.fill", tone: "orange", theme: theme)
-                        }
-                        .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity)
-                        NavigationLink(value: AppNavDest.esports) {
-                            QuickActionLabel(label: "赛事直播", icon: "dot.radiowaves.left.and.right", tone: "red", theme: theme)
-                        }
-                        .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity)
                     }
 
                     // 好友 / 关注 / 队友

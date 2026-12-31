@@ -89,7 +89,10 @@ struct SectionHeader: View {
     let theme: ArcoTheme
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
+            Capsule()
+                .fill(theme.accentFill)
+                .frame(width: 3, height: 14)
             Text(title).font(.system(size: 15, weight: .bold)).foregroundColor(theme.text1)
             Spacer(minLength: 0)
             if !aside.isEmpty {
@@ -212,7 +215,7 @@ struct HeroBoardTile: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 11))
-        .overlay(RoundedRectangle(cornerRadius: 11).stroke(top ? theme.gold : Color.clear, lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: 11).stroke(top ? theme.gold : Color.white.opacity(0.10), lineWidth: top ? 1.5 : 0.75))
         .overlay(alignment: .bottomLeading) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(.system(size: 12, weight: .bold)).foregroundColor(.white).lineLimit(1)
@@ -380,6 +383,9 @@ struct StatStrip: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(items.indices, id: \.self) { i in
+                if i > 0 {
+                    Rectangle().fill(theme.border).frame(width: 0.5, height: 26)
+                }
                 VStack(spacing: 4) {
                     Text(items[i].1)
                         .font(.system(size: 20, weight: .heavy))
@@ -394,7 +400,10 @@ struct StatStrip: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 10)
+        .background(theme.fill1)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border.opacity(0.65), lineWidth: 0.5))
     }
 }
 
@@ -550,12 +559,22 @@ struct MatchRow: View {
             .fixedSize()
             Chevron(theme: theme, size: 14)
         }
-        .padding(.horizontal, 8)
+        .padding(.leading, 11)
+        .padding(.trailing, 8)
         .padding(.vertical, 9)
         .frame(minHeight: 58)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(m.win ? theme.rowWin : theme.rowLoss)
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(m.win ? theme.green : theme.red)
+                .frame(width: 3)
+        }
         .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke((m.win ? theme.green : theme.red).opacity(0.22), lineWidth: 0.75)
+        )
     }
 }
 
@@ -616,6 +635,11 @@ struct ArcoSegmented: View {
                         .frame(minHeight: 36)
                         .background(key == selected ? theme.card : Color.clear)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(key == selected ? theme.gold.opacity(0.28) : Color.clear, lineWidth: 0.75)
+                        )
+                        .shadow(color: key == selected && !theme.dark ? Color(hex: 0x1A1715, opacity: 0.06) : .clear, radius: 3, x: 0, y: 1)
                 }
                 .buttonStyle(.plain)
             }
@@ -623,6 +647,7 @@ struct ArcoSegmented: View {
         .padding(4)
         .background(theme.fill2)
         .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.border.opacity(0.6), lineWidth: 0.5))
     }
 }
 
@@ -766,6 +791,7 @@ struct WeekCard: View {
             NavigationLink(value: AppNavDest.player(card.account.accountId)) {
                 HStack(spacing: 12) {
                     AvatarImage(url: card.avatarUrl, name: card.personaName, size: 48, circle: false, theme: theme)
+                        .overlay(RoundedRectangle(cornerRadius: 14.4).stroke(theme.gold.opacity(0.55), lineWidth: 1.5))
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
                             Text(card.personaName)
@@ -803,13 +829,13 @@ struct WeekCard: View {
             Spacer().frame(height: 14)
             HStack(alignment: .bottom, spacing: 8) {
                 Text(total > 0 ? "\(pct)%" : "--")
-                    .font(.system(size: 28, weight: .heavy))
+                    .font(.system(size: 30, weight: .heavy))
                     .monospacedDigit()
                     .foregroundColor(total == 0 ? theme.text3 : (pct >= 50 ? theme.textGreen : theme.textRed))
-                Text("最近 10 场").font(.system(size: 12)).foregroundColor(theme.text3).padding(.bottom, 5)
+                Text("最近 10 场").font(.system(size: 12)).foregroundColor(theme.text3).padding(.bottom, 6)
                 if let s = currentStreak(recent10) {
                     ArcoTagView(text: "\(s.count) \(s.win ? "连胜" : "连败")", tone: s.win ? "green" : "red", theme: theme)
-                        .padding(.bottom, 3)
+                        .padding(.bottom, 4)
                 }
                 Spacer(minLength: 0)
             }
@@ -829,13 +855,23 @@ struct WeekCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.card)
+        .background(
+            ZStack(alignment: .top) {
+                theme.card
+                LinearGradient(
+                    colors: [theme.gold.opacity(theme.dark ? 0.12 : 0.08), Color.clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 76)
+            }
+        )
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(
             RoundedRectangle(cornerRadius: 18)
-                .stroke(theme.dark ? Color(hex: 0xFFE1AA, opacity: 0.07) : theme.border.opacity(0.85), lineWidth: 0.75)
+                .stroke(theme.dark ? Color(hex: 0xFFE1AA, opacity: 0.09) : theme.border.opacity(0.85), lineWidth: 0.75)
         )
-        .shadow(color: theme.dark ? .clear : Color(hex: 0x1A1715, opacity: 0.04), radius: 10, x: 0, y: 3)
+        .shadow(color: theme.dark ? .clear : Color(hex: 0x1A1715, opacity: 0.045), radius: 10, x: 0, y: 3)
     }
 }
 

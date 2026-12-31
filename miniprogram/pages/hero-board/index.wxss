@@ -36,7 +36,7 @@
   background: var(--fill-2);
   color: var(--text-3);
 }
-.hb-tier.T0 { background: var(--orange-1); color: #B25000; }
+.hb-tier.T0 { background: var(--orange-1); color: var(--text-orange); }
 .hb-tier.T1 { background: var(--accent-soft); color: var(--accent-strong); }
 .hb-tier.T2 { background: var(--green-1); color: var(--text-green); }
 .hb-hero { width: 80rpx; height: 48rpx; border-radius: 12rpx; }

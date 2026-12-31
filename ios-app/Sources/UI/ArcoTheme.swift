@@ -90,9 +90,9 @@ struct ArcoCard<Content: View>: View {
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(
             RoundedRectangle(cornerRadius: 18)
-                .stroke(theme.dark ? Color(hex: 0xFFE1AA, opacity: 0.07) : theme.border.opacity(0.85), lineWidth: 0.75)
+                .stroke(theme.dark ? Color(hex: 0xFFE1AA, opacity: 0.09) : theme.border.opacity(0.85), lineWidth: 0.75)
         )
-        .shadow(color: theme.dark ? .clear : Color(hex: 0x1A1715, opacity: 0.04), radius: 10, x: 0, y: 3)
+        .shadow(color: theme.dark ? .clear : Color(hex: 0x1A1715, opacity: 0.045), radius: 10, x: 0, y: 3)
     }
 }
 
@@ -398,60 +398,82 @@ struct AiAnalysisCardView: View {
     @State private var copied = false
 
     var body: some View {
-        ArcoCard(theme: theme) {
-            HStack {
-                HStack(spacing: 6) {
-                    Text(title).font(.system(size: 16, weight: .bold)).foregroundColor(theme.text1)
-                    ArcoTagView(text: modelBadge, tone: hasApiKey ? "purple" : "gray", theme: theme)
-                }
-                Spacer()
-                if !hasApiKey {
-                    Button("去开启 ›", action: onOpenSettings)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(theme.blue)
-                } else {
-                    Button(loading ? "分析中..." : (result != nil ? rerunLabel : buttonText), action: onAnalyze)
-                        .disabled(loading)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(loading ? theme.text3 : theme.blue)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 7)
-                        .background(loading ? theme.fill2 : theme.blueBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                }
-            }
-
-            if loading {
-                HStack(spacing: 8) {
-                    ProgressView().scaleEffect(0.8)
-                    Text("正在调用 \(modelBadge) 深度分析战绩数据...").font(.system(size: 12)).foregroundColor(theme.text3)
-                }.padding(.vertical, 4)
-            } else if let err = error, !err.isEmpty {
-                Text(err).font(.system(size: 12)).foregroundColor(theme.red)
-            } else if let text = result, !text.isEmpty {
-                MarkdownTextView(markdown: text, color: theme.text1, markerColor: theme.blue, fontSize: 13.5)
-                    .lineSpacing(6)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(theme.fill1)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border.opacity(0.5), lineWidth: 0.5))
+        ArcoCard(theme: theme, padding: 0, spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Spacer()
-                    Button(copied ? "已复制" : "复制") {
-                        UIPasteboard.general.string = text
-                        copied = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(theme.purple)
+                        Text(title).font(.system(size: 16, weight: .bold)).foregroundColor(theme.text1)
+                        ArcoTagView(text: modelBadge, tone: hasApiKey ? "purple" : "gray", theme: theme)
                     }
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundColor(theme.blue)
-                    .padding(.top, 2)
+                    Spacer()
+                    if !hasApiKey {
+                        Button("去开启 ›", action: onOpenSettings)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(theme.blue)
+                    } else {
+                        Button(loading ? "分析中..." : (result != nil ? rerunLabel : buttonText), action: onAnalyze)
+                            .disabled(loading)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(loading ? theme.text3 : theme.blue)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 7)
+                            .background(loading ? theme.fill2 : theme.blueBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .stroke(loading ? Color.clear : theme.gold.opacity(0.28), lineWidth: 0.75)
+                            )
+                    }
                 }
-            } else {
-                Text(hasApiKey ? "点右上角按钮生成" : "配置 API Key 后可用")
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.text3)
+
+                if loading {
+                    HStack(spacing: 8) {
+                        ProgressView().scaleEffect(0.8)
+                        Text("正在调用 \(modelBadge) 深度分析战绩数据...").font(.system(size: 12)).foregroundColor(theme.text3)
+                    }.padding(.vertical, 4)
+                } else if let err = error, !err.isEmpty {
+                    Text(err).font(.system(size: 12)).foregroundColor(theme.red)
+                } else if let text = result, !text.isEmpty {
+                    MarkdownTextView(markdown: text, color: theme.text1, markerColor: theme.blue, fontSize: 13.5)
+                        .lineSpacing(6)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(theme.fill1)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border.opacity(0.55), lineWidth: 0.5))
+                    HStack {
+                        Spacer()
+                        Button(copied ? "已复制" : "复制") {
+                            UIPasteboard.general.string = text
+                            copied = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+                        }
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundColor(theme.blue)
+                        .padding(.top, 2)
+                    }
+                } else {
+                    Text(hasApiKey ? "点右上角按钮生成" : "配置 API Key 后可用")
+                        .font(.system(size: 12))
+                        .foregroundColor(theme.text3)
+                }
             }
+            .padding(15)
+            .background(
+                LinearGradient(
+                    stops: [
+                        .init(color: theme.purple.opacity(theme.dark ? 0.12 : 0.08), location: 0.0),
+                        .init(color: theme.gold.opacity(theme.dark ? 0.05 : 0.03), location: 0.35),
+                        .init(color: Color.clear, location: 0.72)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 18))
         }
     }
 }

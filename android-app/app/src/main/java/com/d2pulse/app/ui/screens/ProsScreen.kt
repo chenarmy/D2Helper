@@ -142,6 +142,14 @@ private fun TeamCard(team: ProTeam, onOpenPlayer: (String) -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            if (team.rank in 1..3) arco.gold.copy(alpha = 0.13f) else Color.Transparent,
+                            Color.Transparent
+                        )
+                    )
+                )
                 .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

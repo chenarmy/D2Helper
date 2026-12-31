@@ -1,32 +1,21 @@
 <view class="page-wrap {{theme === 'dark' ? 'theme-dark' : ''}}">
-  <!-- 英雄资料库：英雄榜（按段位 / 位置看胜率）→ 英雄资料（技能 / 天赋 / 改动） -->
-  <view class="a-card es-entry" bindtap="goHeroBoard">
-    <view class="row-ico accent"><image src="{{icons.chart}}" /></view>
-    <view class="row-main">
-      <view class="row-title"><text class="rt-name">英雄资料库</text></view>
-      <view class="row-sub">全部英雄 · 按段位 / 位置看胜率 · 技能 / 天赋 / 改动</view>
+  <!-- 3 列 Bento 快捷入口：英雄资料库 / 物品资料库 / 赛事中心 -->
+  <view class="bento-grid">
+    <view class="bento-card blue" bindtap="goHeroBoard">
+      <view class="bento-ico accent"><image src="{{icons.chart}}" /></view>
+      <text class="bento-t">英雄资料库</text>
+      <text class="bento-s">胜率·技能·改动</text>
     </view>
-    <view class="chev"></view>
-  </view>
-
-  <!-- 物品资料库：基础 / 升级 / 中立物品的属性、合成、胜率 -->
-  <view class="a-card es-entry" bindtap="goItems">
-    <view class="row-ico orange"><image src="{{icons.plus}}" /></view>
-    <view class="row-main">
-      <view class="row-title"><text class="rt-name">物品资料库</text></view>
-      <view class="row-sub">基础 / 升级 / 中立物品 · 属性 / 合成 / 胜率</view>
+    <view class="bento-card orange" bindtap="goItems">
+      <view class="bento-ico orange"><image src="{{icons.plus}}" /></view>
+      <text class="bento-t">物品资料库</text>
+      <text class="bento-s">属性·合成·中立</text>
     </view>
-    <view class="chev"></view>
-  </view>
-
-  <!-- 赛事中心：进行中的职业比赛 · 近期赛果 · 近期赛事 -->
-  <view class="a-card es-entry" bindtap="goEsports">
-    <view class="row-ico" style="background:var(--red-1);"><image src="{{icons.live}}" /></view>
-    <view class="row-main">
-      <view class="row-title"><text class="rt-name">赛事中心</text></view>
-      <view class="row-sub">{{esportsSub}}</view>
+    <view class="bento-card red" bindtap="goEsports">
+      <view class="bento-ico red"><image src="{{icons.live}}" /></view>
+      <text class="bento-t">赛事中心</text>
+      <text class="bento-s {{esportsLive ? 'live' : ''}}">{{esportsSub}}</text>
     </view>
-    <view class="chev"></view>
   </view>
 
   <!-- 职业选手：名单每天从 OpenDota 同步 -->

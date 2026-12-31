@@ -303,7 +303,7 @@ struct PlayerView: View {
                     .init(color: theme.card, location: 1.0)
                 ], startPoint: .top, endPoint: .bottom)
             }
-            .frame(height: 72)
+            .frame(height: 86)
             .clipped()
 
             VStack(alignment: .leading, spacing: 0) {
@@ -386,7 +386,7 @@ struct PlayerView: View {
 
                 Spacer().frame(height: 10)
                 HStack(spacing: 12) {
-                    RankMedal(rankTier: ov.rankTier, leaderboardRank: ov.leaderboardRank, size: 56, theme: theme)
+                    RankMedal(rankTier: ov.rankTier, leaderboardRank: ov.leaderboardRank, size: 54, theme: theme)
                     VStack(alignment: .leading, spacing: 2) {
                         // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
                         Text(ov.displayMmr.map { "≈\($0)" } ?? "--")
@@ -397,6 +397,17 @@ struct PlayerView: View {
                     }
                     Spacer(minLength: 0)
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    LinearGradient(
+                        colors: [theme.gold.opacity(theme.dark ? 0.12 : 0.09), theme.fill1],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.gold.opacity(0.24), lineWidth: 0.75))
 
                 Spacer().frame(height: 10)
                 StatStrip(
@@ -461,7 +472,12 @@ struct PlayerView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(theme.dark ? Color(hex: 0xFFE1AA, opacity: 0.09) : theme.border.opacity(0.85), lineWidth: 0.75)
+        )
+        .shadow(color: theme.dark ? .clear : Color(hex: 0x1A1715, opacity: 0.045), radius: 10, x: 0, y: 3)
     }
 
     // MARK: - 近 20 场

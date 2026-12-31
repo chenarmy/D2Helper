@@ -215,7 +215,7 @@ private fun BoardRow(h: HeroBoardRow, maxPick: Double, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         TierBadge(h.tier)
-        HeroTile(DotaMeta.getHero(h.heroId).short, h.colorHex, h.heroIconUrl, width = 40.dp, height = 24.dp)
+        HeroTile(DotaMeta.getHero(h.heroId).short, h.colorHex, h.heroIconUrl, width = 44.dp, height = 25.dp)
         Column(Modifier.weight(1f)) {
             Text(h.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))

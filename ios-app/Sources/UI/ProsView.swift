@@ -51,6 +51,11 @@ struct ProsView: View {
                 .padding(.vertical, 8)
                 .background(theme.card)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(theme.dark ? Color(hex: 0xFFE1AA, opacity: 0.09) : theme.border.opacity(0.85), lineWidth: 0.75)
+                )
+                .shadow(color: theme.dark ? .clear : Color(hex: 0x1A1715, opacity: 0.035), radius: 6, x: 0, y: 2)
 
                 if let meta = metaText {
                     Text(meta)
@@ -135,6 +140,13 @@ struct ProsView: View {
             .padding(.horizontal, 12)
             .padding(.top, 10)
             .padding(.bottom, 8)
+            .background(
+                LinearGradient(
+                    colors: [team.rank > 0 && team.rank <= 3 ? theme.gold.opacity(theme.dark ? 0.14 : 0.10) : Color.clear, Color.clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
             RowDivider(theme: theme)
             VStack(spacing: 0) {
                 ForEach(team.players) { p in
@@ -163,7 +175,12 @@ struct ProsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(theme.dark ? Color(hex: 0xFFE1AA, opacity: 0.09) : theme.border.opacity(0.85), lineWidth: 0.75)
+        )
+        .shadow(color: theme.dark ? .clear : Color(hex: 0x1A1715, opacity: 0.045), radius: 10, x: 0, y: 3)
     }
 
     private func teamSub(_ team: ProTeam) -> String {

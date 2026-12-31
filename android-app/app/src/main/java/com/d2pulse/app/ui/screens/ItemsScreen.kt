@@ -1,6 +1,7 @@
 package com.d2pulse.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,6 +121,7 @@ private fun ItemCard(info: ItemInfo.Info, rate: ItemRate?, onClick: () -> Unit) 
             .heightIn(min = 92.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(arco.card)
+            .border(0.75.dp, arco.border.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
             .clickable { onClick() }
             .padding(horizontal = 4.dp, vertical = 8.dp)
     ) {

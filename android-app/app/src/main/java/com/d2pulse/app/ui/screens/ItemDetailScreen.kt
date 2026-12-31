@@ -26,6 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,8 +155,20 @@ fun ItemDetailScreen(itemId: Int, client: HeroInfoClient, onOpenItem: (Int) -> U
 @Composable
 private fun ItemHeader(info: ItemInfo.Info, rate: ItemRate?) {
     val arco = LocalArco.current
-    ArcoCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    ArcoCard(padding = 0.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(arco.gold.copy(alpha = 0.10f), Color.Transparent)
+                    )
+                )
+                .padding(15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             ItemIcon(ItemInfo.iconUrl(info.icon), info.name, width = 76.dp, height = 58.dp, radius = 10.dp)
             Column(Modifier.weight(1f)) {
                 Text(info.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = arco.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)

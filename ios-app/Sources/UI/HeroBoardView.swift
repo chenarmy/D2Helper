@@ -163,7 +163,7 @@ struct HeroBoardView: View {
         NavigationLink(value: AppNavDest.hero(h.heroId)) {
             HStack(spacing: 10) {
                 TierBadgeView(tier: h.tier, theme: theme)
-                HeroTileView(short: h.short, colorHex: h.colorHex, iconUrl: h.heroIconUrl, width: 40, height: 24, cornerRadius: 6)
+                HeroTileView(short: h.short, colorHex: h.colorHex, iconUrl: h.heroIconUrl, width: 44, height: 25, cornerRadius: 6)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(h.name).font(.system(size: 14, weight: .bold)).foregroundColor(theme.text1).lineLimit(1)
                     Text("\(h.positionLabel) · \(Array(h.roles.prefix(3)).joined(separator: " · "))")

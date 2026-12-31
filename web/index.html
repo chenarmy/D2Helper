@@ -605,7 +605,7 @@
     --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.28);
     --shadow-popup: 0 16px 40px rgba(0, 0, 0, 0.5);
     --radar-grid: #332C27; --radar-fill: rgba(227, 184, 92, 0.14); --radar-stroke: #E3B85C;
-    --card-border: 1px solid rgba(255, 225, 170, 0.07);
+    --card-border: 1px solid rgba(255, 225, 170, 0.09);
     --nav-bg: rgba(18, 15, 14, 0.88);
     --page-glow: rgba(224, 82, 63, 0.1);
     --row-win: rgba(111, 191, 74, 0.1); --row-loss: rgba(224, 82, 63, 0.11);
@@ -631,7 +631,8 @@
   /* 分区标题：卡片外的一行小标题 */
   .sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 18px 4px 8px; }
   .sec:first-child { margin-top: 2px; }
-  .sec h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-1); letter-spacing: 0.2px; }
+  .sec h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-1); letter-spacing: 0.2px; display: flex; align-items: center; gap: 7px; }
+  .sec h2::before { content: ""; width: 3px; height: 14px; border-radius: 999px; background: var(--accent-fill); flex-shrink: 0; }
   .sec .sec-aside { font-size: 12px; color: var(--text-3); }
 
   /* 卡片 */
@@ -656,9 +657,9 @@
   .a-btn-blue-soft { background: var(--accent-soft); color: var(--accent-strong); }
   .a-btn-block { width: 100%; padding: 10px 14px; font-size: 15px; border-radius: 12px; }
   .a-link { border: none; background: transparent; color: var(--accent-strong); font-size: 12px; font-weight: 600; cursor: pointer; padding: 12px 8px; margin: -12px -8px; }
-  .a-segmented { display: flex; background: var(--fill-2); padding: 4px; border-radius: 14px; gap: 4px; }
-  .a-seg-item { flex: 1; border: none; background: transparent; color: var(--text-2); font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 6px; border-radius: 10px; cursor: pointer; white-space: nowrap; transition: background 0.15s, color 0.15s; }
-  .a-seg-item.active { background: var(--bg-card); color: var(--accent-strong); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+  .a-segmented { display: flex; background: var(--fill-2); padding: 4px; border-radius: 14px; gap: 4px; border: 1px solid var(--border-2); }
+  .a-seg-item { flex: 1; border: 1px solid transparent; background: transparent; color: var(--text-2); font-size: 13.5px; font-weight: 600; min-height: 36px; padding: 6px; border-radius: 10px; cursor: pointer; white-space: nowrap; transition: background 0.15s, color 0.15s, border-color 0.15s; }
+  .a-seg-item.active { background: var(--bg-card); color: var(--accent-strong); border-color: rgba(217, 182, 90, 0.28); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
   .a-tabs { display: flex; border-bottom: 1px solid var(--border-2); margin: 0; padding: 0; gap: 20px; overflow-x: auto; }
   .a-tabs::-webkit-scrollbar { display: none; }
   .a-tab { border: none; background: transparent; color: var(--text-3); font-size: 14px; font-weight: 600; min-height: 40px; padding: 10px 2px 9px; cursor: pointer; position: relative; white-space: nowrap; }
@@ -687,9 +688,9 @@
   .acct-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 
   /* 首页 */
-  .week-card { padding: 0; overflow: hidden; }
+  .week-card { padding: 0; overflow: hidden; background: linear-gradient(180deg, rgba(217, 182, 90, 0.10) 0%, rgba(217, 182, 90, 0) 76px), var(--bg-card); }
   .week-head { display: flex; align-items: center; gap: 12px; padding: 16px 16px 12px; cursor: pointer; }
-  .week-head .a-avatar { width: 46px; height: 46px; border-radius: 14px; font-size: 15px; }
+  .week-head .a-avatar { width: 46px; height: 46px; border-radius: 14px; font-size: 15px; box-shadow: 0 0 0 1.5px rgba(217, 182, 90, 0.55); }
   .week-name { font-size: 16px; font-weight: 700; color: var(--text-1); display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .week-name .a-tag { flex-shrink: 0; }
   .week-id { flex: 1; min-width: 0; }
@@ -707,15 +708,15 @@
   .mini-acct .week-sub { margin-top: 2px; }
   .mini-acct .week-wl { font-size: 13px; }
   .week-rate { display: flex; align-items: baseline; gap: 8px; }
-  .week-rate b { font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+  .week-rate b { font-size: 30px; font-weight: 800; line-height: 1.1; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
   .week-rate span { font-size: 12px; color: var(--text-3); }
   .a-progress-split { height: 7px; border-radius: 999px; background: var(--fill-3); overflow: hidden; display: flex; gap: 3px; margin-top: 8px; }
   .a-progress-split .win-part { background: var(--green-6); height: 100%; border-radius: 999px; }
   .a-progress-split .loss-part { background: var(--red-6); height: 100%; border-radius: 999px; }
-  .qactions { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 0; padding: 2px 0; }
+  .qactions { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; padding: 12px 8px; background: var(--bg-card); border: var(--card-border); border-radius: 18px; box-shadow: var(--shadow-card); }
   .qaction { border: none; background: transparent; padding: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; font-family: inherit; }
   .qaction:active .qico { transform: scale(0.94); }
-  .qico { width: 48px; height: 48px; border-radius: 15px; display: flex; align-items: center; justify-content: center; background: var(--bg-card); box-shadow: var(--shadow-card); border: var(--card-border); transition: transform 0.12s; }
+  .qico { width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: var(--fill-1); border: 1px solid var(--border-2); transition: transform 0.12s; }
   .qico svg { width: 21px; height: 21px; }
   .qaction span { font-size: 12px; font-weight: 600; color: var(--text-2); }
   .astrip { display: flex; gap: 10px; overflow-x: auto; padding: 0 4px 2px; scrollbar-width: none; }
@@ -733,9 +734,9 @@
   .onboard .hint { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--text-3); }
 
   /* 数据条 */
-  .stat-strip { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-2); }
+  .stat-strip { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 12px; padding: 10px 4px; background: var(--fill-1); border: 1px solid var(--border-2); border-radius: 12px; }
   .stat-strip > div { text-align: center; position: relative; }
-  .stat-strip > div + div::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 1px; background: var(--border-2); }
+  .stat-strip > div + div::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--border-2); }
   .stat-strip b { display: block; font-size: 20px; font-weight: 800; letter-spacing: -0.3px; color: var(--text-1); line-height: 1.2; font-variant-numeric: tabular-nums; }
   .stat-strip span { display: block; font-size: 12px; color: var(--text-3); margin-top: 3px; }
   .stat-grid-4, .stat-grid-3 { background: transparent; padding: 0; gap: 4px; }
@@ -764,10 +765,13 @@
   .form-note { font-size: 12px; color: var(--text-3); margin-top: 8px; }
 
   /* 对局行 */
-  .m-row { display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 9px 10px; border: none; border-radius: 14px; margin-bottom: 8px; background: var(--fill-1); cursor: pointer; transition: transform 0.12s; }
+  .m-row { position: relative; overflow: hidden; display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 9px 10px 9px 13px; border: 1px solid var(--border-2); border-radius: 14px; margin-bottom: 8px; background: var(--fill-1); cursor: pointer; transition: transform 0.12s; }
+  .m-row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: transparent; }
   .m-row:active { transform: scale(0.985); }
-  .m-row.win { background: var(--row-win); }
-  .m-row.loss { background: var(--row-loss); }
+  .m-row.win { background: var(--row-win); border-color: rgba(46, 158, 79, 0.22); }
+  .m-row.win::before { background: var(--green-6); }
+  .m-row.loss { background: var(--row-loss); border-color: rgba(212, 69, 58, 0.22); }
+  .m-row.loss::before { background: var(--red-6); }
   .m-row .hero-tile { width: 48px; height: 28px; }
   .hero-tile { width: 56px; height: 32px; border-radius: 8px; font-size: 12px; }
   .m-main { flex: 1; min-width: 0; }
@@ -810,7 +814,7 @@
   .hero-name { font-size: 18px; font-weight: 800; line-height: 1.2; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 10px var(--hero-shade), 0 0 2px var(--hero-shade); }
   .hero-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); margin-top: 2px; cursor: pointer; text-shadow: 0 1px 8px var(--hero-shade); }
   .hero-sub .t-gold { font-weight: 700; }
-  .hero-rank { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+  .hero-rank { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: linear-gradient(90deg, rgba(217, 182, 90, 0.11), var(--fill-1)); border: 1px solid rgba(217, 182, 90, 0.24); }
   .medal img { pointer-events: none; }
   .medal-lg .medal-img { filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35)); }
   .hero-mmr { font-size: 26px; font-weight: 800; line-height: 1.05; color: var(--gold-text); letter-spacing: -0.5px; margin-top: 0; font-variant-numeric: tabular-nums; }
@@ -1075,8 +1079,9 @@
 
   /* 职业选手榜：按队伍分组 */
   .pros-meta { font-size: 12px; color: var(--text-3); margin: -2px 4px 6px; }
-  .team-pros { padding: 0 12px; }
-  .tp-head { display: flex; align-items: center; gap: 10px; padding: 8px 0 6px; border-bottom: 1px solid var(--border-2); }
+  .team-pros { padding: 0 12px; overflow: hidden; }
+  .tp-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px 8px; margin: 0 -12px; border-bottom: 1px solid var(--border-2); }
+  .team-pros .tp-head:has(.tp-rank.top) { background: linear-gradient(90deg, rgba(217, 182, 90, 0.13), transparent); }
   /* 队伍 logo 放在"对角一半白、一半灰"的小方块里：队标有的按白底设计、有的按深色底设计，这样两种都看得见 */
   .tp-logo { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; background: linear-gradient(135deg, #FFFFFF 0 50%, #C4BEB5 50% 100%); color: #1A1715; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; letter-spacing: 0.3px; overflow: hidden; }
   .tp-logo img { width: 100%; height: 100%; object-fit: contain; padding: 3px; box-sizing: border-box; }
@@ -1122,7 +1127,7 @@
 .hb-row { display: flex; align-items: center; gap: 10px; padding: 11px 14px; background: var(--bg-card); border-bottom: 1px solid var(--border-1); cursor: pointer; }
 .hb-row:active { background: var(--fill-1); }
 .hb-tier { flex: 0 0 30px; text-align: center; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 3px 0; background: var(--fill-2); color: var(--text-3); }
-.hb-tier.T0 { background: var(--orange-1); color: #B25000; }
+.hb-tier.T0 { background: var(--orange-1); color: var(--text-orange); }
 .hb-tier.T1 { background: var(--arcoblue-1); color: var(--text-blue); }
 .hb-tier.T2 { background: var(--green-1); color: var(--text-green); }
 .hb-name { flex: 1; min-width: 0; }
@@ -1225,20 +1230,38 @@
 .it-tabs button.active { background: var(--arcoblue-1); color: var(--text-blue); }
 .it-sec { margin: 12px 0 4px; font-size: 13px; font-weight: 700; color: var(--text-2); }
 .it-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.it-card { background: var(--bg-card); border-radius: 12px; padding: 8px 6px 7px; text-align: center; cursor: pointer; position: relative; }
+.it-card { background: var(--bg-card); border: var(--card-border); box-shadow: var(--shadow-card); border-radius: 12px; padding: 8px 6px 7px; text-align: center; cursor: pointer; position: relative; }
 .it-card img { width: 44px; height: 33px; object-fit: cover; border-radius: 6px; background: var(--fill-2); }
 .it-card .nm { font-size: 11px; color: var(--text-1); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.it-card .cost { font-size: 11px; color: #B25000; font-weight: 600; margin-top: 1px; }
-.it-card .cost::before { content: '● '; font-size: 8px; vertical-align: 1px; color: #FF7D00; }
+.it-card .cost { font-size: 11px; color: var(--text-orange); font-weight: 600; margin-top: 1px; }
+.it-card .cost::before { content: '● '; font-size: 8px; vertical-align: 1px; color: var(--orange-6); }
 .it-card .rate { font-size: 10px; color: var(--text-3); margin-top: 2px; }
 .it-card .rate b { color: var(--text-green); font-weight: 600; }
 .it-card .rate b.low { color: var(--text-red); }
 .it-card .sug { position: absolute; top: 6px; left: 6px; font-size: 9px; background: var(--arcoblue-1); color: var(--text-blue); border-radius: 4px; padding: 1px 4px; font-weight: 700; }
-.it-head { display: flex; gap: 14px; align-items: center; background: var(--bg-card); border-radius: 12px; padding: 14px; }
+.it-head { display: flex; gap: 14px; align-items: center; background: linear-gradient(135deg, rgba(217, 182, 90, 0.10), transparent), var(--bg-card); border: var(--card-border); box-shadow: var(--shadow-card); border-radius: 16px; padding: 14px; }
 .it-head img { width: 76px; height: 58px; border-radius: 10px; object-fit: cover; background: var(--fill-2); }
 .it-head h1 { margin: 0; font-size: 20px; color: var(--text-1); }
 .it-head .sub { font-size: 12px; color: var(--text-3); margin-top: 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.it-head .cost { color: #B25000; font-weight: 700; }
+.it-head .cost { color: var(--text-orange); font-weight: 700; }
+/* AI 卡片与 3 列 Bento 入口 */
+.ai-card { background: linear-gradient(135deg, rgba(168, 113, 227, 0.11) 0%, rgba(217, 182, 90, 0.05) 38%, rgba(0, 0, 0, 0) 75%), var(--bg-card); }
+.ai-card .ai-spark { color: var(--purple-6); margin-right: 4px; }
+.ai-card .a-btn-blue-soft { border: 1px solid rgba(217, 182, 90, 0.28); }
+.bento-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.bento-card { background: var(--bg-card); border: var(--card-border); box-shadow: var(--shadow-card); border-radius: 16px; padding: 11px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; transition: transform 0.12s; }
+.bento-card:active { transform: scale(0.97); }
+.bento-card.blue { background: linear-gradient(180deg, rgba(217, 182, 90, 0.12) 0%, transparent 56px), var(--bg-card); }
+.bento-card.orange { background: linear-gradient(180deg, rgba(240, 169, 58, 0.13) 0%, transparent 56px), var(--bg-card); }
+.bento-card.red { background: linear-gradient(180deg, rgba(224, 82, 63, 0.12) 0%, transparent 56px), var(--bg-card); }
+.bento-ico { width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; }
+.bento-ico svg { width: 17px; height: 17px; }
+.bento-card.blue .bento-ico { background: var(--accent-soft); color: var(--accent-strong); }
+.bento-card.orange .bento-ico { background: var(--orange-1); color: var(--text-orange); }
+.bento-card.red .bento-ico { background: var(--red-1); color: var(--text-red); }
+.bento-card b { display: block; font-size: 13.5px; font-weight: 700; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bento-card small { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bento-card small.live { color: var(--text-red); font-weight: 600; }
 .it-desc { font-size: 13px; line-height: 1.7; color: var(--text-2); white-space: pre-line; }
 .it-vals { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 12px; margin-top: 8px; font-size: 13px; }
 .it-vals div { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border-2); padding: 3px 0; }
@@ -3603,23 +3626,22 @@ function renderExplore() {
     </div>`;
   loadEsports();
   const es = state.esports;
-  const esSub = !es ? '进行中的比赛 · 近期赛果 · 赛事' : (es.live.length ? `${es.live.length} 场职业比赛进行中 · 近期赛果` : '近期赛果 · 赛事列表');
+  const esLive = Boolean(es && es.live.length);
+  const esSub = esLive ? `${es.live.length} 场进行中` : '赛果 · 赛事';
   return `
-    <div class="a-card es-entry" onclick="openHeroBoard()">
-      <span class="qico" style="color:var(--arcoblue-6);">${icon('chart')}</span>
-      <div style="flex:1;min-width:0;"><div style="font-weight:700;">英雄资料库</div><div class="t-dim" style="font-size:12px;">全部英雄 · 按段位 / 位置看胜率 · 技能 / 天赋 / 改动</div></div>
-      <span class="row-chev">${icon('chevron')}</span>
-    </div>
-    <div class="a-card es-entry" onclick="openItems()">
-      <span class="qico" style="color:var(--text-orange);">${icon('plus')}</span>
-      <div style="flex:1;min-width:0;"><div style="font-weight:700;">物品资料库</div><div class="t-dim" style="font-size:12px;">基础 / 升级 / 中立物品 · 属性 / 合成 / 胜率</div></div>
-      <span class="row-chev">${icon('chevron')}</span>
-    </div>
-
-    <div class="a-card es-entry" onclick="openEsports()">
-      <span class="qico" style="color:var(--text-red);">${icon('live')}</span>
-      <div style="flex:1;min-width:0;"><div style="font-weight:700;">赛事中心</div><div class="t-dim" style="font-size:12px;">${esSub}</div></div>
-      <span class="row-chev">${icon('chevron')}</span>
+    <div class="bento-grid">
+      <div class="bento-card blue" onclick="openHeroBoard()">
+        <span class="bento-ico">${icon('chart')}</span>
+        <div><b>英雄资料库</b><small>胜率·技能·改动</small></div>
+      </div>
+      <div class="bento-card orange" onclick="openItems()">
+        <span class="bento-ico">${icon('plus')}</span>
+        <div><b>物品资料库</b><small>属性·合成·中立</small></div>
+      </div>
+      <div class="bento-card red" onclick="openEsports()">
+        <span class="bento-ico">${icon('live')}</span>
+        <div><b>赛事中心</b><small class="${esLive ? 'live' : ''}">${esSub}</small></div>
+      </div>
     </div>
 
     <div class="sec"><h2>职业选手</h2><button class="a-link" onclick="navigate({page:'pros'})">${state.proScene && state.proScene.total ? `全部 ${state.proScene.total} 人 ›` : '全部 ›'}</button></div>
@@ -3752,7 +3774,7 @@ function renderMine() {
         <input type="file" id="backupFile" accept="application/json,.json" style="display:none;" onchange="importBackup(this)"/>
       </div>
     </div>
-    <div class="mine-foot">D2Pulse v1.5.6 · 无广告 · 数据只保存在本机</div>
+    <div class="mine-foot">D2Pulse v1.5.7 · 无广告 · 数据只保存在本机</div>
   `;
 }
 
@@ -4110,10 +4132,10 @@ function renderAiCard(boxKey, title, btnLabel, onclickCode, rerunLabel = '重新
   const saved = aiGet(boxKey);
   const box = state.aiBox[boxKey] || (saved ? { loading: false, error: '', text: saved.text } : {});
   return `
-    <div class="a-card">
+    <div class="a-card ai-card">
       <div class="a-card-head" style="margin-bottom:6px;">
         <div class="a-card-title">
-          ✦ ${escapeHtml(title)}
+          <span class="ai-spark">✦</span>${escapeHtml(title)}
           <span class="a-tag ${hasKey ? 'a-tag-purple' : 'a-tag-gray'}">${escapeHtml(prof.model)}</span>
         </div>
         ${hasKey

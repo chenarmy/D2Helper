@@ -15,8 +15,9 @@
 .acct-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 
 /* 最近 10 场战绩卡：胜率大字 + 10 场英雄格子 */
-.week-card { padding: 0; overflow: hidden; }
+.week-card { padding: 0; overflow: hidden; background: linear-gradient(180deg, rgba(217, 182, 90, 0.10) 0%, rgba(217, 182, 90, 0) 150rpx), var(--bg-card); }
 .week-head { display: flex; align-items: center; gap: 24rpx; padding: 28rpx 28rpx 18rpx; }
+.week-head .a-avatar { box-shadow: 0 0 0 3rpx rgba(217, 182, 90, 0.55); }
 .week-id { flex: 1; min-width: 0; }
 .week-name { display: flex; align-items: center; gap: 12rpx; font-size: 30rpx; font-weight: 700; color: var(--text-1); min-width: 0; }
 .week-name .wn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -26,7 +27,7 @@
 .week-wl { flex-shrink: 0; font-size: 26rpx; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .week-body { padding: 0 28rpx 28rpx; }
 .week-rate { display: flex; align-items: baseline; gap: 14rpx; }
-.wr { font-size: 54rpx; font-weight: 800; line-height: 1.1; letter-spacing: -1rpx; font-variant-numeric: tabular-nums; }
+.wr { font-size: 60rpx; font-weight: 800; line-height: 1.1; letter-spacing: -1rpx; font-variant-numeric: tabular-nums; }
 .wr-lbl { font-size: 24rpx; color: var(--text-3); }
 .split-bar {
   display: flex;

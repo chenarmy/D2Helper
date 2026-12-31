@@ -31,10 +31,10 @@ struct ExploreView: View {
     private var savedAnalysis: AiResultEntry? { store.data.aiResults[aiKey] }
     private var hasAiKey: Bool { !aiProfile.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var esportsSub: String {
-        if let n = esportsLiveCount {
-            return n > 0 ? "\(n) 场职业比赛进行中 · 近期赛果" : "近期赛果 · 赛事列表"
+        if let n = esportsLiveCount, n > 0 {
+            return "\(n) 场进行中"
         }
-        return "进行中的比赛 · 近期赛果 · 赛事"
+        return "赛果 · 赛事"
     }
 
     /// 胜率榜默认只摆前 16 个（4 行 × 4 列），其余的按一下再展开
@@ -44,21 +44,24 @@ struct ExploreView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    // 英雄资料库 / 物品资料库（v1.5.0）
-                    NavigationLink(value: AppNavDest.heroBoard) {
-                        entryRow(icon: "chart.bar.fill", tone: "blue", title: "英雄资料库", sub: "全部英雄 · 按段位 / 位置看胜率 · 技能 / 天赋 / 改动")
+                    // 3 列 Bento 快捷入口：英雄资料库 / 物品资料库 / 赛事中心
+                    HStack(spacing: 8) {
+                        NavigationLink(value: AppNavDest.heroBoard) {
+                            bentoEntryCard(icon: "chart.bar.fill", tone: "blue", title: "英雄资料库", sub: "胜率·技能·改动")
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
+                        NavigationLink(value: AppNavDest.items) {
+                            bentoEntryCard(icon: "plus.circle.fill", tone: "orange", title: "物品资料库", sub: "属性·合成·中立")
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
+                        NavigationLink(value: AppNavDest.esports) {
+                            bentoEntryCard(icon: "dot.radiowaves.left.and.right", tone: "red", title: "赛事中心", sub: esportsSub)
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.plain)
-                    NavigationLink(value: AppNavDest.items) {
-                        entryRow(icon: "plus.circle.fill", tone: "orange", title: "物品资料库", sub: "基础 / 升级 / 中立物品 · 属性 / 合成 / 胜率")
-                    }
-                    .buttonStyle(.plain)
-
-                    // 赛事中心：进行中的职业比赛 / 近期赛果 / 近期赛事
-                    NavigationLink(value: AppNavDest.esports) {
-                        entryRow(icon: "dot.radiowaves.left.and.right", tone: "red", title: "赛事中心", sub: esportsSub)
-                    }
-                    .buttonStyle(.plain)
 
                     if let n = notices.overall {
                         StaleBannerView(notice: n, theme: theme, onRetry: { Task { await loadMeta() } })
@@ -74,8 +77,11 @@ struct ExploreView: View {
                     ProStripCard(scene: proScene, theme: theme)
 
                     // 版本英雄胜率榜：一格一个英雄（头像铺满，名字和胜率压在下沿，前三金框）；「全部英雄」进英雄榜
-                    HStack(spacing: 8) {
-                        Text("版本英雄胜率榜").font(.system(size: 14, weight: .bold)).foregroundColor(theme.text1)
+                    HStack(spacing: 7) {
+                        Capsule()
+                            .fill(theme.accentFill)
+                            .frame(width: 3, height: 14)
+                        Text("版本英雄胜率榜").font(.system(size: 15, weight: .bold)).foregroundColor(theme.text1)
                         Spacer(minLength: 0)
                         ArcoTagView(text: "超凡段位", tone: "blue", theme: theme)
                         NavigationLink(value: AppNavDest.heroBoard) {
@@ -233,26 +239,46 @@ struct ExploreView: View {
         }
     }
 
-    /// 发现页顶部的一行入口（英雄资料库 / 物品资料库 / 赛事中心共用）：图标、标题、一句说明、箭头
-    private func entryRow(icon: String, tone: String, title: String, sub: String) -> some View {
-        HStack(spacing: 12) {
-            RowIcon(icon: icon, tone: tone, theme: theme)
+    /// 发现页顶部 3 列 Bento 入口卡片：浅色渐变背景、图标、标题、单行说明
+    private func bentoEntryCard(icon: String, tone: String, title: String, sub: String) -> some View {
+        let pair = theme.tagColors(tone)
+        return VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(pair.1)
+                .frame(width: 32, height: 32)
+                .background(pair.0)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .bold))
                     .foregroundColor(theme.text1)
+                    .lineLimit(1)
                 Text(sub)
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.text3)
+                    .font(.system(size: 11))
+                    .foregroundColor(tone == "red" && (esportsLiveCount ?? 0) > 0 ? theme.textRed : theme.text3)
                     .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            Chevron(theme: theme)
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 64)
-        .background(theme.card)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(11)
+        .background(
+            ZStack(alignment: .top) {
+                theme.card
+                LinearGradient(
+                    colors: [pair.0.opacity(theme.dark ? 0.55 : 0.65), Color.clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 52)
+            }
+        )
         .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(theme.dark ? Color(hex: 0xFFE1AA, opacity: 0.09) : theme.border.opacity(0.85), lineWidth: 0.75)
+        )
+        .shadow(color: theme.dark ? .clear : Color(hex: 0x1A1715, opacity: 0.04), radius: 8, x: 0, y: 2)
         .contentShape(Rectangle())
     }
 
@@ -332,15 +358,18 @@ struct MineView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     // 数据概览
-                    ArcoCard(theme: theme, spacing: 0) {
+                    ArcoCard(theme: theme, padding: 12, spacing: 0) {
                         HStack(spacing: 0) {
                             OverviewCell(value: "\(store.data.boundAccounts.count)", label: "账号", theme: theme, action: nil)
+                            Rectangle().fill(theme.border).frame(width: 0.5, height: 24)
                             NavigationLink(value: AppNavDest.social("FRIEND")) {
                                 OverviewCell(value: "\(friendsCount)", label: "好友", theme: theme, action: nil)
                             }.buttonStyle(.plain)
+                            Rectangle().fill(theme.border).frame(width: 0.5, height: 24)
                             NavigationLink(value: AppNavDest.social("FOLLOW")) {
                                 OverviewCell(value: "\(followsCount)", label: "关注", theme: theme, action: nil)
                             }.buttonStyle(.plain)
+                            Rectangle().fill(theme.border).frame(width: 0.5, height: 24)
                             NavigationLink(value: AppNavDest.blacklist) {
                                 OverviewCell(value: "\(blackCount)", label: "避坑名单", theme: theme, action: nil)
                             }.buttonStyle(.plain)
@@ -727,8 +756,8 @@ struct OverviewCell: View {
     var action: (() -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: 2) {
-            Text(value).font(.system(size: 18, weight: .heavy)).foregroundColor(theme.text1).lineLimit(1)
+        VStack(spacing: 3) {
+            Text(value).font(.system(size: 20, weight: .heavy)).monospacedDigit().foregroundColor(theme.text1).lineLimit(1)
             Text(label).font(.system(size: 12)).foregroundColor(theme.text3).lineLimit(1)
         }
         .padding(.vertical, 6)

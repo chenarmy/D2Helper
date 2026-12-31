@@ -26,7 +26,17 @@
 .hero-body { position: relative; padding: 28rpx; }
 
 /* 段位徽章（模板 templates/medal.wxml，尺寸 .md-lg 在 app.wxss 里）+ 天梯分大字 */
-.hero-rank { display: flex; align-items: center; gap: 24rpx; min-height: 136rpx; }
+.hero-rank {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  min-height: 120rpx;
+  margin-top: 16rpx;
+  padding: 18rpx 22rpx;
+  border-radius: 26rpx;
+  background: linear-gradient(90deg, rgba(217, 182, 90, 0.11), var(--fill-1));
+  border: 1rpx solid rgba(217, 182, 90, 0.24);
+}
 .hero-mmr { font-size: 52rpx; font-weight: 800; line-height: 1.05; color: var(--gold-text); letter-spacing: -1rpx; font-variant-numeric: tabular-nums; }
 .hero-mmr-lbl { font-size: 24rpx; color: var(--text-3); margin-top: 4rpx; }
 

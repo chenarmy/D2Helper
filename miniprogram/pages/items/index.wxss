@@ -10,6 +10,7 @@
   padding: 16rpx 12rpx 14rpx;
   border-radius: 24rpx;
   background: var(--bg-card);
+  border: var(--card-border);
   box-shadow: var(--shadow-card);
   text-align: center;
   box-sizing: border-box;
@@ -37,7 +38,7 @@
   margin-top: 2rpx;
   font-size: 24rpx;
   font-weight: 600;
-  color: #B25000;
+  color: var(--text-orange);
   font-variant-numeric: tabular-nums;
 }
 .it-rate { display: block; margin-top: 2rpx; font-size: 22rpx; color: var(--text-3); }
