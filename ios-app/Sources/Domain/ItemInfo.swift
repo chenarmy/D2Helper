@@ -38,9 +38,7 @@ enum ItemInfo {
         "consumable": "消耗品", "component": "基础配件", "secret": "神秘商店", "upgrade": "升级物品", "neutral": "中立物品"
     ]
 
-    /// 必须使用原始多行字符串 #"""..."""#，否则 Swift 会把 desc/lore 里的 
- 转义成真实换行，导致 split(separator: "
-") 截断并丢弃大部分物品
+    /// 必须使用原始多行字符串 #"""..."""#，避免 Swift 把 desc/lore 里的换行转义符解析成真实换行并截断数据
     private static let raw = #"""
         1|blink|跳刀|Blink Dagger|blink.png|2250|0|component|l||600,603,604|15|0|点目标||主动：闪烁\n传送到最远1200距离的位置。\n受到来自敌方英雄或肉山的攻击时，闪烁匕首将在3秒内无法使用。|传说中这片大陆上来去如风的刺客使用的匕首。
         2|blades_of_attack|利刃|Blades of Attack|blades_of_attack.png|450|0|component|||50,81,149,151,596,598|0|0||攻击力=+9||里面藏着的小尖刃不容小觑。

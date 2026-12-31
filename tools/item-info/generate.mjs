@@ -269,7 +269,7 @@ enum ItemInfo {
         "consumable": "消耗品", "component": "基础配件", "secret": "神秘商店", "upgrade": "升级物品", "neutral": "中立物品"
     ]
 
-    /// 必须使用原始多行字符串 #"""..."""#，否则 Swift 会把 desc/lore 里的 \n 转义成真实换行，导致 split(separator: "\n") 截断并丢弃大部分物品
+    /// 必须使用原始多行字符串 #"""..."""#，避免 Swift 把 desc/lore 里的换行转义符解析成真实换行并截断数据
     private static let raw = #"""
 ${swiftBody}
     """#
