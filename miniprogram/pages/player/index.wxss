@@ -37,8 +37,22 @@
   background: linear-gradient(90deg, rgba(217, 182, 90, 0.11), var(--fill-1));
   border: 1rpx solid rgba(217, 182, 90, 0.24);
 }
+.hero-mmr-box { flex: 1; min-width: 0; }
 .hero-mmr { font-size: 52rpx; font-weight: 800; line-height: 1.05; color: var(--gold-text); letter-spacing: -1rpx; font-variant-numeric: tabular-nums; }
-.hero-mmr-lbl { font-size: 24rpx; color: var(--text-3); margin-top: 4rpx; }
+.hero-mmr-lbl { font-size: 24rpx; color: var(--text-3); margin-top: 4rpx; font-variant-numeric: tabular-nums; }
+.hero-mmr-delta {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 22rpx;
+  font-weight: 700;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hero-mmr-delta.pos { background: var(--green-1); color: var(--text-green); }
+.hero-mmr-delta.neg { background: var(--red-1); color: var(--text-red); }
+.hero-mmr-delta.flat { background: var(--fill-2); color: var(--text-3); }
 
 .a-alert {
   display: flex;

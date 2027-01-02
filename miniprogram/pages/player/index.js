@@ -36,6 +36,9 @@ Page({
     heroBg: '',
     medal: dota.medal(0),
     rankLabel: '',
+    mmrSubLabel: '天梯分 · 估算',
+    mmrDeltaText: '',
+    mmrDeltaTone: 'flat',
     radar: null,
     heroes: [],
     heroesLoading: false,
@@ -119,6 +122,11 @@ Page({
       const profile = data.profile || {};
       const first = (data.matches || [])[0];
       const streak = api.currentStreak(data.matches || []);
+      const delta = profile.recentMmrDelta;
+      const mmrDeltaText = delta != null
+        ? `近10场 ${delta > 0 ? '+' + delta : (delta < 0 ? delta : '±0')}`
+        : '';
+      const mmrDeltaTone = delta > 0 ? 'pos' : (delta < 0 ? 'neg' : 'flat');
       this.setData({
         overview: { ...data, matches: decorateMatches(data.matches) },
         streakText: streak ? streak.text : '',
@@ -128,7 +136,10 @@ Page({
         hasMore: this.data.filtersActive || (data.matches || []).length >= OVERVIEW_PAGE,
         heroBg: (first && first.heroIconUrl) || '',
         medal: dota.medal(profile.rankTier, profile.leaderboardRank),
-        rankLabel: profile.rankName || profile.rankShort || ''
+        rankLabel: profile.rankName || profile.rankShort || '',
+        mmrSubLabel: profile.mmrRefRange ? `估算 · 参考 ${profile.mmrRefRange}` : '天梯分 · 估算',
+        mmrDeltaText,
+        mmrDeltaTone
       });
       this.syncDisplayMatches();
       // 概览到了：每周战报 / 迷乱奇境的入口卡在后台慢慢取，不挡页面。

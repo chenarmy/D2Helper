@@ -287,10 +287,8 @@ class OpenDotaClient(
                 val profileObj = prof?.get("profile")?.jsonObject
                 val rankTier = prof?.intOrNull("rank_tier")
                 val rank = DotaMeta.decodeRankTier(rankTier, prof?.intOrNull("leaderboard_rank"))
-                // 天梯分自动估算（见 MmrEstimator）：段位为准绳，最近天梯对局的平均段位修正。
-                // 样本和玩家页完全一样：最近 20 场天梯里最靠前的 10 场有效样本（估算器最多只取 10 个）。
-                // 刚打完还没解析的那场没有 average_rank，会被自动跳过——首页卡片和玩家页显示的天梯分才一定一致
-                val mmr = MmrEstimator.estimate(rankTier, prof?.intOrNull("leaderboard_rank"), matches.map { it.jsonObject.intOrNull("average_rank") })
+                // 天梯分自动估算（见 MmrEstimator）：段位参考区间为准绳，结合最近天梯胜负（±25/场）与对局平均段位
+                val mmr = MmrEstimator.estimateFromMatches(rankTier, prof?.intOrNull("leaderboard_rank"), toMmrSamples(matches))
                 val recent10 = matches.take(10).mapNotNull { parseMatchSummary(it.jsonObject) }
                 val recentWin = recent10.count { it.win }
                 val recentLose = recent10.size - recentWin
@@ -412,7 +410,7 @@ class OpenDotaClient(
         val matches = rawMatches.mapNotNull { parseMatchSummary(it.jsonObject) }
         val evaluation = DotaMeta.evaluateRecent(matches)
         val rankedRaw = if (mode == GameModeFilter.RANKED) rawMatches else (rankedDef.await() ?: JsonArray(emptyList()))
-        val mmr = MmrEstimator.estimate(rankTier, leaderboardRank, rankedRaw.map { it.jsonObject.intOrNull("average_rank") })
+        val mmr = MmrEstimator.estimateFromMatches(rankTier, leaderboardRank, toMmrSamples(rankedRaw))
 
         val hasProfile = profileObj?.longOrNull("account_id") != null
         val isPublic = hasProfile && (allTotal > 0 || matches.isNotEmpty())
@@ -444,7 +442,9 @@ class OpenDotaClient(
             peerWithMe = peerWithMe,
             avatarUrl = profileObj?.strOrNull("avatarfull").orEmpty(),
             rankTier = rankTier,
-            leaderboardRank = leaderboardRank
+            leaderboardRank = leaderboardRank,
+            mmrRefRange = mmr.refRange,
+            recentMmrDelta = mmr.recentDelta
         )
     }
 
@@ -857,6 +857,15 @@ class OpenDotaClient(
         }
         return map
     }
+
+    private fun toMmrSamples(arr: JsonArray): List<MmrEstimator.MatchSample> =
+        arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val slot = o.intOrNull("player_slot")
+            val radWin = o.boolOrNull("radiant_win")
+            val win = if (slot != null && radWin != null) (if (slot < 128) radWin else !radWin) else null
+            MmrEstimator.MatchSample(win = win, averageRank = o.intOrNull("average_rank"))
+        }
 
     private fun parseMatchSummary(o: JsonObject): MatchSummary? {
         val matchId = o.longOrNull("match_id")?.toString() ?: return null

@@ -50,15 +50,15 @@ class RankTrendBuilderTest {
         )
         val pts = RankTrendBuilder.fromMatches(matches)
         assertEquals(2, pts.size)
-        // 前一天：74, 75, 74 → 平均 74.33 → 四舍五入 74；参考分按小数部分在星内取位置：5157 + 0.33 * 154
+        // 前一天：74, 75, 74 → 平均 74.33 → 四舍五入 74；参考分按小数部分在星内取位置：5320 + 0.333 * 200
         assertEquals(day0 - 86_400 + 100, pts[0].time)
         assertEquals(74, pts[0].rankTier)
         assertEquals("超凡IV", pts[0].rankShort)
-        assertEquals(5208, pts[0].estimatedMmr)
+        assertEquals(5387, pts[0].estimatedMmr)
         // 当天：73, 75 → 74（没有 average_rank 的对局被忽略），正好是星的中点
         assertEquals(day0 + 600, pts[1].time)
         assertEquals(74, pts[1].rankTier)
-        assertEquals(5157, pts[1].estimatedMmr)
+        assertEquals(5320, pts[1].estimatedMmr)
     }
 
     @Test
@@ -82,7 +82,7 @@ class RankTrendBuilderTest {
         assertEquals(3, t.points.size)
         assertEquals(day0 + 3600, t.points[2].time)
         assertEquals(74, t.points[2].rankTier)
-        assertEquals(5157, t.points[2].estimatedMmr)
+        assertEquals(5320, t.points[2].estimatedMmr)
         // 最后一次变化就在最近（最近一场对局的半小时前）：不补点；没有对局列表也不补
         val justChanged = arr(
             """[

@@ -818,7 +818,11 @@
   .medal img { pointer-events: none; }
   .medal-lg .medal-img { filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35)); }
   .hero-mmr { font-size: 26px; font-weight: 800; line-height: 1.05; color: var(--gold-text); letter-spacing: -0.5px; margin-top: 0; font-variant-numeric: tabular-nums; }
-  .hero-mmr-lbl { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+  .hero-mmr-lbl { font-size: 12px; color: var(--text-3); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .hero-mmr-delta { margin-left: auto; flex-shrink: 0; font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 999px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hero-mmr-delta.pos { background: var(--green-1); color: var(--text-green); }
+  .hero-mmr-delta.neg { background: var(--red-1); color: var(--text-red); }
+  .hero-mmr-delta.flat { background: var(--fill-2); color: var(--text-3); }
   /* 浅色主题的资料卡换成"封面横幅"：英雄原图铺在卡片顶部，文字全部落在白底上，保证可读 */
   html:not([data-theme="dark"]) .hero-card { padding-top: 0; }
   html:not([data-theme="dark"]) .hero-card .hero-bg { height: 96px; opacity: 1; filter: saturate(1.05); transform: none; background-position: 50% 22%; }
@@ -3278,10 +3282,11 @@ function renderPlayer() {
 
       <div class="hero-rank">
         ${rankMedalHtml(p.rankTier, p.leaderboardRank, 56)}
-        <div title="${escapeHtml(mmrHint(p))}">
+        <div style="flex:1;min-width:0;" title="${escapeHtml(mmrHint(p))}">
           <div class="hero-mmr">${p.displayMmr != null ? `≈${p.displayMmr}` : '--'}</div>
-          <div class="hero-mmr-lbl">天梯分 · 估算</div>
+          <div class="hero-mmr-lbl">${p.mmrRefRange ? `估算 · 参考 ${escapeHtml(p.mmrRefRange)}` : '天梯分 · 估算'}</div>
         </div>
+        ${p.recentMmrDelta != null ? `<span class="hero-mmr-delta ${p.recentMmrDelta > 0 ? 'pos' : p.recentMmrDelta < 0 ? 'neg' : 'flat'}">近10场 ${p.recentMmrDelta > 0 ? `+${p.recentMmrDelta}` : p.recentMmrDelta < 0 ? p.recentMmrDelta : '±0'}</span>` : ''}
       </div>
 
       <div class="stat-strip">
@@ -3774,7 +3779,7 @@ function renderMine() {
         <input type="file" id="backupFile" accept="application/json,.json" style="display:none;" onchange="importBackup(this)"/>
       </div>
     </div>
-    <div class="mine-foot">D2Pulse v1.5.7 · 无广告 · 数据只保存在本机</div>
+    <div class="mine-foot">D2Pulse v1.5.8 · 无广告 · 数据只保存在本机</div>
   `;
 }
 
@@ -3942,12 +3947,13 @@ function aiCard(...args) { return hasAiKey() ? renderAiCard(...args) : ''; }
 // 天梯分是自动估算的（OpenDota 不提供真实天梯分）：页面上只显示 ≈ 数值，依据写在悬停提示里
 function mmrHint(p) {
   if (!p || p.displayMmr == null) return '还没有段位，无法估算天梯分';
+  const ref = p.mmrRefRange ? `（当前段位参考 ${p.mmrRefRange}）` : '';
   const by = {
     leaderboard: '按排行榜名次估算',
-    matches: `按段位估算，参考最近 ${p.mmrSample} 场天梯对局的平均段位`,
-    rank: '按段位估算，每颗星对应 154 分'
+    matches: `按段位参考区间并结合最近 ${p.mmrSample} 场天梯胜负（约 ±25 分/场）与对局平均段位估算`,
+    rank: '按当前段位星级中点估算'
   };
-  return `天梯分约 ${p.displayMmr}：${by[p.mmrSource] || '按段位估算'}。不是游戏内的精确分数`;
+  return `天梯分约 ${p.displayMmr}${ref}：${by[p.mmrSource] || '按段位估算'}。不是游戏内的精确分数`;
 }
 
 async function toggleFriend(accountId, name) {

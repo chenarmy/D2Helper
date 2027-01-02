@@ -3,10 +3,10 @@ import Foundation
 /**
  * 天梯分的自动估算（OpenDota 不再提供真实天梯分，所以也不需要手动记录）。
  *
- * 1. 以当前段位为准绳：每颗星对应 154 分，段位只能把分数限定在一颗星的范围内；
- * 2. 用最近天梯对局的"对局平均段位"（average_rank：10 名玩家段位编号的平均值）修正在这颗星里的位置。
- *    匹配按分数排队，对局平均段位比本颗星高，说明分数靠星的上沿。越近的场权重越大，段位刚变化时估算能更快跟上；
- * 3. 冠绝（Immortal）没有星的划分：有排行榜名次时按名次估算，否则沿用固定值。
+ * 1. 先按当前段位确定固定参考区间：先锋~万古 每颗星 154 分，超凡入圣 每颗星 200 分（4620~5620），冠绝 5620+；
+ * 2. 每场天梯胜负按 ±25 分（指数衰减，越近权重越高）即时反映到估算分上，刚打完还没解析的对局也会立刻生效；
+ * 3. 结合最近天梯对局的 average_rank 做轻量锚定，并将结果约束在当前星的区间内，既随胜负变化又不脱离段位参考；
+ * 4. 冠绝有排行榜名次时按名次估算，无名次冠绝同样响应近期胜负（5620~6800）。
  *
  * 与服务端的 estimateMmr、Android 的 MmrEstimator 是同一套算法，三端的数字保持一致。
  */
@@ -16,18 +16,36 @@ enum MmrEstimator {
     static let sourceRank = "rank"
     static let sourceNone = "none"
 
-    /// 一颗星对应的分数范围
+    /// 默认每颗星跨度（超凡入圣为 200，见 DotaMeta.starSpan）
     static let starSpan = 154.0
-    /// 参考最近多少场天梯对局
+    /// 每场天梯胜负的标准分值变动
+    static let stepPerMatch = 25.0
+    /// 胜负指数衰减系数（越近越接近 ±25，消除窗口滑出时的跳变）
+    static let outcomeDecay = 0.85
+    /// 参与胜负估算的最多最近场次
+    static let outcomeWindow = 20
+    /// 参考最近多少场天梯对局的 average_rank
     static let sampleSize = 10
-    /// 越近的场权重越大：每 5 场权重减半
+    /// average_rank 权重半衰期
     private static let halfLife = 5.0
+    /// average_rank 对星内位置的轻量锚定权重
+    private static let lobbyWeight = 0.6
+    /// 净胜负展示窗口（近 10 场 (胜 - 负) × 25）
+    static let recentDeltaWindow = 10
+
+    /// 一场天梯对局的估算样本：胜负 + 可选的对局平均段位
+    struct MatchSample: Equatable {
+        let win: Bool?
+        let averageRank: Int?
+    }
 
     /// source：leaderboard / matches / rank / none，含义见类注释
     struct Estimate: Equatable {
         let mmr: Int?
         let source: String
         let sample: Int
+        let recentDelta: Int?
+        let refRange: String
     }
 
     /// 天梯分在页面上的显示形式：估算值前面加 ≈，未定级时显示 --
@@ -42,32 +60,79 @@ enum MmrEstimator {
         guard tierNumber.isFinite, tierNumber >= 10, tierNumber < 100 else { return nil }
         let whole = Int(floor(tierNumber))
         guard let base = DotaMeta.decodeRankTier(whole).estimatedMmr else { return nil }
-        if whole / 10 >= 8 { return base }
-        return Int((Double(base) + (tierNumber - Double(whole)) * starSpan).rounded())
+        let major = whole / 10
+        if major >= 8 { return base }
+        let span = Double(DotaMeta.starSpan(major: major))
+        return Int((Double(base) + (tierNumber - Double(whole)) * span).rounded())
     }
 
-    /// rankedAvgRanks：最近的天梯对局（越近越靠前）的 average_rank，最多参考最近 sampleSize 场。
-    /// 没有可用的对局时只按段位取星的中点。
-    static func estimate(rankTier: Int?, leaderboardRank: Int?, rankedAvgRanks: [Int?]) -> Estimate {
+    /// rankedMatches：最近的天梯对局样本（越近越靠前），包含胜负和可选的 average_rank。
+    static func estimate(rankTier: Int?, leaderboardRank: Int?, rankedMatches: [MatchSample]) -> Estimate {
         let tier = max(rankTier ?? 0, 0)
+        let refRange = DotaMeta.rankRangeText(tier)
         guard let base = DotaMeta.decodeRankTier(tier, leaderboardRank: leaderboardRank).estimatedMmr else {
-            return Estimate(mmr: nil, source: sourceNone, sample: 0)
+            return Estimate(mmr: nil, source: sourceNone, sample: 0, recentDelta: nil, refRange: "")
         }
-        if tier / 10 == 8 {
-            let hasRank = (leaderboardRank ?? 0) > 0
-            return Estimate(mmr: base, source: hasRank ? sourceLeaderboard : sourceRank, sample: 0)
+
+        let outcomes = rankedMatches.compactMap(\.win).prefix(outcomeWindow)
+        let recent10 = outcomes.prefix(recentDeltaWindow)
+        let recentDelta: Int? = recent10.isEmpty ? nil : recent10.reduce(0) { $0 + ($1 ? Int(stepPerMatch) : -Int(stepPerMatch)) }
+
+        var winDelta = 0.0
+        for (k, win) in outcomes.enumerated() {
+            winDelta += (win ? 1.0 : -1.0) * stepPerMatch * pow(outcomeDecay, Double(k))
         }
-        let samples = rankedAvgRanks.compactMap { $0 }.filter { $0 >= 10 }.prefix(sampleSize)
-        guard !samples.isEmpty else { return Estimate(mmr: base, source: sourceRank, sample: 0) }
-        var weightSum = 0.0
-        var weighted = 0.0
-        for (k, value) in samples.enumerated() {
-            let w = pow(0.5, Double(k) / halfLife)
-            weightSum += w
-            weighted += Double(value) * w
+
+        let major = tier / 10
+        if major == 8 {
+            if let lb = leaderboardRank, lb > 0 {
+                return Estimate(mmr: base, source: sourceLeaderboard, sample: 0, recentDelta: recentDelta, refRange: refRange)
+            }
+            guard !outcomes.isEmpty else {
+                return Estimate(mmr: base, source: sourceRank, sample: 0, recentDelta: nil, refRange: refRange)
+            }
+            let est = min(6800, max(5620, Int((Double(base) + winDelta).rounded())))
+            return Estimate(mmr: est, source: sourceMatches, sample: outcomes.count, recentDelta: recentDelta, refRange: refRange)
         }
-        // 对局平均段位等于本颗星（比如 74）时取星的中点；每高出 0.1 星上移约 15 分。限制在本颗星内
-        let shift = min(0.5, max(-0.45, weighted / weightSum - Double(tier))) * starSpan
-        return Estimate(mmr: Int((Double(base) + shift).rounded()), source: sourceMatches, sample: samples.count)
+
+        let avgSamples = rankedMatches.compactMap(\.averageRank).filter { $0 >= 10 }.prefix(sampleSize)
+        if outcomes.isEmpty && avgSamples.isEmpty {
+            return Estimate(mmr: base, source: sourceRank, sample: 0, recentDelta: nil, refRange: refRange)
+        }
+
+        let span = DotaMeta.starSpan(major: major)
+        let floorMmr = base - span / 2
+        let ceilMmr = floorMmr + span
+
+        var lobbyShift = 0.0
+        if !avgSamples.isEmpty {
+            var weightSum = 0.0
+            var weighted = 0.0
+            for (k, value) in avgSamples.enumerated() {
+                let w = pow(0.5, Double(k) / halfLife)
+                weightSum += w
+                weighted += Double(value) * w
+            }
+            lobbyShift = min(0.35, max(-0.35, weighted / weightSum - Double(tier))) * Double(span) * lobbyWeight
+        }
+
+        let raw = Int((Double(base) + lobbyShift + winDelta).rounded())
+        let clamped = min(ceilMmr - 1, max(floorMmr, raw))
+        return Estimate(
+            mmr: clamped,
+            source: sourceMatches,
+            sample: outcomes.isEmpty ? avgSamples.count : outcomes.count,
+            recentDelta: recentDelta,
+            refRange: refRange
+        )
+    }
+
+    /// 兼容仅传入 average_rank 数组的旧签名
+    static func estimate(rankTier: Int?, leaderboardRank: Int?, rankedAvgRanks: [Int?]) -> Estimate {
+        estimate(
+            rankTier: rankTier,
+            leaderboardRank: leaderboardRank,
+            rankedMatches: rankedAvgRanks.map { MatchSample(win: nil, averageRank: $0) }
+        )
     }
 }

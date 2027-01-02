@@ -235,6 +235,9 @@ struct PlayerOverview {
     var avatarUrl: String = ""
     var rankTier: Int? = nil
     var leaderboardRank: Int? = nil
+    /// 段位固定参考区间（如 "5420~5620" / "5620+"）与近 10 场天梯按 ±25/场估算的净分变动
+    var mmrRefRange: String = ""
+    var recentMmrDelta: Int? = nil
 }
 
 /// 职业选手榜里的一名选手

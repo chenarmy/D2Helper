@@ -87,10 +87,11 @@
           <view class="hero-rank">
             <!-- 段位徽章：内置的段位图 + 星星（冠绝写名次），未定级时不显示 -->
             <template is="medal" data="{{ medal: medal, size: 'lg' }}" />
-            <view>
+            <view class="hero-mmr-box">
               <view class="hero-mmr">{{overview.profile.displayMmr != null ? '≈' + overview.profile.displayMmr : '--'}}</view>
-              <view class="hero-mmr-lbl">天梯分 · 估算</view>
+              <view class="hero-mmr-lbl">{{mmrSubLabel}}</view>
             </view>
+            <view wx:if="{{mmrDeltaText}}" class="hero-mmr-delta {{mmrDeltaTone}}">{{mmrDeltaText}}</view>
           </view>
 
           <view class="stat-strip">

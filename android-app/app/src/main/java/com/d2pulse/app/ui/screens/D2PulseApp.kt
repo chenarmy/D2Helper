@@ -120,7 +120,7 @@ fun D2PulseRoot(store: LocalStore) {
     }
     val aiClient = remember { AiClient() }
     val updater = remember { UpdateChecker() }
-    val currentVersion = "1.5.7"
+    val currentVersion = "1.5.8"
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
@@ -2012,6 +2012,7 @@ private fun PlayerScreen(
                     }
 
                     Spacer(Modifier.height(10.dp))
+                    val refRange = ov.mmrRefRange.ifEmpty { DotaMeta.rankRangeText(ov.rankTier) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2027,11 +2028,45 @@ private fun PlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         RankMedal(ov.rankTier, ov.leaderboardRank, size = 54.dp)
-                        Column {
-                            // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
+                        Column(modifier = Modifier.weight(1f)) {
+                            // 天梯分是自动估算的（段位区间 + 近期天梯胜负 ±25/场），显示为 ≈ 数值
                             Text(ov.displayMmr?.let { "≈$it" } ?: "--", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = arco.goldText, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                             Spacer(Modifier.height(4.dp))
-                            Text("天梯分 · 估算", fontSize = 12.sp, color = arco.text3)
+                            Text(
+                                if (refRange.isNotEmpty()) "估算 · 参考 $refRange" else "天梯分 · 估算",
+                                fontSize = 12.sp,
+                                color = arco.text3,
+                                maxLines = 1,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            )
+                        }
+                        ov.recentMmrDelta?.let { delta ->
+                            val sign = when {
+                                delta > 0 -> "+$delta"
+                                delta < 0 -> "$delta"
+                                else -> "±0"
+                            }
+                            val fg = when {
+                                delta > 0 -> arco.textGreen
+                                delta < 0 -> arco.textRed
+                                else -> arco.text3
+                            }
+                            val bg = when {
+                                delta > 0 -> arco.green1
+                                delta < 0 -> arco.red1
+                                else -> arco.fill2
+                            }
+                            Text(
+                                text = "近10场 $sign",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = fg,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(bg)
+                                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                            )
                         }
                     }
                     Spacer(Modifier.height(10.dp))

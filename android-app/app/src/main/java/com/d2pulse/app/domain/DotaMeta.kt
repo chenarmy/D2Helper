@@ -307,20 +307,47 @@ object DotaMeta {
         }
     }
 
+    /** 每颗星对应的分数跨度：先锋~万古 154 分/星，超凡入圣 200 分/星（4620~5620 共 1000 分） */
+    fun starSpan(major: Int): Int = if (major == 7) 200 else 154
+
+    /** 当前段位对应的固定参考分区间文字（如超凡 V → "5420~5620"，冠绝 → "5620+"） */
+    fun rankRangeText(rankTier: Int?): String {
+        val t = rankTier ?: return ""
+        if (t < 10) return ""
+        val major = t / 10
+        val baseMmr = when (major) {
+            1 -> 0
+            2 -> 770
+            3 -> 1540
+            4 -> 2310
+            5 -> 3080
+            6 -> 3850
+            7 -> 4620
+            8 -> return "5620+"
+            else -> return ""
+        }
+        val star = min(5, t % 10)
+        val span = starSpan(major)
+        val floor = baseMmr + max(0, star - 1) * span
+        return "$floor~${floor + span}"
+    }
+
     fun decodeRankTier(rankTier: Int?, leaderboardRank: Int? = null): RankInfo {
         val t = rankTier ?: return RankInfo("未定级", "未定级", "gray", null)
         if (t < 10) return RankInfo("未定级", "未定级", "gray", null)
         val major = t / 10
         val star = t % 10
         val roman = listOf("", "I", "II", "III", "IV", "V").getOrElse(star) { "" }
+        val span = starSpan(major)
+        val offset = max(0, min(5, star) - 1) * span + span / 2
         return when (major) {
-            1 -> RankInfo("先锋 $roman".trim(), "先锋$roman", "gray", 0 + max(0, star - 1) * 154 + 75)
-            2 -> RankInfo("卫士 $roman".trim(), "卫士$roman", "green", 770 + max(0, star - 1) * 154 + 75)
-            3 -> RankInfo("中军 $roman".trim(), "中军$roman", "blue", 1540 + max(0, star - 1) * 154 + 75)
-            4 -> RankInfo("统帅 $roman".trim(), "统帅$roman", "blue", 2310 + max(0, star - 1) * 154 + 75)
-            5 -> RankInfo("传奇 $roman".trim(), "传奇$roman", "purple", 3080 + max(0, star - 1) * 154 + 75)
-            6 -> RankInfo("万古流芳 $roman".trim(), "万古$roman", "orange", 3850 + max(0, star - 1) * 154 + 75)
-            7 -> RankInfo("超凡入圣 $roman".trim(), "超凡$roman", "blue", 4620 + max(0, star - 1) * 154 + 75)
+            1 -> RankInfo("先锋 $roman".trim(), "先锋$roman", "gray", 0 + offset)
+            2 -> RankInfo("卫士 $roman".trim(), "卫士$roman", "green", 770 + offset)
+            3 -> RankInfo("中军 $roman".trim(), "中军$roman", "blue", 1540 + offset)
+            4 -> RankInfo("统帅 $roman".trim(), "统帅$roman", "blue", 2310 + offset)
+            5 -> RankInfo("传奇 $roman".trim(), "传奇$roman", "purple", 3080 + offset)
+            6 -> RankInfo("万古流芳 $roman".trim(), "万古$roman", "orange", 3850 + offset)
+            7 -> RankInfo("超凡入圣 $roman".trim(), "超凡$roman", "blue", 4620 + offset)
             8 -> {
                 val suffix = if (leaderboardRank != null) " #$leaderboardRank" else ""
                 val short = if (leaderboardRank != null) "冠绝#$leaderboardRank" else "冠绝"

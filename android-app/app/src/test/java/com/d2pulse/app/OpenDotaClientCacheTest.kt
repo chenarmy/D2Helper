@@ -201,22 +201,27 @@ class OpenDotaClientCacheTest {
     @Test
     fun mmr_isAutoEstimated_fromTheMedalPlusTheTenMostRecentRankedMatches() = runBlocking<Unit> {
         profileJson = """{"profile":{"account_id":100,"personaname":"P"},"rank_tier":74}"""
-        // 没有带 average_rank 的天梯对局：取这颗星的中点（超凡IV = 5157）
-        assertEquals(5157, newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null).displayMmr)
+        // 默认对局列表里有 1 场无 average_rank 的胜利（player_slot=0, radiant_win=true）：超凡IV 中点 5320 + 25 = 5345
+        val singleWin = newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null)
+        assertEquals(5345, singleWin.displayMmr)
+        assertEquals("5220~5420", singleWin.mmrRefRange)
+        assertEquals(25, singleWin.recentMmrDelta)
 
-        // 最近 10 场天梯对局的平均段位都是 75（更早的是 73，不参与）：估算移到这颗星的上沿，但不出星（5082 ~ 5236）
+        // 最近 12 场天梯全胜且前 10 场 average_rank=75：估算推到超凡IV 上沿，但不出星（5220 ~ 5419）
         rankedMatchesJson = "[" + (1..12).joinToString(",") { i ->
             """{"match_id":$i,"player_slot":0,"radiant_win":true,"kills":1,"deaths":2,"assists":3,"hero_id":1,"duration":600,"start_time":${1700000000 + i},"party_size":2,"average_rank":${if (i <= 10) 75 else 73}}"""
         } + "]"
         forgetCache()
         val ranked = newClient().loadPlayerOverview("100", GameModeFilter.RANKED, null)
-        assertEquals(5234, ranked.displayMmr)
+        assertEquals(5419, ranked.displayMmr)
+        assertEquals(250, ranked.recentMmrDelta)
         assertEquals("天梯页签直接用页面的对局列表，不多发请求", 4, totalRequests.get())
 
-        // 其他模式页面的对局列表没有 average_rank：另外取最近 20 场天梯对局来估算，结果和天梯页签一致
+        // 其他模式页面的对局列表没有天梯样本：另外取最近 20 场天梯对局来估算，结果和天梯页签一致
         forgetCache()
         val normal = newClient().loadPlayerOverview("100", GameModeFilter.NORMAL, null)
         assertEquals(ranked.displayMmr, normal.displayMmr)
+        assertEquals(ranked.recentMmrDelta, normal.recentMmrDelta)
         assertEquals("匹配模式的对局列表不受影响", 1, normal.matches.size)
         assertEquals("比平时多取一次天梯对局", 5, totalRequests.get())
         assertTrue(
@@ -224,25 +229,22 @@ class OpenDotaClientCacheTest {
             queries["/api/players/100/matches"]!!.any { it.split('&').toSet() == setOf("lobby_type=7", "limit=20") }
         )
 
-        // 首页账号卡片：取同样的最近 20 场天梯，估算用的是最靠前的 10 场有效样本
+        // 首页账号卡片：取同样的最近 20 场天梯，估算分数与玩家页完全一致
         forgetCache()
         val card = newClient().loadBoundAccountCards(listOf(BoundAccount("100"))).single()
-        assertEquals(5234, card.displayMmr)
+        assertEquals(5419, card.displayMmr)
 
-        // 取不到带 average_rank 的天梯对局：退回星的中点，不报错
-        rankedMatchesJson = null
+        // 取不到天梯对局（空数组）：退回星的中点（超凡IV = 5320），不报错
+        rankedMatchesJson = "[]"
         forgetCache()
-        assertEquals(5157, newClient().loadPlayerOverview("100", GameModeFilter.NORMAL, null).displayMmr)
+        assertEquals(5320, newClient().loadPlayerOverview("100", GameModeFilter.NORMAL, null).displayMmr)
     }
 
     @Test
     fun homeCardMmr_equalsThePlayerPageMmr_forTheSameTenMatches() = runBlocking<Unit> {
         profileJson = """{"profile":{"account_id":100,"personaname":"P"},"rank_tier":74}"""
-        // 账号 200136356 的真实形态：超凡IV（74），最近 10 场有效天梯对局的平均段位（越近越靠前）。
-        // 首页卡片原来只取前 8 场估出 5188，玩家页取 10 场估出 5185：同一个账号两处分数对不上
+        // 超凡IV（74），最新 1 场刚打完未解析（average_rank=null）+ 10 场有效样本 + 2 场更早对局
         val avgRanks = listOf(74, 74, 74, 75, 74, 74, 74, 75, 74, 74)
-        // 最新的一场刚打完、还没解析（没有 average_rank）：两处都要跳过它，往后凑满 10 场有效的；
-        // 再往前的几场平均段位差得很远，不应该参与
         val rows: List<Int?> = listOf(null) + avgRanks + listOf(40, 40)
         rankedMatchesJson = rows.mapIndexed { i, avg ->
             val avgField = avg?.let { ""","average_rank":$it""" }.orEmpty()
@@ -253,8 +255,8 @@ class OpenDotaClientCacheTest {
         forgetCache()
         val card = newClient().loadBoundAccountCards(listOf(BoundAccount("100"))).single()
 
-        assertEquals(5185, overview.displayMmr)
-        assertEquals("首页卡片和玩家页参考同样的 10 场有效样本，分数必须一致", overview.displayMmr, card.displayMmr)
+        assertEquals(5419, overview.displayMmr)
+        assertEquals("首页卡片和玩家页参考同样的天梯样本，分数必须一致", overview.displayMmr, card.displayMmr)
         assertEquals(
             "首页卡片取的是和玩家页「天梯」页签相同的最近 20 场天梯（同一个请求，共用缓存）",
             listOf(setOf("lobby_type=7", "limit=20")),
@@ -472,7 +474,7 @@ class OpenDotaClientCacheTest {
         val a = d.radiant[0]
         assertEquals(74, a.rankTier)
         assertEquals("超凡IV", a.rankShort)
-        assertEquals(5157, a.estimatedMmr)
+        assertEquals(5320, a.estimatedMmr)
         assertEquals("party_size = 0 也按 1 人（单排）处理", 1, a.partySize)
         assertEquals(listOf("跳刀", "假腿"), a.items.map { it.name })
         assertEquals(listOf("小魔棒"), a.backpack.map { it.name })

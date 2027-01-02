@@ -385,17 +385,35 @@ struct PlayerView: View {
                 }
 
                 Spacer().frame(height: 10)
+                let refRange = ov.mmrRefRange.isEmpty ? DotaMeta.rankRangeText(ov.rankTier) : ov.mmrRefRange
                 HStack(spacing: 12) {
                     RankMedal(rankTier: ov.rankTier, leaderboardRank: ov.leaderboardRank, size: 54, theme: theme)
                     VStack(alignment: .leading, spacing: 2) {
-                        // 天梯分是自动估算的（段位 + 最近天梯对局），显示为 ≈ 数值
+                        // 天梯分是自动估算的（段位区间 + 近期天梯胜负 ±25/场），显示为 ≈ 数值
                         Text(ov.displayMmr.map { "≈\($0)" } ?? "--")
                             .font(.system(size: 26, weight: .heavy))
                             .monospacedDigit()
                             .foregroundColor(theme.goldText)
-                        Text("天梯分 · 估算").font(.system(size: 12)).foregroundColor(theme.text3)
+                        Text(refRange.isEmpty ? "天梯分 · 估算" : "估算 · 参考 \(refRange)")
+                            .font(.system(size: 12))
+                            .monospacedDigit()
+                            .foregroundColor(theme.text3)
+                            .lineLimit(1)
                     }
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 4)
+                    if let delta = ov.recentMmrDelta {
+                        let sign = delta > 0 ? "+\(delta)" : (delta < 0 ? "\(delta)" : "±0")
+                        let fg = delta > 0 ? theme.textGreen : (delta < 0 ? theme.textRed : theme.text3)
+                        let bg = delta > 0 ? theme.greenBg : (delta < 0 ? theme.redBg : theme.fill2)
+                        Text("近10场 \(sign)")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundColor(fg)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(bg)
+                            .clipShape(Capsule())
+                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)

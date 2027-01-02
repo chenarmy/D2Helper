@@ -179,7 +179,10 @@ data class PlayerOverview(
     // 头像和段位阶数（rankTier = 阶数 × 10 + 星数）：资料卡显示段位徽章
     val avatarUrl: String = "",
     val rankTier: Int? = null,
-    val leaderboardRank: Int? = null
+    val leaderboardRank: Int? = null,
+    // 段位固定参考区间（如 "5420~5620" / "5620+"）与近 10 场天梯按 ±25/场估算的净分变动
+    val mmrRefRange: String = "",
+    val recentMmrDelta: Int? = null
 )
 
 /** 职业选手榜里的一名选手 */

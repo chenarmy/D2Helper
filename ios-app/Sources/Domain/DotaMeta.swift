@@ -315,6 +315,33 @@ enum DotaMeta {
         return (num > 0 && num < UInt64(UInt32.max)) ? String(num) : nil
     }
 
+    /// 每颗星对应的分数跨度：先锋~万古 154 分/星，超凡入圣 200 分/星（4620~5620 共 1000 分）
+    static func starSpan(major: Int) -> Int {
+        major == 7 ? 200 : 154
+    }
+
+    /// 当前段位对应的固定参考分区间文字（如超凡 V → "5420~5620"，冠绝 → "5620+"）
+    static func rankRangeText(_ rankTier: Int?) -> String {
+        guard let t = rankTier, t >= 10 else { return "" }
+        let major = t / 10
+        let baseMmr: Int
+        switch major {
+        case 1: baseMmr = 0
+        case 2: baseMmr = 770
+        case 3: baseMmr = 1540
+        case 4: baseMmr = 2310
+        case 5: baseMmr = 3080
+        case 6: baseMmr = 3850
+        case 7: baseMmr = 4620
+        case 8: return "5620+"
+        default: return ""
+        }
+        let star = min(5, t % 10)
+        let span = starSpan(major: major)
+        let floor = baseMmr + max(0, star - 1) * span
+        return "\(floor)~\(floor + span)"
+    }
+
     static func decodeRankTier(_ rankTier: Int?, leaderboardRank: Int? = nil) -> RankInfo {
         guard let t = rankTier, t >= 10 else {
             return RankInfo(rankName: "未定级", rankShort: "未定级", tag: "gray", estimatedMmr: nil)
@@ -323,7 +350,8 @@ enum DotaMeta {
         let star = t % 10
         let romans = ["", "I", "II", "III", "IV", "V"]
         let r = (star >= 0 && star < romans.count) ? romans[star] : ""
-        let offset = max(0, star - 1) * 154 + 75
+        let span = starSpan(major: major)
+        let offset = max(0, min(5, star) - 1) * span + span / 2
         switch major {
         case 1: return RankInfo(rankName: "先锋 \(r)".trimmingCharacters(in: .whitespaces), rankShort: "先锋\(r)", tag: "gray", estimatedMmr: 0 + offset)
         case 2: return RankInfo(rankName: "卫士 \(r)".trimmingCharacters(in: .whitespaces), rankShort: "卫士\(r)", tag: "green", estimatedMmr: 770 + offset)

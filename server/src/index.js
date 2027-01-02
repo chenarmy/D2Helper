@@ -166,9 +166,8 @@ app.get('/api/accounts', cacheAware(async (req) => {
       ]);
 
       const rank = decodeRankTier(profile?.rank_tier, profile?.leaderboard_rank);
-      // 天梯分自动估算：段位为准绳，最近天梯对局的平均段位修正（见 estimateMmr）。
-      // 样本和玩家页完全一样：最近 20 场天梯里最靠前的 10 场有效样本（刚打完还没解析的那场没有 average_rank，自动跳过）
-      const mmr = estimateMmr(profile?.rank_tier, profile?.leaderboard_rank, Array.isArray(recentMatches) ? recentMatches.map((m) => m.average_rank) : []);
+      // 天梯分自动估算：段位参考区间为准绳，结合最近天梯胜负（±25/场）与对局平均段位估算（见 estimateMmr）
+      const mmr = estimateMmr(profile?.rank_tier, profile?.leaderboard_rank, Array.isArray(recentMatches) ? recentMatches : []);
       const formattedRecent = Array.isArray(recentMatches)
         ? recentMatches.slice(0, 10).map(formatMatchSummary)
         : [];
@@ -190,6 +189,8 @@ app.get('/api/accounts', cacheAware(async (req) => {
         displayMmr: mmr.mmr,
         mmrSource: mmr.source,
         mmrSample: mmr.sample,
+        mmrRefRange: mmr.refRange,
+        recentMmrDelta: mmr.recentDelta,
         // 最近 10 场天梯对局（英雄、胜负、KDA）：首页胜率与胜负均按这 10 场统计
         recentMatches: formattedRecent,
         weekWin: recentWin,
@@ -374,12 +375,12 @@ app.get('/api/players/:accountId/overview', cacheAware(async (req, reply) => {
   ]);
 
   const rank = decodeRankTier(profile?.rank_tier, profile?.leaderboard_rank);
-  // 天梯分自动估算（见 estimateMmr）：段位为准绳，最近天梯对局的平均段位修正
+  // 天梯分自动估算（见 estimateMmr）：段位参考区间为准绳，结合最近天梯胜负（±25/场）与对局平均段位
   const rankedForEstimate = modeKey === 'ranked' ? matchesRaw : extraRanked;
   const mmr = estimateMmr(
     profile?.rank_tier,
     profile?.leaderboard_rank,
-    Array.isArray(rankedForEstimate) ? rankedForEstimate.map((m) => m.average_rank) : []
+    Array.isArray(rankedForEstimate) ? rankedForEstimate : []
   );
   const hasProfile = Boolean(profile?.profile?.account_id);
   const totalAll = (Number(allWl?.win) || 0) + (Number(allWl?.lose) || 0);
@@ -429,10 +430,12 @@ app.get('/api/players/:accountId/overview', cacheAware(async (req, reply) => {
       rankTier: profile?.rank_tier || null,
       leaderboardRank: profile?.leaderboard_rank || null,
       estimatedMmr: rank.estimatedMmr,
-      // 天梯分是自动估算的：source = leaderboard / matches（用最近天梯对局修正）/ rank（只有段位）/ none（未定级）
+      // 天梯分是自动估算的：source = leaderboard / matches（段位区间 + 近期胜负 ±25 估算）/ rank（只有段位）/ none（未定级）
       displayMmr: mmr.mmr,
       mmrSource: mmr.source,
-      mmrSample: mmr.sample
+      mmrSample: mmr.sample,
+      mmrRefRange: mmr.refRange,
+      recentMmrDelta: mmr.recentDelta
     },
     stats: {
       total: modeTotal,

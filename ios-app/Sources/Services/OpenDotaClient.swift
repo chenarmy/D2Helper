@@ -1015,10 +1015,8 @@ actor OpenDotaClient {
             let recent10 = matches.prefix(10).compactMap { parseMatchSummary($0) }
             let recentWin = recent10.filter(\.win).count
             let recentLose = recent10.count - recentWin
-            // 天梯分自动估算（见 MmrEstimator）：段位为准绳，最近天梯对局的平均段位修正。
-            // 样本和玩家页完全一样：最近 20 场天梯里最靠前的 10 场有效样本（刚打完还没解析的那场没有 average_rank，自动跳过），
-            // 首页卡片和玩家页显示的天梯分才一定一致
-            let mmr = MmrEstimator.estimate(rankTier: rankTier, leaderboardRank: leaderboardRank, rankedAvgRanks: matches.map { intVal($0["average_rank"]) })
+            // 天梯分自动估算（见 MmrEstimator）：段位参考区间为准绳，结合最近天梯胜负（±25/场）与对局平均段位
+            let mmr = MmrEstimator.estimate(rankTier: rankTier, leaderboardRank: leaderboardRank, rankedMatches: toMmrSamples(matches))
 
             result.append(BoundAccountCard(
                 account: acc,
@@ -1127,13 +1125,13 @@ actor OpenDotaClient {
         let matches = rawMatches.compactMap { parseMatchSummary($0) }
         let eval = DotaMeta.evaluateRecent(matches)
 
-        // 天梯分自动估算（见 MmrEstimator）：段位为准绳，最近天梯对局的平均段位修正
+        // 天梯分自动估算（见 MmrEstimator）：段位参考区间为准绳，结合最近天梯胜负（±25/场）与对局平均段位
         let rankedExtra = (await rankedAny as? [[String: Any]]) ?? []
         let rankedRaw = isRanked ? rawMatches : rankedExtra
         let mmr = MmrEstimator.estimate(
             rankTier: rankTier,
             leaderboardRank: leaderboardRank,
-            rankedAvgRanks: rankedRaw.map { intVal($0["average_rank"]) }
+            rankedMatches: toMmrSamples(rankedRaw)
         )
 
         let hasProfile = int64Val(profileObj?["account_id"]) != nil
@@ -1166,7 +1164,9 @@ actor OpenDotaClient {
             peerWithMe: peerWithMe,
             avatarUrl: (profileObj?["avatarfull"] as? String) ?? "",
             rankTier: rankTier,
-            leaderboardRank: leaderboardRank
+            leaderboardRank: leaderboardRank,
+            mmrRefRange: mmr.refRange,
+            recentMmrDelta: mmr.recentDelta
         )
     }
 
@@ -1447,6 +1447,18 @@ actor OpenDotaClient {
             map[id] = (name, icon)
         }
         return map
+    }
+
+    private func toMmrSamples(_ rawMatches: [[String: Any]]) -> [MmrEstimator.MatchSample] {
+        rawMatches.map { o in
+            let win: Bool?
+            if let slot = intVal(o["player_slot"]), let radWin = o["radiant_win"] as? Bool {
+                win = slot < 128 ? radWin : !radWin
+            } else {
+                win = nil
+            }
+            return MmrEstimator.MatchSample(win: win, averageRank: intVal(o["average_rank"]))
+        }
     }
 
     private func parseMatchSummary(_ o: [String: Any]) -> MatchSummary? {

@@ -187,16 +187,35 @@ const TIER_NAMES = {
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 
+/** 每颗星对应的分数跨度：先锋~万古 154 分/星，超凡入圣 200 分/星（4620~5620 共 1000 分） */
+export function starSpanOf(major) {
+  return major === 7 ? 200 : 154;
+}
+
+/** 当前段位对应的固定参考分区间文字（例如超凡 V → "5420~5620"，冠绝 → "5620+"） */
+export function rankRangeText(rankTier) {
+  const tierNum = Math.floor(Number(rankTier) || 0);
+  if (tierNum < 10) return '';
+  const major = Math.floor(tierNum / 10);
+  const info = TIER_NAMES[major];
+  if (!info) return '';
+  if (major === 8) return `${info.baseMmr}+`;
+  const star = Math.min(5, tierNum % 10);
+  const span = starSpanOf(major);
+  const floor = info.baseMmr + Math.max(0, star - 1) * span;
+  return `${floor}~${floor + span}`;
+}
+
 export function decodeRankTier(rankTier, leaderboardRank = null) {
   const tierNum = Number(rankTier);
   if (!tierNum || tierNum < 10) {
-    return { rankName: '未定级', rankShort: '未定级', tag: 'gray', estimatedMmr: null };
+    return { rankName: '未定级', rankShort: '未定级', tag: 'gray', estimatedMmr: null, mmrRefRange: '' };
   }
   const major = Math.floor(tierNum / 10);
   const star = tierNum % 10;
   const info = TIER_NAMES[major];
   if (!info) {
-    return { rankName: '未定级', rankShort: '未定级', tag: 'gray', estimatedMmr: null };
+    return { rankName: '未定级', rankShort: '未定级', tag: 'gray', estimatedMmr: null, mmrRefRange: '' };
   }
   if (major === 8) {
     const rankStr = leaderboardRank ? ` #${leaderboardRank}` : '';
@@ -204,28 +223,44 @@ export function decodeRankTier(rankTier, leaderboardRank = null) {
       rankName: `${info.name}${rankStr}`,
       rankShort: leaderboardRank ? `冠绝#${leaderboardRank}` : '冠绝',
       tag: info.tag,
-      estimatedMmr: leaderboardRank ? Math.max(6000, 10000 - Math.min(3500, leaderboardRank * 2)) : 5800
+      estimatedMmr: leaderboardRank ? Math.max(6000, 10000 - Math.min(3500, leaderboardRank * 2)) : 5800,
+      mmrRefRange: `${info.baseMmr}+`
     };
   }
   const roman = ROMAN[star] || '';
+  const span = starSpanOf(major);
+  const floor = info.baseMmr + Math.max(0, Math.min(5, star) - 1) * span;
   return {
     rankName: `${info.name} ${roman}`.trim(),
     rankShort: `${info.short}${roman}`,
     tag: info.tag,
-    estimatedMmr: info.baseMmr + Math.max(0, star - 1) * 154 + 75
+    estimatedMmr: floor + Math.floor(span / 2),
+    mmrRefRange: `${floor}~${floor + span}`
   };
 }
 
 // ---- 天梯分的自动估算 ----
-// OpenDota 不再提供真实天梯分。段位只能把分数限定在一颗星的范围内（每颗星 154 分）；
-// 天梯对局的 average_rank 是 10 名玩家段位编号的平均值（取整），匹配按分数排队，可以用它估计在这颗星里的位置。
+// OpenDota 不再提供真实天梯分。
+// 1. 先按段位确定固定参考分区间（先锋~万古 154 分/星，超凡 200 分/星，冠绝 5620+）；
+// 2. 每场天梯胜负按 ±25 分（指数衰减，越近权重越高）即时反映在估算分上，刚打完未解析的对局也会立刻生效；
+// 3. 结合最近天梯对局的 average_rank 做轻量锚定，同时将估算值约束在当前星的区间内，既随胜负变动又不脱离段位参考。
 
-/** 一颗星对应的分数范围 */
+/** 默认每颗星跨度（先锋~万古为 154，超凡为 200，见 starSpanOf） */
 export const MMR_STAR_SPAN = 154;
-/** 参考最近多少场天梯对局 */
+/** 每场天梯胜负的标准分值变动 */
+export const MMR_STEP_PER_MATCH = 25;
+/** 胜负指数衰减系数（越近越接近 ±25，消除窗口滑出时的跳变） */
+export const MMR_OUTCOME_DECAY = 0.85;
+/** 参与胜负估算的最多最近场次 */
+export const MMR_OUTCOME_WINDOW = 20;
+/** 参考最近多少场天梯对局的 average_rank */
 export const MMR_SAMPLE_SIZE = 10;
-/** 越近的场权重越大：每 5 场权重减半，段位刚变化时估算能更快跟上 */
+/** average_rank 权重半衰期 */
 export const MMR_HALF_LIFE = 5;
+/** average_rank 对星内位置的轻量锚定权重 */
+export const MMR_LOBBY_WEIGHT = 0.6;
+/** 净胜负参考分（近 10 场 (胜 - 负) × 25） */
+export const MMR_RECENT_DELTA_WINDOW = 10;
 
 /**
  * 一个（可以带小数的）段位编号对应的参考分：整数编号就是 decodeRankTier 的星中点，小数部分按比例在星内移动。
@@ -238,37 +273,103 @@ export function mmrOfTier(tierNumber) {
   const whole = Math.floor(t);
   const base = decodeRankTier(whole);
   if (base.estimatedMmr == null) return null;
-  if (Math.floor(whole / 10) >= 8) return base.estimatedMmr;
-  return Math.round(base.estimatedMmr + (t - whole) * MMR_STAR_SPAN);
+  const major = Math.floor(whole / 10);
+  if (major >= 8) return base.estimatedMmr;
+  return Math.round(base.estimatedMmr + (t - whole) * starSpanOf(major));
+}
+
+function normalizeRankedSample(entry) {
+  if (entry == null) return null;
+  if (typeof entry === 'number') {
+    return { win: null, averageRank: Number.isFinite(entry) ? entry : null };
+  }
+  if (typeof entry === 'object') {
+    let win = typeof entry.win === 'boolean' ? entry.win : null;
+    if (win === null && entry.player_slot != null && entry.radiant_win != null) {
+      const isRad = Number(entry.player_slot) < 128;
+      win = isRad ? Boolean(entry.radiant_win) : !Boolean(entry.radiant_win);
+    }
+    const rawAvg = entry.averageRank ?? entry.average_rank;
+    const avg = rawAvg != null && Number.isFinite(Number(rawAvg)) ? Number(rawAvg) : null;
+    return { win, averageRank: avg };
+  }
+  return null;
 }
 
 /**
- * 天梯分自动估算。rankedAvgRanks：最近的天梯对局（越近越靠前）的 average_rank。
- * 返回 { mmr, source, sample }：
- *   leaderboard = 冠绝且有排行榜名次；matches = 段位 + 最近天梯对局修正；rank = 只有段位（取星中点）；none = 未定级
+ * 天梯分自动估算。rankedSamples：最近的天梯对局（越近越靠前），可传 { win, averageRank }、原始对局对象或 average_rank 数组。
+ * 返回 { mmr, source, sample, recentDelta, refRange }：
+ *   leaderboard = 冠绝且有排行榜名次；matches = 段位 + 最近天梯胜负与局均段位估算；rank = 只有段位（取星中点）；none = 未定级
  */
-export function estimateMmr(rankTier, leaderboardRank = null, rankedAvgRanks = []) {
+export function estimateMmr(rankTier, leaderboardRank = null, rankedSamples = []) {
   const tier = Math.floor(Number(rankTier) || 0);
   const base = decodeRankTier(tier, leaderboardRank);
-  if (base.estimatedMmr == null) return { mmr: null, source: 'none', sample: 0 };
-  if (Math.floor(tier / 10) === 8) {
-    return { mmr: base.estimatedMmr, source: leaderboardRank ? 'leaderboard' : 'rank', sample: 0 };
+  const refRange = base.mmrRefRange || '';
+  if (base.estimatedMmr == null) {
+    return { mmr: null, source: 'none', sample: 0, recentDelta: null, refRange: '' };
   }
-  const samples = (Array.isArray(rankedAvgRanks) ? rankedAvgRanks : [])
-    .map((v) => Number(v))
-    .filter((v) => Number.isFinite(v) && v >= 10)
-    .slice(0, MMR_SAMPLE_SIZE);
-  if (!samples.length) return { mmr: base.estimatedMmr, source: 'rank', sample: 0 };
-  let weightSum = 0;
-  let weighted = 0;
-  samples.forEach((v, k) => {
-    const w = 0.5 ** (k / MMR_HALF_LIFE);
-    weightSum += w;
-    weighted += v * w;
+  const normalized = (Array.isArray(rankedSamples) ? rankedSamples : [])
+    .map(normalizeRankedSample)
+    .filter(Boolean);
+  const outcomes = normalized
+    .filter((s) => typeof s.win === 'boolean')
+    .slice(0, MMR_OUTCOME_WINDOW);
+  const recent10 = outcomes.slice(0, MMR_RECENT_DELTA_WINDOW);
+  const recentDelta = recent10.length
+    ? recent10.reduce((acc, s) => acc + (s.win ? MMR_STEP_PER_MATCH : -MMR_STEP_PER_MATCH), 0)
+    : null;
+
+  let winDelta = 0;
+  outcomes.forEach((s, k) => {
+    winDelta += (s.win ? 1 : -1) * MMR_STEP_PER_MATCH * (MMR_OUTCOME_DECAY ** k);
   });
-  // 对局平均段位等于本颗星（比如 74）时取星的中点；每高出 0.1 星上移约 15 分。限制在本颗星内
-  const shift = Math.max(-0.45, Math.min(0.5, weighted / weightSum - tier)) * MMR_STAR_SPAN;
-  return { mmr: Math.round(base.estimatedMmr + shift), source: 'matches', sample: samples.length };
+
+  const major = Math.floor(tier / 10);
+  if (major === 8) {
+    if (leaderboardRank) {
+      return { mmr: base.estimatedMmr, source: 'leaderboard', sample: 0, recentDelta, refRange };
+    }
+    if (!outcomes.length) {
+      return { mmr: base.estimatedMmr, source: 'rank', sample: 0, recentDelta: null, refRange };
+    }
+    const mmr = Math.max(5620, Math.min(6800, Math.round(base.estimatedMmr + winDelta)));
+    return { mmr, source: 'matches', sample: outcomes.length, recentDelta, refRange };
+  }
+
+  const avgSamples = normalized
+    .map((s) => s.averageRank)
+    .filter((v) => v != null && Number.isFinite(v) && v >= 10)
+    .slice(0, MMR_SAMPLE_SIZE);
+
+  if (!outcomes.length && !avgSamples.length) {
+    return { mmr: base.estimatedMmr, source: 'rank', sample: 0, recentDelta: null, refRange };
+  }
+
+  const span = starSpanOf(major);
+  const floor = base.estimatedMmr - Math.floor(span / 2);
+  const ceil = floor + span;
+
+  let lobbyShift = 0;
+  if (avgSamples.length) {
+    let weightSum = 0;
+    let weighted = 0;
+    avgSamples.forEach((v, k) => {
+      const w = 0.5 ** (k / MMR_HALF_LIFE);
+      weightSum += w;
+      weighted += v * w;
+    });
+    lobbyShift = Math.max(-0.35, Math.min(0.35, weighted / weightSum - tier)) * span * MMR_LOBBY_WEIGHT;
+  }
+
+  const rawMmr = Math.round(base.estimatedMmr + lobbyShift + winDelta);
+  const clamped = Math.max(floor, Math.min(ceil - 1, rawMmr));
+  return {
+    mmr: clamped,
+    source: 'matches',
+    sample: outcomes.length || avgSamples.length,
+    recentDelta,
+    refRange
+  };
 }
 
 export const RANK_TABLE = [
