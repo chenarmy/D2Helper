@@ -2052,8 +2052,8 @@ private fun PlayerScreen(
                                 else -> arco.text3
                             }
                             val bg = when {
-                                delta > 0 -> arco.green1
-                                delta < 0 -> arco.red1
+                                delta > 0 -> arco.greenBg
+                                delta < 0 -> arco.redBg
                                 else -> arco.fill2
                             }
                             Text(
